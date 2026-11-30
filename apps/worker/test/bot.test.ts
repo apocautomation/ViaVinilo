@@ -203,6 +203,25 @@ describe("bot del chat de la app (D-056)", () => {
     expect((await prisma.message.findFirstOrThrow({ where: { fromBot: true } })).body).toMatch(/te responde por este mismo chat en un rato/);
   });
 
+  it("D-119: si pide cancelar el único pedido en curso, contesta según su estado sin derivar ni pasar por la IA", async () => {
+    await botOn();
+    await customerWrites("quiero cancelar el pedido");
+    const { llm, calls } = fakeLlm({ reply: "Te paso con un asesor.", handoff: true });
+    expect(await processBotReplies(prisma, llm)).toMatchObject({ answered: 1, handoffs: 0 });
+    expect(calls).toHaveLength(0);
+    // El único pedido de Ana está listo para retirar.
+    expect((await prisma.message.findFirstOrThrow({ where: { fromBot: true } })).body).toMatch(/: Tu pedido ya está hecho, así que no se puede cancelar\.$/);
+    expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } })).toMatchObject({ needsHuman: false, botEnabled: true });
+  });
+
+  it("D-119: 'ya cancelé el saldo, te mando el comprobante' va a un asesor, no se toma como cancelar", async () => {
+    await botOn();
+    await customerWrites("ya cancelé el saldo, te mando el comprobante");
+    const { llm } = fakeLlm({ reply: "ok" });
+    expect(await processBotReplies(prisma, llm)).toMatchObject({ handoffs: 1 });
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } })).needsHuman).toBe(true);
+  });
+
   it("D-056: no pisa a una persona: si el equipo respondió después, o el cliente mandó otro mensaje, responde solo el último", async () => {
     await botOn();
     const t = Date.now();

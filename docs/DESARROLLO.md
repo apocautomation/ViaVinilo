@@ -138,6 +138,7 @@ Mientras un punto esté **Abierto**, no se implementa por suposición: se deja `
 | I-28 | Opciones de impresión de cada tablero (D-095, D-108) | El catálogo ya está cargado con los Excel de Ricardo del 25/11 (DTF Textil, DTF UV, Calandrado y Sublimación, con SKU de Tango y anchos). Los códigos cortos (`SET`, `COOL` los dio Ricardo; el resto, como `GLI` o `TROP`, los propuse yo) faltan confirmar. Lonas y vinilos de Látex, Ecosolvente y UV rollo a rollo cargados el 26/11 (D-117). UV rígidos cargado el 27/11 (D-118). Cortes vino sin materiales (I-31) y falta TPU. | E1 | Abierto. Confirmar los códigos con Ricardo y cargar los tableros que faltan. |
 | I-30 | SKU de Tango y anchos útiles de Gran Formato (D-117) | El Excel de lonas y vinilos vino sin código de Tango ni ancho útil, y con varios anchos de rollo por material. Los códigos cortos (`JBB`, `L13B`…) los propuse yo. También asumí que "Ecosolvente gran formato" es la máquina ancha del tablero Ecosolvente. | E1 | Abierto. Pedirle a Ricardo los SKU y confirmar los códigos. |
 | I-31 | UV rígidos y Cortes (D-118) | El Excel de UV rígido vino sin SKU de Tango; los códigos cortos (`CORR22`, `AI15`, `PVC10`…) los propuse yo y pasé las placas de mm a cm (610x1220 → 61x122). El Excel de Cortes vino sin materiales, solo con dos medidas de cobro ("0,6 lineal" y "metro 2"): no cargué opciones. | E1 | Abierto. Pedirle a Ricardo los SKU, confirmar los códigos y preguntarle si Cortes necesita opciones o si esas medidas son para el precio. |
+| I-32 | WhatsApp y teléfono de cada sucursal (D-119) | Hacen falta para decirle al cliente a quién recurrir cuando ya no puede cancelar. Por ahora hay números inventados (387 000-0001 y 387 000-0002), por pedido de Ezequiel. | E1 | Abierto. El dueño carga los reales en Configuración → Avisos. Hasta entonces, el cliente ve números que no existen. |
 | I-29 | Numeración del código por tela (D-109, D-110) | En la imagen de Ricardo SET-0003 y COOL-0003 tienen el mismo número: parece una numeración aparte por tela, de 4 dígitos. Hoy el código usa el número del pedido (SET-000002 = VV-000002). | E1 | Abierto. Confirmar con Ricardo antes de cambiarlo. |
 
 ## 4. Bitácora de decisiones
@@ -1637,6 +1638,60 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
 - **Prueba de punta a punta (local, 27/11)**: base en memoria, API, ERP y app de clientes. El cliente mandó un trabajo de UV rígidos eligiendo "Alto impacto 1,5 mm". Llegó al tablero como `AI15-000001`, se cotizó, se registró la seña, se marcó impreso y terminado, y se entregó. La app mostró el estado y el precio, y llegaron los tres avisos (recibido, cotizado y listo). Corte se manda sin elegir opción. El worker no corrió como servicio: la vuelta de avisos se corrió a mano. El push no se probó (no hay claves en local).
 - **Abierto**: `TODO(spec): I-31` (SKU, códigos cortos y qué hacer con Cortes).
 - **Impacto**: migración `20261127120000_uv_rigidos_materials` (alta del catálogo, sin tocar lo que ya exista). Seed actualizado. Orden de las opciones del tablero en `jobs.service.ts`.
+
+### D-119 · 30/11/2026 · Ezequiel · qué le decimos al cliente cuando ya no puede cancelar, y sin "De" y "Asunto" en Enviar
+- **Definición** (Ezequiel): el cliente cancela solo en "Archivo recibido", "Archivo con error" y "Cotizado" (como en D-074). Más adelante, según el estado: "si hay seña ahí derive a WhatsApp; si está impreso que diga que ya está en impresión, que llame; o más adelante que diga que ya fue hecho".
+- **App, detalle del pedido**:
+  - En esas tres etapas, el botón "Cancelar este pedido" sigue igual.
+  - Después, el botón sigue a la vista, pero al tocarlo explica por qué no se puede:
+    - **Seña recibida**: "Este pedido ya tiene la seña paga. Para cancelarlo escribinos por WhatsApp al …", con el botón "Escribir por WhatsApp".
+    - **Impreso o en calandra**: "Tu pedido ya está en impresión y no se puede cancelar desde acá. Si necesitás frenarlo, llamanos al …", con el botón "Llamar".
+    - **Listo o entregado**: "Tu pedido ya está hecho, así que no se puede cancelar."
+  - Si el pedido se movió justo mientras el cliente cancelaba, el error dice el motivo del estado nuevo.
+- **Chat (bot)**: si el cliente pide cancelar y se sabe de qué pedido habla (lo nombra, o tiene uno solo en curso), el bot contesta sin derivar y sin pasar por la IA:
+  - si se puede, le explica cómo cancelarlo en la app (el bot no cancela solo: una frase como "¿lo puedo cancelar?" no puede terminar en una cancelación);
+  - si no, el mismo motivo de la app;
+  - si ya está cancelado, lo dice.
+  - Si no queda claro el pedido, deriva a un asesor como antes (D-057).
+- **Contacto de las sucursales**: Configuración → Avisos tiene el WhatsApp y el teléfono de Av. Chile y de San Juan. Se usa el de la sucursal donde se hace el servicio (DTF Textil, DTF UV y TPU en San Juan; el resto en Av. Chile). Ezequiel pidió dejar números inventados por ahora (I-32).
+- **Enviar trabajo**: se sacaron las filas "De" y "Asunto" del formulario (Ezequiel, con una captura: "esto de la app de clientes sacalo"). El asunto del pedido lo sigue armando la API.
+- **Por qué no se cerró la subida de archivos en "Seña recibida"**: Ezequiel: "no la cierres, porque puede ser que agregue otra cosa". D-094 sigue igual.
+- **Impacto**: sin migración. `GET /app/jobs/:n` suma `cancelBlocked` (texto, WhatsApp y teléfono). El contacto de las sucursales es su propia configuración (`branch-contacts`, `GET`/`PUT /admin/branch-contacts`), separada de la de los avisos; si no está cargada, van los provisorios.
+
+### D-120 · 30/11/2026 · Ezequiel · el cliente modifica su pedido desde la app en las tres primeras etapas
+- **Pedido de Ezequiel**: "pensá poder editar el archivo si está en esas 3 etapas, etc., todas esas posibilidades".
+- **App, detalle del pedido**: "Modificar este pedido", solo en "Archivo recibido", "Archivo con error" y "Cotizado" (las mismas etapas que cancelar, D-119). Se completa solo lo que cambia:
+  - **medida** (ancho × alto, en cm o metros) y **copias**;
+  - **opción de impresión**, de las del mismo servicio (D-095);
+  - **archivo**: "Reemplaza al que mandé" o "Se suma a lo que mandé". El reemplazado no se borra: queda en el pedido como archivo dado de baja, y el historial dice cuál reemplazó;
+  - **aclaración**, que se suma a lo que ya tenía el pedido.
+- **Qué pasa con el pedido**:
+  - Si estaba **Cotizado** y cambia la medida, las copias, la opción o el archivo, vuelve a "Archivo recibido" para que el taller lo cotice de nuevo. El precio anterior queda de referencia, como al volver a pedirlo (D-075). Una aclaración sola no lo saca de "Cotizado".
+  - Con archivo o medida nuevos, el control automático del archivo se hace otra vez; un pedido en "Archivo con error" vuelve a "Archivo recibido".
+  - Si el taller lo movió justo antes de guardar, gana el taller y el cliente ve que ya no se puede modificar.
+- **Rastro**: historial del pedido ("Modificado por el cliente desde la app: …"), auditoría (`customer_edit`) y un mensaje del cliente en Conversaciones con el detalle y el archivo, para que el equipo se entere.
+- **Chat (bot)**: si pide cambiar la medida, las copias o el pedido, y se sabe cuál, le explica cómo hacerlo en la app. Si ya está en producción o no queda claro cuál, deriva a un asesor como antes. "Cambiar de sucursal" sigue yendo a un asesor.
+- **Lo que no cambia**: el clip del chat sigue permitiendo sumar un archivo hasta "Seña recibida" (D-094; Ezequiel: "no la cierres").
+- **Impacto**: sin migración. `POST /app/jobs/:n/edit` (multipart: `widthCm`, `heightCm`, `copies`, `variant`, `note`, `file` y `fileMode`) devuelve el pedido actualizado. `GET /app/jobs` suma `canEdit`, `sectorCode` y `copies`. Los controles de archivo subido (`checkUpload`, `storeUpload`) quedaron en `apps/api/src/files/upload.ts`, compartidos con Conversaciones.
+
+### D-121 · 30/11/2026 · Ezequiel · cambios y cancelaciones de un pedido por mail
+- **Pedido de Ezequiel**: "y también por mail, obvio, porque puede ser que manden".
+- **Archivo para un pedido que ya existe**: si el mail trae archivo y nombra un pedido del cliente con el formato del número ("VV-000123"; las respuestas a los avisos lo traen en el asunto), el archivo se suma a ese pedido en vez de crear otro:
+  - hasta "Seña recibida", como el clip del chat (D-094). El pedido no cambia de paso y queda en el historial ("El cliente sumó un archivo por mail: …"); si estaba en "Archivo con error", vuelve a "Archivo recibido" (D-065);
+  - si el pedido ya está impreso o más adelante, entra como pedido nuevo (como hasta ahora) y el chat queda marcado para que lo vea una persona, con el motivo;
+  - "Pedido 20" no cuenta como número de pedido: en un mail casi siempre es una cantidad;
+  - si el mail pide cancelar ("cancelen el VV-000012, va este"), el archivo es otro pedido, como en D-111.
+- **Pedir cancelar por mail**: sigue sin cancelarse solo; el chat queda marcado para una persona (D-111). Además, si se sabe qué pedido es (lo nombra, o el cliente tiene uno solo en curso), se le contesta en el mismo hilo desde la casilla del sector:
+  - si todavía se puede: "Recibimos tu pedido para cancelar el VV-…. Lo vemos y te confirmamos por este mismo mail.";
+  - si no, el mismo motivo de la app y el chat (D-119), con el WhatsApp o el teléfono de la sucursal.
+  - Por qué no se cancela solo por mail: un mail puede decir "cancelar" sin pedirlo, o pedir cancelar otro pedido; y cualquiera puede escribir desde una dirección parecida.
+- **Solo con los avisos al cliente prendidos** (D-060): es el interruptor de todo lo que el sistema le escribe solo al cliente. Apagados, el mail queda marcado para una persona, sin respuesta automática.
+- **Revisión (30/11)**:
+  - Un archivo sumado por mail a un pedido que ya existe marca el chat para una persona: puede ser un cambio o el comprobante de la seña en respuesta al mail de "cotizado".
+  - El bot deriva primero los comprobantes, reclamos, precios y pedidos de hablar con una persona. "Ya cancelé el saldo" es pagar y "figura cancelado" describe: ninguno se toma como pedir cancelar (mismo criterio que el mail, D-111).
+  - Una tabla en contracts (`customer-actions.ts`) dice qué puede hacer el cliente en cada estado (cancelar, modificar, sumar archivo). La usan la API, la app, el bot y el mail.
+  - Pendiente: la respuesta automática por mail puede salir dos veces si el mismo mail se lee de nuevo o llega a dos casillas.
+- **Impacto**: migración `20261130120000_mail_added_to_job` (resultado `ADDED_TO_JOB` en el registro de mails). La respuesta del "/reset" (D-061) usa la misma función de responder en el hilo.
 
 ## 5. Pendientes del cliente para arrancar la E1
 

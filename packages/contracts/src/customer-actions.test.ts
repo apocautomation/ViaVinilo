@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import {
+  branchContactsSchema,
+  cancelBlock,
+  cancelBlockedText,
+  CUSTOMER_EDITABLE,
+  DEFAULT_BRANCH_CONTACTS,
+  FILE_OPEN_STATUSES,
+  isCustomerEditable,
+  jobEditSchema,
+  parseSetting,
+  planJobEdit,
+  whatsappUrl,
+} from "./customer-actions";
+import { JOB_STATUSES } from "./job-status";
+
+const contact = { whatsapp: "+5493875550100", phone: "387 555-0101" };
+
+describe("qué puede hacer el cliente con su pedido según el estado (D-119)", () => {
+  it("D-119: cancela y modifica solo en Archivo recibido, Archivo con error y Cotizado", () => {
+    expect(CUSTOMER_EDITABLE).toEqual(["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED"]);
+    for (const s of CUSTOMER_EDITABLE) expect(cancelBlock(s)).toBeNull();
+    expect(cancelBlock("CANCELLED")).toBeNull();
+    // La lista y la tabla dicen lo mismo.
+    expect(JOB_STATUSES.filter(isCustomerEditable)).toEqual([...CUSTOMER_EDITABLE]);
+  });
+
+  it("D-094, D-119: el archivo se suma hasta 'Seña recibida', aunque cancelar ya no se pueda", () => {
+    expect(FILE_OPEN_STATUSES).toEqual(["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED"]);
+  });
+
+  it("D-119: con la seña paga lo manda al WhatsApp de la sucursal", () => {
+    expect(cancelBlock("DEPOSIT_RECEIVED")).toBe("DEPOSIT");
+    expect(cancelBlockedText("DEPOSIT", contact)).toBe("Este pedido ya tiene la seña paga. Para cancelarlo escribinos por WhatsApp al 387 555-0100.");
+    expect(whatsappUrl(contact)).toBe("https://wa.me/5493875550100");
+  });
+
+  it("D-119: impreso o en calandra dice que ya está en impresión y que llame", () => {
+    expect(cancelBlock("PRINTED")).toBe("PRINTING");
+    expect(cancelBlock("CALENDERING")).toBe("PRINTING");
+    expect(cancelBlockedText("PRINTING", contact)).toBe("Tu pedido ya está en impresión y no se puede cancelar desde acá. Si necesitás frenarlo, llamanos al 387 555-0101.");
+  });
+
+  it("D-119: listo o entregado dice que ya está hecho", () => {
+    expect(cancelBlock("READY")).toBe("DONE");
+    expect(cancelBlock("DELIVERED")).toBe("DONE");
+    expect(cancelBlockedText("DONE", contact)).toBe("Tu pedido ya está hecho, así que no se puede cancelar.");
+  });
+
+  it("D-119: el contacto de cada sucursal está en Configuración, con uno provisorio hasta que lo cargue el dueño", () => {
+    expect(parseSetting(undefined, branchContactsSchema, DEFAULT_BRANCH_CONTACTS)).toEqual(DEFAULT_BRANCH_CONTACTS);
+    expect(parseSetting({ chile: { whatsapp: "123" } }, branchContactsSchema, DEFAULT_BRANCH_CONTACTS)).toEqual(DEFAULT_BRANCH_CONTACTS);
+    const own = branchContactsSchema.parse({ ...DEFAULT_BRANCH_CONTACTS, chile: { whatsapp: "387 466-9944", phone: " 0387 431-0000 " } });
+    expect(own.chile).toEqual({ whatsapp: "+5493874669944", phone: "0387 431-0000" });
+    expect(branchContactsSchema.safeParse({ ...DEFAULT_BRANCH_CONTACTS, chile: { whatsapp: "123", phone: "387" } }).success).toBe(false);
+  });
+});
+
+describe("el cliente modifica su pedido (D-120)", () => {
+  const quoted = { status: "QUOTED" as const, measure: "58 x 100 cm", copies: 1, variant: { id: "v1", name: "Glitter" } };
+
+  it("D-120: cambiar medida, copias, material o archivo de un pedido cotizado lo vuelve a 'Archivo recibido' para cotizarlo de nuevo", () => {
+    const plan = planJobEdit(quoted, { widthCm: 58, heightCm: 200, copies: 3, variant: { id: "v2", name: "Dorado" }, file: { name: "logo.png", mode: "replace" }, replacedFiles: ["viejo.png"] });
+    expect(plan).toEqual({
+      nextStatus: "RECEIVED",
+      measure: "58 x 200 cm",
+      recheckFile: true,
+      changes: ["Medida: 58 x 200 cm", "Copias: 3", "Opción de impresión: Dorado", "Archivo nuevo: logo.png (reemplaza a viejo.png)"],
+    });
+  });
+
+  it("D-120: una aclaración sola no lo saca de 'Cotizado'; lo que no cambió no cuenta", () => {
+    expect(planJobEdit(quoted, { widthCm: 58, heightCm: 100, copies: 1, variant: quoted.variant, note: "que el fondo sea blanco" })).toEqual({
+      nextStatus: "QUOTED",
+      measure: null,
+      recheckFile: false,
+      changes: ["Aclaración: que el fondo sea blanco"],
+    });
+    expect(planJobEdit(quoted, {}).changes).toEqual([]);
+  });
+
+  it("D-120: un archivo nuevo en un pedido con error lo vuelve a 'Archivo recibido'; sumar uno no reemplaza", () => {
+    const plan = planJobEdit({ ...quoted, status: "FILE_ERROR" }, { file: { name: "ok.pdf", mode: "add" } });
+    expect(plan).toMatchObject({ nextStatus: "RECEIVED", recheckFile: true, changes: ["Archivo sumado: ok.pdf"] });
+    // En "Archivo recibido" sigue ahí, con el control otra vez.
+    expect(planJobEdit({ ...quoted, status: "RECEIVED" }, { widthCm: 1.5, heightCm: 2 })).toMatchObject({ nextStatus: "RECEIVED", measure: "1,5 x 2 cm", recheckFile: true });
+  });
+
+  it("D-120: el formulario valida medidas, copias y que el archivo diga si reemplaza o se suma", () => {
+    expect(jobEditSchema.parse({ widthCm: "58", heightCm: "100,5", copies: "2", note: " x ", fileMode: "add" })).toEqual({ widthCm: 58, heightCm: 100.5, copies: 2, note: "x", fileMode: "add" });
+    expect(jobEditSchema.safeParse({ widthCm: "58" }).success).toBe(false);
+    expect(jobEditSchema.safeParse({ copies: "0" }).success).toBe(false);
+  });
+});

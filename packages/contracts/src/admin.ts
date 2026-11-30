@@ -79,6 +79,8 @@ export const updateErrorReasonSchema = z
   .partial()
   .refine((v) => Object.keys(v).length > 0, "No hay cambios para guardar");
 
+export const ALERTS_SETTING_KEY = "alerts";
+
 /** Avisos de la campanita (D-067). Los tiempos los cambia el dueño en Configuración. */
 export const alertSettingsSchema = z.object({
   /** Un chat con mensajes sin leer hace más de estos minutos se marca "sin atención". */
@@ -95,7 +97,14 @@ export const alertSettingsSchema = z.object({
   showCancelledToCustomer: z.boolean().default(true),
 });
 export type AlertSettings = z.infer<typeof alertSettingsSchema>;
-export const DEFAULT_ALERT_SETTINGS: AlertSettings = { unansweredMinutes: 30, unquotedHours: 4, pendingSignupHours: 24, delayedHours: 24, businessHoursOnly: false, showCancelledToCustomer: true };
+export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
+  unansweredMinutes: 30,
+  unquotedHours: 4,
+  pendingSignupHours: 24,
+  delayedHours: 24,
+  businessHoursOnly: false,
+  showCancelledToCustomer: true,
+};
 
 /** El cliente vuelve a pedir un pedido cancelado, tal cual o con cambios (D-075). */
 export const reorderSchema = z.object({

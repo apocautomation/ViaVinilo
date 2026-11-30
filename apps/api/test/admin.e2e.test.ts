@@ -1,5 +1,6 @@
 import type { INestApplication } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
+import { DEFAULT_ALERT_SETTINGS, DEFAULT_BRANCH_CONTACTS } from "@viavinilo/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startTestDb } from "./test-db";
@@ -222,10 +223,22 @@ describe("campanita: avisos reales y tiempos configurables (D-067)", () => {
     expect(res.body.items[0].level).toBe("urgent");
   });
 
+  it("D-119: el dueño carga el WhatsApp y el teléfono de cada sucursal; hasta entonces van los provisorios", async () => {
+    expect((await as("owner").get("/admin/branch-contacts")).body).toEqual(DEFAULT_BRANCH_CONTACTS);
+    const contacts = { chile: { whatsapp: "387 466-9944", phone: "0387 431-0000" }, "san-juan": { whatsapp: "387 466-9945", phone: "0387 421-0000" } };
+    expect((await as("attention").put("/admin/branch-contacts", contacts)).status).toBe(403);
+    expect((await as("owner").put("/admin/branch-contacts", { ...contacts, chile: { whatsapp: "123", phone: "1" } })).status).toBe(400);
+    const res = await as("owner").put("/admin/branch-contacts", contacts);
+    expect(res.body.chile).toEqual({ whatsapp: "+5493874669944", phone: "0387 431-0000" });
+    expect(await prisma.auditLog.count({ where: { entity: "AppSetting", entityId: "branch-contacts" } })).toBe(1);
+    await prisma.appSetting.delete({ where: { key: "branch-contacts" } });
+  });
+
   it("D-067: el dueño cambia los tiempos y los avisos lo respetan", async () => {
     expect((await as("attention").put("/admin/alerts", { unansweredMinutes: 5, unquotedHours: 1, pendingSignupHours: 1 })).status).toBe(403);
     const res = await as("owner").put("/admin/alerts", { unansweredMinutes: 240, unquotedHours: 12, pendingSignupHours: 48 });
-    expect(res.body).toEqual({ unansweredMinutes: 240, unquotedHours: 12, pendingSignupHours: 48, delayedHours: 24, businessHoursOnly: false, showCancelledToCustomer: true });
+    // Lo que no manda queda con el valor por defecto.
+    expect(res.body).toEqual({ ...DEFAULT_ALERT_SETTINGS, unansweredMinutes: 240, unquotedHours: 12, pendingSignupHours: 48 });
     const kinds = (await as("attention").get("/notifications")).body.items.map((i: { kind: string }) => i.kind);
     // Con 4 h de tolerancia el chat de hace 2 h ya no está "sin atención": cuenta como mensajes nuevos.
     expect(kinds).not.toContain("unattended");

@@ -1,7 +1,8 @@
 import type { PrismaClient } from "@prisma/client";
-import { formatJobNumber, JOB_STATUS_LABELS, SECTOR_CODES } from "@viavinilo/contracts";
+import { BRANCH_CONTACTS_SETTING_KEY, branchContactsSchema, cancelBlockedFor, DEFAULT_BRANCH_CONTACTS, formatJobNumber, parseSetting, JOB_STATUS_LABELS, SECTOR_CODES } from "@viavinilo/contracts";
+import { cancelAnswer, editAnswer } from "./order-actions";
 import { ASK_MATERIAL, asksAboutOrders, boardFor, fixedFlow, isQuestion, isThanks, jobNumberIn, serviceFor, toolFor, type ExtraBoard } from "./flows";
-import { fixedHandoff, handoffReply } from "./handoff";
+import { CHANGE_ORDER_REASON, fixedHandoff, handoffReply } from "./handoff";
 import type { BotAnswer, ChatTurn, Llm } from "./llm";
 import { buildAgentPrompt, type BotJob } from "./prompt";
 import { buildToolKit } from "./tools";
@@ -16,13 +17,20 @@ export async function noticesOn(prisma: PrismaClient): Promise<boolean> {
   const row = await prisma.appSetting.findUnique({ where: { key: NOTICES_SETTING_KEY } });
   return (row?.value as { enabled?: unknown } | null)?.enabled === true;
 }
+/** WhatsApp y teléfono de cada sucursal, de Configuración (D-119). */
+export async function branchContacts(prisma: PrismaClient) {
+  const row = await prisma.appSetting.findUnique({ where: { key: BRANCH_CONTACTS_SETTING_KEY } });
+  return parseSetting(row?.value, branchContactsSchema, DEFAULT_BRANCH_CONTACTS);
+}
+
 const PREVIEW_CHARS = 140;
 const preview = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, PREVIEW_CHARS);
 
 /**
  * Cómo decide el bot la respuesta a un mensaje (D-060, D-061, D-097). La usan el worker y la prueba de
  * punta a punta (bot-dry-run), para que lo probado sea exactamente lo que corre.
- * 1. Derivación fija a un asesor (cancelar, reclamos, precios, comprobantes, pedir una persona).
+ * 1. Pedir cancelar o modificar un pedido identificado: respuesta fija según su estado (D-119). Derivación fija a un
+ *    asesor (cancelar sin saber cuál, reclamos, precios, comprobantes, pedir una persona).
  * 2. La IA local responde y pide los datos con herramientas (pedidos, servicios, sucursales, pagos),
  *    como el agente de Trip. Controles sobre lo que escribe: vos, casillas, promesas de aviso, repetir.
  * 3. Respaldo fijo: si la IA falla, o contesta sobre un pedido o un archivo sin haberlo consultado,
@@ -39,7 +47,12 @@ export async function decideAnswer(input: {
   llm: Llm;
   now: Date;
 }): Promise<BotAnswer & { source: "handoff" | "flow" | "ai"; tools?: string[] }> {
+  // Reclamos, comprobantes, precios o pedir una persona van primero a un asesor ("ya cancelé el saldo,
+  // te mando el comprobante" no es pedir cancelar). Después, cancelar o cambiar un pedido identificado.
   const fixed = fixedHandoff(input.text);
+  if (fixed && fixed !== CHANGE_ORDER_REASON) return { reply: handoffReply(input.now), handoff: true, reason: fixed, source: "handoff" };
+  const orderAction = cancelAnswer(input.text, input.jobs) ?? editAnswer(input.text, input.jobs);
+  if (orderAction) return { reply: orderAction, handoff: false, reason: null, source: "flow" };
   if (fixed) return { reply: handoffReply(input.now), handoff: true, reason: fixed, source: "handoff" };
   const ctx = {
     firstName: input.firstName,
@@ -198,7 +211,7 @@ export async function processBotReplies(
       orderBy: { createdAt: "desc" },
       take: 10,
       include: {
-        sector: { select: { name: true } },
+        sector: { select: { name: true, code: true } },
         // D-092: el motivo del último error de archivo, para decírselo al cliente.
         events: { where: { toStatus: "FILE_ERROR" }, orderBy: { createdAt: "desc" }, take: 1, select: { note: true, reason: { select: { label: true } } } },
         // D-094: para decir si el pedido tiene o no su archivo.
@@ -213,6 +226,7 @@ export async function processBotReplies(
       select: { direction: true, channel: true, body: true, fromBot: true },
     });
     const notices = await noticesOn(prisma);
+    const contacts = await branchContacts(prisma);
     const alreadyTalking = history.some((m) => m.direction === "OUT");
     const botJobs = jobs.map((j) => ({
       label: formatJobNumber(j.number),
@@ -237,6 +251,7 @@ export async function processBotReplies(
           : null,
       fileCheck: j.status === "RECEIVED" ? ((j.fileCheck as { verdict?: BotJob["fileCheck"] } | null)?.verdict ?? null) : null,
       pickupBranch: j.pickupBranch,
+      cancelBlocked: cancelBlockedFor(j.status, j.sector.code, contacts)?.text ?? null,
     }));
     const system = buildAgentPrompt({
       customerName: [customer.firstName, customer.lastName].filter(Boolean).join(" ") || customer.businessName || "Cliente",

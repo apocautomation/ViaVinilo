@@ -1,3 +1,4 @@
+import { ThrottlerStorage } from "@nestjs/throttler";
 import type { INestApplication } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
 import request from "supertest";
@@ -193,6 +194,31 @@ describe("pedidos del cliente en la app (D-069)", () => {
       expect(res.status).toBe(409);
       expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } })).status).toBe(status);
     }
+  });
+
+  it("D-119: si ya no puede cancelar, le dice por qué y a quién recurrir, con el contacto de la sucursal del servicio", async () => {
+    // Los tests de arriba ya gastaron el límite de cancelaciones por minuto (es por IP).
+    const throttle = app.get(ThrottlerStorage) as unknown as { storage: Map<string, unknown>; hitExpirations: Map<string, unknown> };
+    throttle.storage.clear();
+    throttle.hitExpirations.clear();
+    const contacts = { chile: { whatsapp: "+5493875550100", phone: "387 555-0101" }, "san-juan": { whatsapp: "+5493875550200", phone: "387 555-0201" } };
+    await prisma.appSetting.create({ data: { key: "branch-contacts", value: contacts } });
+    const cases = [
+      ["DEPOSIT_RECEIVED", { text: "Este pedido ya tiene la seña paga. Para cancelarlo escribinos por WhatsApp al 387 555-0100.", whatsappUrl: "https://wa.me/5493875550100", phone: null }],
+      ["PRINTED", { text: "Tu pedido ya está en impresión y no se puede cancelar desde acá. Si necesitás frenarlo, llamanos al 387 555-0101.", whatsappUrl: null, phone: "387 555-0101" }],
+      ["READY", { text: "Tu pedido ya está hecho, así que no se puede cancelar.", whatsappUrl: null, phone: null }],
+    ] as const;
+    for (const [status, blocked] of cases) {
+      // Sublimación se hace en Av. Chile: le toca el contacto de esa sucursal.
+      const job = await prisma.jobOrder.create({ data: { customerId: anaId, sectorId, status, source: "EMAIL" } });
+      expect((await get("ana", `/app/jobs/${job.number}`)).body).toMatchObject({ canCancel: false, cancelBlocked: blocked });
+      const res = await request(app.getHttpServer()).post(`/app/jobs/${job.number}/cancel`).set("Authorization", `Bearer ${tokens.ana}`);
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe(blocked.text);
+    }
+    const quoted = await prisma.jobOrder.create({ data: { customerId: anaId, sectorId, status: "QUOTED", source: "EMAIL" } });
+    expect((await get("ana", `/app/jobs/${quoted.number}`)).body).toMatchObject({ canCancel: true, cancelBlocked: null });
+    await prisma.appSetting.delete({ where: { key: "branch-contacts" } });
   });
 
   it("D-075: el cliente vuelve a pedir un pedido cancelado: mismo número y archivos, vuelve a 'Archivo recibido'", async () => {

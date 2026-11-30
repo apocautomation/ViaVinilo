@@ -7,6 +7,7 @@ import { DEFAULT_ALERT_SETTINGS, ROLE_PERMISSIONS, USER_ROLE_LABELS, USER_ROLES,
 import { api } from "../../lib/api";
 import { errorText, useIsOwner } from "../hooks";
 import { Badge, OwnerGate, PageHead, TableMessage } from "../ui";
+import { BranchContactsPanel } from "./branch-contacts";
 
 /**
  * Configuración del ERP (D-067): usuarios con sus roles y tableros, máquinas, motivos de error y
@@ -255,7 +256,7 @@ export default function ConfiguracionPage() {
     <div className="page">
       <PageHead
         title="Configuración"
-        help="Usuarios con su rol y sus tableros, máquinas, motivos de error y los tiempos de los avisos de la campanita. Todo cambio queda registrado con quién lo hizo."
+        help="Usuarios con su rol y sus tableros, máquinas, motivos de error, los tiempos de los avisos de la campanita y el contacto de las sucursales. Todo cambio queda registrado con quién lo hizo."
         actions={
           tab === "Usuarios y roles" ? (
             <button className="btn btn-primary" onClick={() => setEditing("new")}>
@@ -494,6 +495,7 @@ export default function ConfiguracionPage() {
           </form>
         </Panel>
       )}
+      {tab === "Avisos" && <BranchContactsPanel />}
 
       {(tab === "Datos fiscales" || tab === "Certificados ARCA") && (
         <div className="empty" style={{ padding: 48 }}>

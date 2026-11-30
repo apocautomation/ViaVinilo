@@ -14,7 +14,8 @@ import {
   type PickupBranch,
   type SectorCode,
 } from "@viavinilo/contracts";
-import { ConversationFilesService, type UploadedFileLike } from "./conversation-files.service";
+import { type UploadedFileLike } from "../files/upload";
+import { ConversationFilesService } from "./conversation-files.service";
 import { CurrentCustomer, CurrentUser, CustomerAuth, Roles, type AuthCustomer, type AuthUser } from "../auth/decorators";
 import { ZodBody, ZodQuery } from "../common/zod";
 import { ConversationsService } from "./conversations.service";

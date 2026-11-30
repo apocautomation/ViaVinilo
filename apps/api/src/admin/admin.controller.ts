@@ -2,6 +2,7 @@ import { Controller, Get, HttpCode, Param, Patch, Post, Put } from "@nestjs/comm
 import type { UserRole } from "@prisma/client";
 import {
   alertSettingsSchema,
+  branchContactsSchema,
   createUserSchema,
   errorReasonSchema,
   machineSchema,
@@ -10,6 +11,7 @@ import {
   updateMachineSchema,
   updateUserSchema,
   type AlertSettings,
+  type BranchContacts,
 } from "@viavinilo/contracts";
 import { CurrentUser, Roles, type AuthUser } from "../auth/decorators";
 import { ZodBody } from "../common/zod";
@@ -98,5 +100,16 @@ export class AdminController {
   @Put("alerts")
   setAlerts(@ZodBody(alertSettingsSchema) body: AlertSettings, @CurrentUser() user: AuthUser) {
     return this.admin.setAlertSettings(body, user.id);
+  }
+
+  /** WhatsApp y teléfono de cada sucursal (D-119). */
+  @Get("branch-contacts")
+  branchContacts() {
+    return this.admin.branchContacts();
+  }
+
+  @Put("branch-contacts")
+  setBranchContacts(@ZodBody(branchContactsSchema) body: BranchContacts, @CurrentUser() user: AuthUser) {
+    return this.admin.setBranchContacts(body, user.id);
   }
 }

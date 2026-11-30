@@ -24,13 +24,16 @@ export function useExtraBoards(): SectorRef[] {
   return extra;
 }
 
-/** Sube `form` a `/app/chat/files` con barra de progreso. Devuelve null si falló (el error queda en `error`). */
-export function useUpload<T>() {
+/**
+ * Sube `form` con barra de progreso, por defecto a `/app/chat/files`. Devuelve null si falló (el error
+ * queda en `error`). `file` es el archivo del formulario, si tiene, para controlar el tamaño antes.
+ */
+export function useUpload<T>(path = "/app/chat/files") {
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
 
-  async function send(file: File, form: FormData): Promise<T | null> {
-    const tooBig = fileSizeError(file);
+  async function send(file: File | null, form: FormData): Promise<T | null> {
+    const tooBig = file ? fileSizeError(file) : null;
     if (tooBig) {
       setError(tooBig);
       return null;
@@ -38,7 +41,7 @@ export function useUpload<T>() {
     setError("");
     setProgress(0);
     try {
-      return await upload<T>("/app/chat/files", form, setProgress);
+      return await upload<T>(path, form, setProgress);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No pudimos subir el archivo.");
       return null;

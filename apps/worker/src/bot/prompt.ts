@@ -29,6 +29,8 @@ export interface BotJob {
   fileIssue?: string | null;
   /** Resultado del control automático del archivo mientras está en "Archivo recibido" (D-092). */
   fileCheck?: "ok" | "review" | "error" | "unknown" | null;
+  /** D-119: por qué ya no se puede cancelar (texto para el cliente); null si se puede. Sin el dato, el bot no afirma nada. */
+  cancelBlocked?: string | null;
 }
 
 export interface BotContext {

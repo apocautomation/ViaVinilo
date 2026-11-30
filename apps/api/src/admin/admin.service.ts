@@ -1,7 +1,18 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
 import { Prisma, type UserRole } from "@prisma/client";
-import { alertSettingsSchema, DEFAULT_ALERT_SETTINGS, sectorCodeFromName, type AlertSettings } from "@viavinilo/contracts";
+import {
+  ALERTS_SETTING_KEY,
+  alertSettingsSchema,
+  BRANCH_CONTACTS_SETTING_KEY,
+  branchContactsSchema,
+  DEFAULT_ALERT_SETTINGS,
+  DEFAULT_BRANCH_CONTACTS,
+  sectorCodeFromName,
+  type AlertSettings,
+  type BranchContacts,
+} from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
+import { readSetting } from "../common/settings";
 import { hashPassword } from "../auth/password";
 import { StaffActivationService } from "../auth/staff-activation.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -17,8 +28,6 @@ const userSelect = {
   passwordHash: true,
   sectors: { select: { sector: { select: { id: true, code: true, name: true } } } },
 } satisfies Prisma.UserSelect;
-
-export const ALERTS_SETTING_KEY = "alerts";
 
 /**
  * Configuración del ERP (D-067): usuarios, máquinas, motivos de error y avisos. Todo lo hace el
@@ -232,21 +241,29 @@ export class AdminService {
 
   // ───────────── Avisos de la campanita ─────────────
 
-  async alertSettings(): Promise<AlertSettings> {
-    const row = await this.prisma.appSetting.findUnique({ where: { key: ALERTS_SETTING_KEY } });
-    const parsed = alertSettingsSchema.safeParse(row?.value);
-    return parsed.success ? parsed.data : DEFAULT_ALERT_SETTINGS;
+  alertSettings(): Promise<AlertSettings> {
+    return readSetting(this.prisma, ALERTS_SETTING_KEY, alertSettingsSchema, DEFAULT_ALERT_SETTINGS);
   }
 
   async setAlertSettings(value: AlertSettings, actorId: string) {
-    const before = await this.alertSettings();
+    return this.writeSetting(ALERTS_SETTING_KEY, await this.alertSettings(), value, actorId);
+  }
+
+  // ───────────── Contacto de las sucursales (D-119) ─────────────
+
+  branchContacts(): Promise<BranchContacts> {
+    return readSetting(this.prisma, BRANCH_CONTACTS_SETTING_KEY, branchContactsSchema, DEFAULT_BRANCH_CONTACTS);
+  }
+
+  async setBranchContacts(value: BranchContacts, actorId: string) {
+    return this.writeSetting(BRANCH_CONTACTS_SETTING_KEY, await this.branchContacts(), value, actorId);
+  }
+
+  /** Guarda una configuración del dueño y deja en auditoría cómo estaba antes. */
+  private async writeSetting<T extends Prisma.InputJsonObject>(key: string, before: T, value: T, actorId: string): Promise<T> {
     await this.prisma.$transaction(async (tx) => {
-      await tx.appSetting.upsert({
-        where: { key: ALERTS_SETTING_KEY },
-        create: { key: ALERTS_SETTING_KEY, value, updatedById: actorId },
-        update: { value, updatedById: actorId },
-      });
-      await this.audit.log({ entity: "AppSetting", entityId: ALERTS_SETTING_KEY, action: "update", userId: actorId, before, after: value }, tx);
+      await tx.appSetting.upsert({ where: { key }, create: { key, value, updatedById: actorId }, update: { value, updatedById: actorId } });
+      await this.audit.log({ entity: "AppSetting", entityId: key, action: "update", userId: actorId, before, after: value }, tx);
     });
     return value;
   }

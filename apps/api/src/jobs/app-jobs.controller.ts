@@ -1,18 +1,40 @@
-import { ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseIntPipe, Post, UseGuards } from "@nestjs/common";
+import { ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseIntPipe, Post, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { Prisma, type JobStatus } from "@prisma/client";
-import { alertSettingsSchema, DEFAULT_ALERT_SETTINGS, defaultPickupBranch, formatBytes, formatJobNumber, isPickupBranch, PICKUP_LABELS, reorderSchema, type ReorderInput } from "@viavinilo/contracts";
+import {
+  ALERTS_SETTING_KEY,
+  alertSettingsSchema,
+  BRANCH_CONTACTS_SETTING_KEY,
+  branchContactsSchema,
+  canAddFile,
+  cancelBlockedFor,
+  CUSTOMER_EDITABLE,
+  DEFAULT_ALERT_SETTINGS,
+  DEFAULT_BRANCH_CONTACTS,
+  defaultPickupBranch,
+  formatBytes,
+  formatJobNumber,
+  isCustomerEditable,
+  isPickupBranch,
+  jobEditSchema,
+  MAX_UPLOAD_BYTES,
+  PICKUP_LABELS,
+  reorderSchema,
+  type BranchContacts,
+  type JobEditInput,
+  type ReorderInput,
+} from "@viavinilo/contracts";
 import { CurrentCustomer, CustomerAuth, type AuthCustomer } from "../auth/decorators";
+import { readSetting } from "../common/settings";
 import { ZodBody } from "../common/zod";
+import type { UploadedFileLike } from "../files/upload";
 import { PrismaService } from "../prisma/prisma.service";
+import { AppJobEditService } from "./app-job-edit.service";
+import { tellTeam } from "./tell-team";
 
 /** Estados que nunca se le muestran al cliente como un paso del recorrido. */
 const HIDDEN_STEPS = new Set<JobStatus>(["PENDING_SIGNUP", "FILE_ERROR", "CANCELLED"]);
-/**
- * Hasta cuándo el cliente puede cancelar su pedido desde la app (D-074): mientras está en cotización
- * o antes. Con la seña pagada o ya impreso, no: tiene que hablar con un asesor.
- */
-export const CUSTOMER_CANCELLABLE: JobStatus[] = ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED"];
 /** Cuántos pedidos entregados se listan (los más nuevos). */
 const DELIVERED_LIMIT = 50;
 
@@ -25,6 +47,12 @@ const jobInclude = {
 
 type JobRow = Prisma.JobOrderGetPayload<{ include: typeof jobInclude }>;
 
+/** Copias que pidió el cliente en el formulario de Enviar o al modificar el pedido (D-087, D-120). */
+const copiesOf = (specs: Prisma.JsonValue | null): number | null => {
+  const copies = specs && typeof specs === "object" && !Array.isArray(specs) ? specs.copies : null;
+  return typeof copies === "number" ? copies : null;
+};
+
 /**
  * Lo que el cliente ve de sus pedidos en la app (contrato E1: "seguimiento automático en la app a
  * partir de los estados de producción"). Sale directo del tablero: mismo estado, medida, precio y
@@ -34,7 +62,7 @@ type JobRow = Prisma.JobOrderGetPayload<{ include: typeof jobInclude }>;
 export class AppJobsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private shape(job: JobRow) {
+  private shape(job: JobRow, contacts: BranchContacts) {
     // Mientras el alta del cliente está pendiente, para él el pedido está "recibido" (D-014).
     const status = job.status === "PENDING_SIGNUP" ? "RECEIVED" : job.status;
     const steps = job.sector.stages
@@ -62,9 +90,15 @@ export class AppJobsService {
       readyAt: job.estimatedReadyAt,
       /** Dónde lo retira (D-083): lo que eligió o, si no eligió, la sucursal del servicio. */
       pickup: PICKUP_LABELS[isPickupBranch(job.pickupBranch) ? job.pickupBranch : defaultPickupBranch(job.sector.code)],
-      canCancel: CUSTOMER_CANCELLABLE.includes(job.status),
+      canCancel: isCustomerEditable(job.status),
+      /** "Modificar este pedido" (D-120): en las mismas etapas en que se puede cancelar. */
+      canEdit: isCustomerEditable(job.status),
+      /** Para elegir otro material del mismo servicio (D-120). */
+      sectorCode: job.sector.code,
+      copies: copiesOf(job.requestedSpecs),
+      cancelBlocked: cancelBlockedFor(job.status, job.sector.code, contacts),
       /** Todavía se le puede sumar o cambiar el archivo (D-094): antes de imprimir. */
-      canAddFile: ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED"].includes(job.status),
+      canAddFile: canAddFile(job.status),
       /** Un pedido cancelado se puede volver a pedir (D-075). */
       canReorder: job.status === "CANCELLED",
       error: status === "FILE_ERROR" ? (lastError?.reason?.label ?? "Hay que corregir el archivo.") : null,
@@ -75,29 +109,34 @@ export class AppJobsService {
     };
   }
 
-  /** El cliente ve sus pedidos cancelados, salvo que el dueño lo apague en Configuración (D-073, D-075). */
+  /** Si el cliente ve sus pedidos cancelados: lo decide el dueño en Configuración (D-073, D-075). */
   private async showCancelled(): Promise<boolean> {
-    const row = await this.prisma.appSetting.findUnique({ where: { key: "alerts" } });
-    const parsed = alertSettingsSchema.safeParse(row?.value);
-    return (parsed.success ? parsed.data : DEFAULT_ALERT_SETTINGS).showCancelledToCustomer;
+    return (await readSetting(this.prisma, ALERTS_SETTING_KEY, alertSettingsSchema, DEFAULT_ALERT_SETTINGS)).showCancelledToCustomer;
+  }
+
+  /** WhatsApp y teléfono de cada sucursal (D-119). */
+  private contacts(): Promise<BranchContacts> {
+    return readSetting(this.prisma, BRANCH_CONTACTS_SETTING_KEY, branchContactsSchema, DEFAULT_BRANCH_CONTACTS);
   }
 
   async list(customerId: string) {
     const base = { customerId, deletedAt: null } as const;
-    const closed: JobStatus[] = (await this.showCancelled()) ? ["DELIVERED", "CANCELLED"] : ["DELIVERED"];
+    const [showCancelled, contacts] = await Promise.all([this.showCancelled(), this.contacts()]);
+    const closed: JobStatus[] = showCancelled ? ["DELIVERED", "CANCELLED"] : ["DELIVERED"];
     const [active, finished] = await Promise.all([
       this.prisma.jobOrder.findMany({ where: { ...base, status: { notIn: ["DELIVERED", "CANCELLED"] } }, orderBy: { createdAt: "desc" }, include: jobInclude }),
       this.prisma.jobOrder.findMany({ where: { ...base, status: { in: closed } }, orderBy: { updatedAt: "desc" }, take: DELIVERED_LIMIT, include: jobInclude }),
     ]);
-    return { orders: [...active, ...finished].map((j) => this.shape(j)) };
+    return { orders: [...active, ...finished].map((j) => this.shape(j, contacts)) };
   }
 
   async one(customerId: string, number: number) {
-    const hidden: JobStatus[] = (await this.showCancelled()) ? [] : ["CANCELLED"];
+    const [showCancelled, contacts] = await Promise.all([this.showCancelled(), this.contacts()]);
+    const hidden: JobStatus[] = showCancelled ? [] : ["CANCELLED"];
     const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null, status: { notIn: hidden } }, include: jobInclude });
     // Mismo error si no existe o si es de otro cliente: no se revela cuál.
     if (!job) throw new NotFoundException("No encontramos ese pedido");
-    return this.shape(job);
+    return this.shape(job, contacts);
   }
 
   /**
@@ -105,25 +144,29 @@ export class AppJobsService {
    * historial del pedido y en la auditoría, y el equipo se entera por Conversaciones.
    */
   async cancel(customerId: string, number: number) {
-    const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null }, select: { id: true, status: true, number: true } });
+    const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null }, select: { id: true, status: true, number: true, sector: { select: { code: true } } } });
     if (!job) throw new NotFoundException("No encontramos ese pedido");
-    const tooLate = () => new ConflictException("Este pedido ya está en producción: para cancelarlo escribinos por el chat.");
     if (job.status === "CANCELLED") return { ok: true };
-    if (!CUSTOMER_CANCELLABLE.includes(job.status)) throw tooLate();
+    const refuse = async (status: JobStatus) => {
+      const blocked = cancelBlockedFor(status, job.sector.code, await this.contacts());
+      return new ConflictException(blocked?.text ?? "Este pedido ya no se puede cancelar desde la app.");
+    };
+    if (!isCustomerEditable(job.status)) throw await refuse(job.status);
 
-    await this.prisma.$transaction(async (tx) => {
+    const cancelled = await this.prisma.$transaction(async (tx) => {
       // Solo si sigue en un estado cancelable: si justo lo imprimieron, no se pisa.
-      const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: { in: CUSTOMER_CANCELLABLE } }, data: { status: "CANCELLED" } });
-      if (count === 0) throw tooLate();
+      const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: { in: [...CUSTOMER_EDITABLE] } }, data: { status: "CANCELLED" } });
+      if (count === 0) return false;
       await tx.jobEvent.create({ data: { jobId: job.id, fromStatus: job.status, toStatus: "CANCELLED", note: "Cancelado por el cliente desde la app" } });
       await tx.auditLog.create({ data: { entity: "JobOrder", entityId: job.id, action: "customer_cancel", before: { status: job.status }, after: { status: "CANCELLED", customerId } } });
-      // Aviso al equipo en Conversaciones, como un mensaje del cliente.
-      const text = `Cancelé el pedido ${formatJobNumber(job.number)} desde la app.`;
-      const conv =
-        (await tx.conversation.findUnique({ where: { customerId }, select: { id: true } })) ?? (await tx.conversation.create({ data: { customerId }, select: { id: true } }));
-      const msg = await tx.message.create({ data: { conversationId: conv.id, direction: "IN", channel: "APP", body: text, jobId: job.id } });
-      await tx.conversation.update({ where: { id: conv.id }, data: { lastMessageAt: msg.createdAt, lastMessagePreview: text, staffUnread: { increment: 1 } } });
+      await tellTeam(tx, { customerId, jobId: job.id, body: `Cancelé el pedido ${formatJobNumber(job.number)} desde la app.` });
+      return true;
     });
+    if (!cancelled) {
+      // Lo movieron mientras tanto: el motivo es el del estado de ahora.
+      const now = await this.prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id }, select: { status: true } });
+      if (now.status !== "CANCELLED") throw await refuse(now.status);
+    }
     return { ok: true };
   }
 
@@ -153,11 +196,7 @@ export class AppJobsService {
       if (count === 0) throw new ConflictException("Este pedido no está cancelado.");
       await tx.jobEvent.create({ data: { jobId: job.id, fromStatus: "CANCELLED", toStatus: "RECEIVED", note: `Vuelto a pedir por el cliente desde la app${changes ? `, con cambios: ${changes}` : ""}`.slice(0, 600) } });
       await tx.auditLog.create({ data: { entity: "JobOrder", entityId: job.id, action: "customer_reorder", before: { status: "CANCELLED", measure: job.measure }, after: { status: "RECEIVED", measure: measure ?? job.measure, customerId } } });
-      const text = `Volví a pedir el pedido ${formatJobNumber(job.number)} desde la app.${changes ? ` Cambios: ${changes}` : ""}`;
-      const conv =
-        (await tx.conversation.findUnique({ where: { customerId }, select: { id: true } })) ?? (await tx.conversation.create({ data: { customerId }, select: { id: true } }));
-      const msg = await tx.message.create({ data: { conversationId: conv.id, direction: "IN", channel: "APP", body: text, jobId: job.id } });
-      await tx.conversation.update({ where: { id: conv.id }, data: { lastMessageAt: msg.createdAt, lastMessagePreview: text.slice(0, 140), staffUnread: { increment: 1 } } });
+      await tellTeam(tx, { customerId, jobId: job.id, body: `Volví a pedir el pedido ${formatJobNumber(job.number)} desde la app.${changes ? ` Cambios: ${changes}` : ""}` });
     });
     return { ok: true };
   }
@@ -166,7 +205,10 @@ export class AppJobsService {
 @Controller("app/jobs")
 @CustomerAuth()
 export class AppJobsController {
-  constructor(private readonly jobs: AppJobsService) {}
+  constructor(
+    private readonly jobs: AppJobsService,
+    private readonly edits: AppJobEditService,
+  ) {}
 
   @Get()
   list(@CurrentCustomer() customer: AuthCustomer) {
@@ -184,6 +226,21 @@ export class AppJobsController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   cancel(@Param("number", ParseIntPipe) number: number, @CurrentCustomer() customer: AuthCustomer) {
     return this.jobs.cancel(customer.id, number);
+  }
+
+  @Post(":number/edit")
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: Number(process.env.APP_UPLOADS_PER_MINUTE ?? 10), ttl: 60_000 } })
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_UPLOAD_BYTES } }))
+  async edit(
+    @Param("number", ParseIntPipe) number: number,
+    @UploadedFile() file: UploadedFileLike | undefined,
+    @ZodBody(jobEditSchema) body: JobEditInput,
+    @CurrentCustomer() customer: AuthCustomer,
+  ) {
+    await this.edits.edit(customer.id, number, body, file);
+    return this.jobs.one(customer.id, number);
   }
 
   @Post(":number/reorder")

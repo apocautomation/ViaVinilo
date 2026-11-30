@@ -1,4 +1,3 @@
-import { createHash, randomUUID } from "node:crypto";
 import {
   BadRequestException,
   ForbiddenException,
@@ -10,12 +9,10 @@ import {
 import { Prisma } from "@prisma/client";
 import {
   attachmentsOf,
+  canAddFile,
   formatJobNumber,
-  isAllowedFile,
   MAX_FILES_PER_MESSAGE,
   MAX_MAIL_ATTACHMENTS_BYTES,
-  MAX_UPLOAD_BYTES,
-  safeFileName,
   type MessageAttachment,
   type MessageChannel,
   type PickupBranch,
@@ -23,21 +20,11 @@ import {
 } from "@viavinilo/contracts";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../files/storage.service";
+import { checkUpload, storeUpload, type UploadedFileLike } from "../files/upload";
 import { ConversationsService } from "./conversations.service";
-
-/** Lo que entrega multer con el archivo en memoria (no se usan los tipos de @types/multer). */
-export interface UploadedFileLike {
-  originalname: string;
-  mimetype: string;
-  size: number;
-  buffer: Buffer;
-}
 
 const PREVIEW_CHARS = 140;
 const preview = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, PREVIEW_CHARS);
-
-/** El nombre llega en latin1 desde multer: se pasa a UTF-8 para no romper tildes ("DiseÃ±o"). */
-const originalName = (f: UploadedFileLike) => safeFileName(Buffer.from(f.originalname, "latin1").toString("utf8"));
 
 /**
  * Archivos en Conversaciones (D-062).
@@ -45,8 +32,6 @@ const originalName = (f: UploadedFileLike) => safeFileName(Buffer.from(f.origina
  *   del servicio que eligió, en "Archivo recibido", igual que si lo hubiera mandado por mail.
  * - El asesor adjunta archivos al responder: por la app (el cliente los descarga) o por mail.
  */
-/** Pasos en los que el cliente todavía puede sumar o cambiar el archivo de un pedido (D-094): antes de imprimir. */
-const FILE_OPEN_STATUSES: string[] = ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED"];
 
 @Injectable()
 export class ConversationFilesService {
@@ -55,28 +40,6 @@ export class ConversationFilesService {
     private readonly storage: StorageService,
     private readonly conversations: ConversationsService,
   ) {}
-
-  private check(file: UploadedFileLike | undefined): asserts file is UploadedFileLike {
-    if (!file) throw new BadRequestException("Elegí un archivo");
-    const name = originalName(file);
-    if (!isAllowedFile(name)) {
-      throw new UnprocessableEntityException("Ese tipo de archivo no se acepta. Mandá PDF, PNG, JPG, TIF, AI, EPS, PSD, CDR, SVG o ZIP.");
-    }
-    if (file.size > MAX_UPLOAD_BYTES) throw new UnprocessableEntityException("El archivo es muy grande: el máximo es 150 MB.");
-  }
-
-  private async store(prefix: string, file: UploadedFileLike): Promise<MessageAttachment & { checksum: string }> {
-    const name = originalName(file);
-    const key = `${prefix}/${randomUUID()}/${name}`;
-    await this.storage.put(key, file.buffer);
-    return {
-      name,
-      key,
-      size: file.size,
-      mime: file.mimetype || "application/octet-stream",
-      checksum: createHash("sha256").update(file.buffer).digest("hex"),
-    };
-  }
 
   private async conversationOf(customerId: string): Promise<string> {
     const found = await this.prisma.conversation.findUnique({ where: { customerId }, select: { id: true } });
@@ -92,7 +55,7 @@ export class ConversationFilesService {
   // ───────────── Cliente (app) ─────────────
 
   async customerUpload(customerId: string, file: UploadedFileLike | undefined, input: { sector?: SectorCode; job?: number; variant?: string; note?: string; pickupBranch?: PickupBranch; widthCm?: number; heightCm?: number; copies?: number }) {
-    this.check(file);
+    checkUpload(file);
     const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { status: true, deletedAt: true } });
     if (!customer || customer.deletedAt) throw new NotFoundException("No encontramos tu cuenta");
     if (customer.status === "BLOCKED") throw new ForbiddenException("Tu cuenta no puede enviar trabajos. Escribinos por el chat.");
@@ -101,7 +64,8 @@ export class ConversationFilesService {
       ? await this.prisma.jobOrder.findFirst({ where: { number: input.job, customerId, deletedAt: null }, select: { id: true, number: true, status: true, requestedSpecs: true, sector: true } })
       : null;
     if (input.job && !chosen) throw new NotFoundException("No encontramos ese pedido");
-    if (chosen && !FILE_OPEN_STATUSES.includes(chosen.status)) {
+    // D-094: hasta "Seña recibida".
+    if (chosen && !canAddFile(chosen.status)) {
       throw new UnprocessableEntityException("Ese pedido ya está en producción: no se le puede cambiar el archivo. Escribinos por este chat y lo vemos.");
     }
     const sector = chosen?.sector ?? (input.sector ? await this.prisma.sector.findUnique({ where: { code: input.sector } }) : null);
@@ -111,7 +75,7 @@ export class ConversationFilesService {
     if (!chosen && input.variant && !variant) throw new BadRequestException("Esa opción de impresión no es de este servicio");
 
     const conversationId = await this.conversationOf(customerId);
-    const stored = await this.store(`app/${customerId}`, file);
+    const stored = await storeUpload(this.storage, `app/${customerId}`, file);
     const { checksum, ...attachment } = stored;
     const note = input.note?.trim() || null;
     // D-087: el formulario de "Enviar" manda la medida y las copias en campos propios.
@@ -143,7 +107,7 @@ export class ConversationFilesService {
       const nextSpecs = note ? { ...prev, note: [prev.note, note].filter(Boolean).join("\n") } : null;
       return this.prisma.$transaction(async (tx) => {
         await tx.jobFile.create({
-          data: { jobId: target.id, filename: attachment.name, storageKey: attachment.key!, sizeBytes: BigInt(attachment.size!), mime: attachment.mime!, checksum },
+          data: { jobId: target.id, filename: attachment.name, storageKey: attachment.key, sizeBytes: BigInt(attachment.size), mime: attachment.mime, checksum },
         });
         await tx.jobOrder.update({
           where: { id: target.id },
@@ -193,7 +157,7 @@ export class ConversationFilesService {
           measure,
           requestedSpecs: specs,
           files: {
-            create: { filename: attachment.name, storageKey: attachment.key!, sizeBytes: BigInt(attachment.size!), mime: attachment.mime!, checksum },
+            create: { filename: attachment.name, storageKey: attachment.key, sizeBytes: BigInt(attachment.size), mime: attachment.mime, checksum },
           },
           events: { create: { toStatus: "RECEIVED", note: "Ingreso por la app" } },
         },
@@ -222,7 +186,7 @@ export class ConversationFilesService {
   async staffUpload(conversationId: string, files: UploadedFileLike[], input: { text?: string; channel: MessageChannel }, userId: string) {
     if (!files.length) throw new BadRequestException("Elegí al menos un archivo");
     if (files.length > MAX_FILES_PER_MESSAGE) throw new UnprocessableEntityException(`Máximo ${MAX_FILES_PER_MESSAGE} archivos por mensaje`);
-    files.forEach((f) => this.check(f));
+    files.forEach((f) => checkUpload(f));
     const total = files.reduce((sum, f) => sum + f.size, 0);
     if (input.channel === "MAIL" && total > MAX_MAIL_ATTACHMENTS_BYTES) {
       throw new UnprocessableEntityException("Por mail entran hasta 20 MB de adjuntos. Mandalo por la app o en partes.");
@@ -231,7 +195,7 @@ export class ConversationFilesService {
     if (!conv) throw new NotFoundException("No encontramos esa conversación");
     const attachments: MessageAttachment[] = [];
     for (const f of files) {
-      const stored = await this.store(`conversations/${conversationId}`, f);
+      const stored = await storeUpload(this.storage, `conversations/${conversationId}`, f);
       attachments.push({ name: stored.name, key: stored.key, size: stored.size, mime: stored.mime });
     }
     const names = attachments.map((a) => a.name).join(", ");
