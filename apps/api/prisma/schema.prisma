@@ -305,6 +305,9 @@ model User {
   roles             UserRole[]
   /// Puede ver los totales en pesos de Inicio (D-089). El dueño los ve siempre.
   canSeeBilling     Boolean      @default(false)
+  /// Pasos del tablero que ve un usuario de producción (D-124): por ejemplo, en Calandrado, quien imprime
+  /// o quien calandra. Vacío = todos.
+  stages            JobStatus[]  @default([])
   active            Boolean      @default(true)
   /// Sectores de un usuario con rol PRODUCTION.
   sectors           UserSector[]

@@ -472,6 +472,10 @@ export class JobsService {
       ];
     }
 
+    // D-124: un usuario de producción puede ver solo algunos pasos (en Calandrado, el que imprime o el que calandra).
+    const visible = await this.access.visibleStatuses(user);
+    if (visible) where.status = { in: visible };
+
     const rows = await this.prisma.jobOrder.findMany({
       where,
       include: cardInclude,
@@ -491,8 +495,9 @@ export class JobsService {
       }
     }
 
-    const columns: JobStatus[] = [...sequence];
-    columns.splice(1, 0, "FILE_ERROR");
+    const all: JobStatus[] = [...sequence];
+    all.splice(1, 0, "FILE_ERROR");
+    const columns = visible ? all.filter((c) => visible.includes(c)) : all;
     const cards = rows.map((r) => this.toCard(r, sequence, sameMaterial));
 
     return {
@@ -646,6 +651,7 @@ export class JobsService {
     });
     if (!job) throw new NotFoundException("No encontramos esa orden");
     await this.access.assert(user, job.sectorId);
+    await this.access.assertStatus(user, job.status);
 
     if (body.force && !user.roles.includes("OWNER")) {
       throw new ForbiddenException("Solo el dueño puede imprimir sin la seña registrada");

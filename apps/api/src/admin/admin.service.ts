@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
-import { Prisma, type UserRole } from "@prisma/client";
+import { Prisma, type JobStatus, type UserRole } from "@prisma/client";
 import {
   ALERTS_SETTING_KEY,
   alertSettingsSchema,
@@ -23,6 +23,7 @@ const userSelect = {
   email: true,
   roles: true,
   canSeeBilling: true,
+  stages: true,
   active: true,
   createdAt: true,
   passwordHash: true,
@@ -51,6 +52,7 @@ export class AdminService {
       email: u.email,
       roles: u.roles,
       canSeeBilling: u.canSeeBilling,
+      stages: u.stages,
       active: u.active,
       createdAt: u.createdAt,
       sectors: u.sectors.map((s) => s.sector),
@@ -69,7 +71,7 @@ export class AdminService {
    * Sin contraseña (lo recomendado, D-114), la persona recibe un mail con un link para crearla. Con
    * contraseña, se la pasa el dueño en persona.
    */
-  async createUser(input: { name: string; email: string; roles: UserRole[]; sectorIds: string[]; canSeeBilling?: boolean; password?: string }, actorId: string) {
+  async createUser(input: { name: string; email: string; roles: UserRole[]; sectorIds: string[]; stages?: JobStatus[]; canSeeBilling?: boolean; password?: string }, actorId: string) {
     const passwordHash = input.password ? await hashPassword(input.password) : null;
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -79,6 +81,7 @@ export class AdminService {
             email: input.email,
             roles: [...new Set(input.roles)],
             canSeeBilling: input.canSeeBilling ?? false,
+            stages: input.stages ?? [],
             passwordHash,
             sectors: { create: input.sectorIds.map((sectorId) => ({ sectorId })) },
           },
@@ -112,7 +115,7 @@ export class AdminService {
     return target;
   }
 
-  async updateUser(id: string, input: { name?: string; email?: string; roles?: UserRole[]; sectorIds?: string[]; canSeeBilling?: boolean; active?: boolean }, actorId: string) {
+  async updateUser(id: string, input: { name?: string; email?: string; roles?: UserRole[]; sectorIds?: string[]; stages?: JobStatus[]; canSeeBilling?: boolean; active?: boolean }, actorId: string) {
     const before = await this.guardOwners(id, actorId, input);
     const { sectorIds, ...data } = input;
     try {
@@ -128,8 +131,8 @@ export class AdminService {
             entityId: id,
             action: "update",
             userId: actorId,
-            before: { name: before.name, email: before.email, roles: before.roles, canSeeBilling: before.canSeeBilling, active: before.active },
-            after: { name: user.name, email: user.email, roles: user.roles, canSeeBilling: user.canSeeBilling, active: user.active, ...(sectorIds ? { sectors: sectorIds.length } : {}) },
+            before: { name: before.name, email: before.email, roles: before.roles, stages: before.stages, canSeeBilling: before.canSeeBilling, active: before.active },
+            after: { name: user.name, email: user.email, roles: user.roles, stages: user.stages, canSeeBilling: user.canSeeBilling, active: user.active, ...(sectorIds ? { sectors: sectorIds.length } : {}) },
           },
           tx,
         );

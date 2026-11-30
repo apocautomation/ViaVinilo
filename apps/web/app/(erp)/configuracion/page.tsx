@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Plus } from "lucide-react";
-import { DEFAULT_ALERT_SETTINGS, ROLE_PERMISSIONS, USER_ROLE_LABELS, USER_ROLES, type AlertSettings, type UserRole } from "@viavinilo/contracts";
+import { DEFAULT_ALERT_SETTINGS, JOB_STATUS_LABELS, ROLE_PERMISSIONS, type JobStatus, USER_ROLE_LABELS, USER_ROLES, type AlertSettings, type UserRole } from "@viavinilo/contracts";
 import { api } from "../../lib/api";
 import { errorText, useIsOwner } from "../hooks";
 import { Badge, OwnerGate, PageHead, TableMessage } from "../ui";
@@ -26,6 +26,8 @@ interface StaffUser {
   email: string;
   roles: UserRole[];
   canSeeBilling: boolean;
+  /** Pasos del tablero que ve (D-124). Vacío = todos. */
+  stages: JobStatus[];
   active: boolean;
   sectors: SectorRef[];
   /** D-114: ya tiene contraseña (entró alguna vez o se la puso el dueño). */
@@ -68,12 +70,16 @@ function SectorChecks({ sectors, value, onChange }: { sectors: SectorRef[]; valu
   );
 }
 
+/** Pasos de un tablero que se pueden dar o quitar a un usuario de producción (D-124). */
+const BOARD_STEPS: JobStatus[] = ["RECEIVED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED", "PRINTED", "CALENDERING", "READY", "DELIVERED"];
+
 function UserDialog({ user, sectors, onClose, onSaved }: { user: StaffUser | null; sectors: SectorRef[]; onClose: () => void; onSaved: (notice: string) => void }) {
   const [name, setName] = useState(user?.name ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [roles, setRoles] = useState<UserRole[]>(user?.roles ?? ["PRODUCTION"]);
   const [sectorIds, setSectorIds] = useState<string[]>(user?.sectors.map((s) => s.id) ?? []);
   const [canSeeBilling, setCanSeeBilling] = useState(user?.canSeeBilling ?? false);
+  const [stages, setStages] = useState<JobStatus[]>(user?.stages ?? []);
   // D-114: lo recomendado es invitar por mail y que la persona cree su contraseña (nadie más la sabe).
   const [invite, setInvite] = useState(!user);
   const [password, setPassword] = useState("");
@@ -87,11 +93,11 @@ function UserDialog({ user, sectors, onClose, onSaved }: { user: StaffUser | nul
     setError("");
     try {
       if (user) {
-        await api(`/admin/users/${user.id}`, { method: "PATCH", body: JSON.stringify({ name, email, roles, sectorIds, canSeeBilling }) });
+        await api(`/admin/users/${user.id}`, { method: "PATCH", body: JSON.stringify({ name, email, roles, sectorIds, stages: onlyProduction ? stages : [], canSeeBilling }) });
         if (password) await api(`/admin/users/${user.id}/password`, { method: "POST", body: JSON.stringify({ password }) });
         onSaved(password ? "Usuario guardado y contraseña cambiada. Pasásela en persona." : "Usuario guardado.");
       } else {
-        await api("/admin/users", { method: "POST", body: JSON.stringify({ name, email, roles, sectorIds, canSeeBilling, ...(invite ? {} : { password }) }) });
+        await api("/admin/users", { method: "POST", body: JSON.stringify({ name, email, roles, sectorIds, stages: onlyProduction ? stages : [], canSeeBilling, ...(invite ? {} : { password }) }) });
         onSaved(
           invite
             ? `Usuario creado. Le mandamos un mail a ${email} para que cree su contraseña (el link vale 72 horas).`
@@ -136,6 +142,20 @@ function UserDialog({ user, sectors, onClose, onSaved }: { user: StaffUser | nul
             <span className="muted">Dueño y Atención ven todos los tableros.</span>
           )}
         </div>
+        {onlyProduction && (
+          <div className="field">
+            Pasos del tablero que ve
+            <span className="muted">Sin marcar ninguno, ve todos. En Calandrado, por ejemplo: quien imprime, de "Archivo recibido" a "Impreso"; quien calandra, "En proceso de calandra" y "Listo".</span>
+            <div className="check-grid">
+              {BOARD_STEPS.map((s) => (
+                <label key={s} className="check">
+                  <input type="checkbox" checked={stages.includes(s)} onChange={(e) => setStages(e.target.checked ? [...stages, s] : stages.filter((x) => x !== s))} />
+                  {JOB_STATUS_LABELS[s]}
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="field">
           Totales en pesos
           {roles.includes("OWNER") ? (

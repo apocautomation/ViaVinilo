@@ -1702,13 +1702,23 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
 - **Descargar el archivo antes de cotizar**: queda como está. Ricardo: lo necesitan bajar para confirmar que está todo bien antes de pasar el precio.
 - **Fecha de retiro más simple**: en lugar del calendario del mes, "hoy", "mañana" (y el lunes si es fin de semana) más la hora. Pendiente.
 - **Etiqueta "Comprobante recibido"** en Conversaciones cuando el cliente manda el comprobante de la seña. La seña se sigue registrando a mano en esta etapa. Pendiente.
-- **Calandrado en dos usuarios**: quien imprime ve de "Archivo recibido" a "Impreso"; quien calandra ve "En proceso de calandra" y "Listo para retirar". Pendiente.
-- **"Pedidos en curso por sector"** de Inicio, a la vista de producción, para que cada sector vea cuánto trabajo tiene el otro. Pendiente.
+- **Calandrado en dos usuarios**: quien imprime ve de "Archivo recibido" a "Impreso"; quien calandra ve "En proceso de calandra" y "Listo para retirar". Hecho en D-124.
+- **"Pedidos en curso por sector"** de Inicio, a la vista de producción, para que cada sector vea cuánto trabajo tiene el otro. Ya lo ven (D-124).
 - **Usuarios**: Ricardo pasa la lista (nombre, mail, rol y tableros) y los creamos nosotros.
 - **Salida gradual**: se habilitan unos 50 clientes primero, sin invitaciones masivas. Faltan los mails de los clientes que solo tienen teléfono.
 - **dtf@ bloqueada para enviar** (I-22): Ricardo la desbloquea.
 - **Fechas**: revisión el miércoles 2/12; uso con clientes desde el lunes 7/12 si está todo bien.
 - **Backlog (no se implementa sin priorizar)**: conectar el software de impresión (Inedit y Flexi SAI) para medir tinta, merma y tiempos por trabajo. Hay que ver si tienen API; Ricardo consigue capturas.
+
+### D-124 · 30/11/2026 · Ricardo (reunión de cierre de la fase 1) · cada usuario de producción puede ver solo algunos pasos del tablero
+- **Definición**: Calandrado se trabaja en dos partes. Quien recibe el archivo e imprime el papel ve de "Archivo recibido" a "Impreso". Quien pasa el papel a la tela ve "En proceso de calandra" y "Listo para retirar".
+- **Qué se hizo**:
+  - En Configuración → Usuarios, a un usuario de Producción se le marcan los **pasos del tablero que ve**. Sin marcar ninguno, ve todos, como hasta ahora.
+  - El tablero le muestra solo esas columnas y esos pedidos. Un pedido que está en otro paso no lo puede mover.
+  - Quien imprime pasa el pedido a "En proceso de calandra", y ahí lo toma quien calandra.
+  - Dueño y Atención siguen viendo todo.
+- **Pedidos en curso por sector** (Inicio): producción ya lo ve, con todos los pasos de sus tableros aunque en el tablero vea solo algunos. Así quien imprime ve cuánto hay para calandrar y al revés. No hizo falta cambiar nada.
+- **Impacto**: migración `20261130180000_user_stages` (`User.stages`). `POST`/`PATCH /admin/users` aceptan `stages`.
 
 ## 5. Pendientes del cliente para arrancar la E1
 
