@@ -35,7 +35,7 @@ const HOW_TO_SEND = (email: string | null) =>
 const GREETING = /^\s*(h?ola+|buenas?( tardes| noches| d[ií]as)?|buen d[ií]a|holis|qu[eé] tal)[\s!.,¿?]*$/i;
 /** Cierre corto: "gracias", "ok", "dale", "listo"… No es un pedido ni una pregunta. */
 const THANKS = /^\s*(much[ií]simas |muchas |mil )?(gracias|ok(ey)?|oka|dale|listo|perfecto|genial|buen[ií]simo|b[aá]rbaro|joya|de una)\b[^?]{0,25}$/i;
-const STATUS = /\b(est[aá] listo|ya est[aá]|cu[aá]ndo (est[aá]|va a estar|lo retiro|retiro)|estado de mi|mi pedido|c[oó]mo va|lo puedo retirar|lo puedo pasar a buscar|cu[aá]ndo (lo|la|los|las) (imprimen|hacen|tienen|terminan|entregan))\b/i;
+const STATUS = /\b(est[aá] listo|ya est[aá]|cu[aá]ndo (est[aá]|va a estar|lo retiro|retiro)|estado de mi|mis? pedidos?|mis? trabajos?|c[oó]mo va|lo puedo retirar|lo puedo pasar a buscar|cu[aá]ndo (lo|la|los|las) (imprimen|hacen|tienen|terminan|entregan))\b/i;
 /**
  * Pregunta por su archivo (D-092): "¿tenés mi archivo?", "¿llegó?", "¿está correcto?", "¿tiene algún
  * error?". Se contesta con el estado real del pedido; la IA inventaba "apenas llegue lo veo".
@@ -191,6 +191,9 @@ export function jobLine(j: BotJob): string {
 }
 
 /** Pregunta por el estado de un pedido o por su archivo (D-097): la IA no puede contestarla sin mirar los pedidos. */
+/** Pregunta por su archivo (¿llegó?, ¿está bien?): se contesta siempre con los datos (D-122). */
+export const asksAboutFile = (text: string): boolean => FILE_QUESTION.test(plain(text));
+
 export function asksAboutOrders(text: string): boolean {
   return (STATUS.test(plain(text)) || FILE_QUESTION.test(plain(text)) || jobNumberIn(text) !== null) && !NEW_JOB.test(text);
 }

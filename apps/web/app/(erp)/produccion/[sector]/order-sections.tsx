@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { MailBody } from "../../mail-body";
 import { Download, ExternalLink, Pencil } from "lucide-react";
 import {
   PICKUP_BRANCHES,
@@ -91,7 +92,8 @@ export function OrderBlock({ job, p }: { job: JobDetail; p: OrderPanelState }) {
     <section className="order-block">
       <h3>Pedido</h3>
       {job.description && <p className="order-strong">{job.description}</p>}
-      {message && <p className="order-message">{message}</p>}
+      {/* El mail del cliente ordenado: los links de Drive como lista con el nombre del archivo. */}
+      {message && <MailBody body={message} className="order-message" />}
       <dl className="kv order-kv">
         <dt>Medida</dt>
         <dd>
