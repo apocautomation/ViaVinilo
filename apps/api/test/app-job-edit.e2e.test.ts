@@ -69,8 +69,8 @@ const quotedJob = () =>
     },
   });
 
-describe("el cliente modifica su pedido desde la app (D-119)", () => {
-  it("D-119: cambia medida, material y archivo de un pedido cotizado: vuelve a 'Archivo recibido' con el precio anterior de referencia", async () => {
+describe("el cliente modifica su pedido desde la app (D-120)", () => {
+  it("D-120: cambia medida, material y archivo de un pedido cotizado: vuelve a 'Archivo recibido' con el precio anterior de referencia", async () => {
     const job = await quotedJob();
     const res = await edit("ana", job.number)
       .field("widthCm", "58")
@@ -98,7 +98,7 @@ describe("el cliente modifica su pedido desde la app (D-119)", () => {
     expect(conv.messages.at(-1)!.body).toMatch(/^Modifiqué el pedido VV-\d{6}:\nMedida: 58 x 200 cm\n/);
   });
 
-  it("D-119: una aclaración sola queda en el pedido sin sacarlo de 'Cotizado'; sumar un archivo no saca los otros", async () => {
+  it("D-120: una aclaración sola queda en el pedido sin sacarlo de 'Cotizado'; sumar un archivo no saca los otros", async () => {
     const job = await quotedJob();
     expect((await edit("ana", job.number).field("note", "el fondo va blanco")).status).toBe(200);
     let after = await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } });
@@ -111,7 +111,7 @@ describe("el cliente modifica su pedido desde la app (D-119)", () => {
     expect(await prisma.jobFile.count({ where: { jobId: job.id, deletedAt: null } })).toBe(2);
   });
 
-  it("D-119: solo el dueño del pedido, en las tres primeras etapas, con un material de ese servicio y con algún cambio", async () => {
+  it("D-120: solo el dueño del pedido, en las tres primeras etapas, con un material de ese servicio y con algún cambio", async () => {
     const job = await quotedJob();
     expect((await edit("beto", job.number).field("note", "x")).status).toBe(404);
     expect((await edit("ana", job.number).field("variant", variants.otherSector)).status).toBe(400);
@@ -122,5 +122,12 @@ describe("el cliente modifica su pedido desde la app (D-119)", () => {
     expect(late.status).toBe(409);
     expect(late.body.message).toBe("Este pedido ya no se puede modificar desde la app: escribinos por el chat.");
     expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("DEPOSIT_RECEIVED");
+  });
+
+  it("D-120: una cuenta bloqueada no modifica pedidos: la sesión de la app ya no la deja entrar", async () => {
+    const job = await quotedJob();
+    await prisma.customer.update({ where: { id: anaId }, data: { status: "BLOCKED" } });
+    expect((await edit("ana", job.number).field("note", "x")).status).toBe(401);
+    await prisma.customer.update({ where: { id: anaId }, data: { status: "ACTIVE" } });
   });
 });

@@ -1656,7 +1656,7 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
 - **Contacto de las sucursales**: Configuración → Avisos tiene el WhatsApp y el teléfono de Av. Chile y de San Juan. Se usa el de la sucursal donde se hace el servicio (DTF Textil, DTF UV y TPU en San Juan; el resto en Av. Chile). Ezequiel pidió dejar números inventados por ahora (I-32).
 - **Enviar trabajo**: se sacaron las filas "De" y "Asunto" del formulario (Ezequiel, con una captura: "esto de la app de clientes sacalo"). El asunto del pedido lo sigue armando la API.
 - **Por qué no se cerró la subida de archivos en "Seña recibida"**: Ezequiel: "no la cierres, porque puede ser que agregue otra cosa". D-094 sigue igual.
-- **Impacto**: sin migración. `GET /app/jobs/:n` suma `cancelBlocked` (texto, WhatsApp y teléfono). La configuración "alerts" suma `branchContacts` (con valor por defecto, no hace falta cargarla).
+- **Impacto**: sin migración. `GET /app/jobs/:n` suma `cancelBlocked` (texto, WhatsApp y teléfono). El contacto de las sucursales es su propia configuración (`branch-contacts`, `GET`/`PUT /admin/branch-contacts`), separada de la de los avisos; si no está cargada, van los provisorios.
 
 ### D-120 · 30/11/2026 · Ezequiel · el cliente modifica su pedido desde la app en las tres primeras etapas
 - **Pedido de Ezequiel**: "pensá poder editar el archivo si está en esas 3 etapas, etc., todas esas posibilidades".
@@ -1686,6 +1686,11 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
   - si no, el mismo motivo de la app y el chat (D-119), con el WhatsApp o el teléfono de la sucursal.
   - Por qué no se cancela solo por mail: un mail puede decir "cancelar" sin pedirlo, o pedir cancelar otro pedido; y cualquiera puede escribir desde una dirección parecida.
 - **Solo con los avisos al cliente prendidos** (D-060): es el interruptor de todo lo que el sistema le escribe solo al cliente. Apagados, el mail queda marcado para una persona, sin respuesta automática.
+- **Revisión (30/11)**:
+  - Un archivo sumado por mail a un pedido que ya existe marca el chat para una persona: puede ser un cambio o el comprobante de la seña en respuesta al mail de "cotizado".
+  - El bot deriva primero los comprobantes, reclamos, precios y pedidos de hablar con una persona. "Ya cancelé el saldo" es pagar y "figura cancelado" describe: ninguno se toma como pedir cancelar (mismo criterio que el mail, D-111).
+  - Una tabla en contracts (`customer-actions.ts`) dice qué puede hacer el cliente en cada estado (cancelar, modificar, sumar archivo). La usan la API, la app, el bot y el mail.
+  - Pendiente: la respuesta automática por mail puede salir dos veces si el mismo mail se lee de nuevo o llega a dos casillas.
 - **Impacto**: migración `20261130120000_mail_added_to_job` (resultado `ADDED_TO_JOB` en el registro de mails). La respuesta del "/reset" (D-061) usa la misma función de responder en el hilo.
 
 ## 5. Pendientes del cliente para arrancar la E1

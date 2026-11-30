@@ -1,10 +1,8 @@
-import type { JobStatus, Prisma, PrismaClient, Sector } from "@prisma/client";
-import { cancelBlockedFor, formatJobNumber } from "@viavinilo/contracts";
+import { Prisma, type JobStatus, type PrismaClient, type Sector } from "@prisma/client";
+import { canAddFile, cancelBlockedFor, formatJobNumber, JOB_STATUS_LABELS } from "@viavinilo/contracts";
 import { branchContacts, noticesOn } from "../bot/reply";
 import type { ParsedMail } from "./parse";
 
-/** Pasos en los que un archivo nuevo todavía se suma al pedido (D-094): antes de imprimir. */
-export const FILE_OPEN_STATUSES: JobStatus[] = ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED"];
 
 /**
  * Número de pedido que nombra el mail (D-121), en el asunto o en el texto. Solo con el formato "VV-": los
@@ -63,4 +61,57 @@ export async function answerCancelRequest(prisma: PrismaClient, input: { convers
   const label = formatJobNumber(job.number);
   const text = blocked ? `Sobre el ${label}: ${blocked.text}` : `Recibimos tu pedido para cancelar el ${label}. Lo vemos y te confirmamos por este mismo mail.`;
   await replyInThread(prisma, { ...input, text, kind: "cancel-request" });
+}
+
+/**
+ * El pedido que ya existe al que va el archivo del mail, si hay uno (D-121, D-065):
+ * - el que nombra ("VV-000123", como en la respuesta a un aviso), si todavía se le pueden sumar archivos.
+ *   Si ya está en producción, ninguno: entra como pedido nuevo y `lateFile` es el motivo para una persona;
+ * - si no nombra ninguno, el único pedido del cliente en "Archivo con error" en esta casilla (el corregido).
+ * Si el mail pide cancelar ("cancelen el VV-000012, va este"), el archivo es otro pedido (D-111).
+ */
+export async function existingJobFor(prisma: PrismaClient, input: { customerId: string; familyIds: string[]; mail: ParsedMail; cancel: boolean }) {
+  const named = !input.cancel && mailJobNumber(input.mail) !== null ? await customerJobFor(prisma, input.customerId, input.mail) : null;
+  if (named) {
+    if (canAddFile(named.status)) return { target: named, lateFile: null };
+    return { target: null, lateFile: `Mandó por mail un archivo para el ${formatJobNumber(named.number)}, que está en «${JOB_STATUS_LABELS[named.status]}»` };
+  }
+  const errored = await prisma.jobOrder.findMany({
+    where: { customerId: input.customerId, sectorId: { in: input.familyIds }, status: "FILE_ERROR", deletedAt: null },
+    select: { id: true, status: true },
+    take: 2,
+  });
+  return { target: errored.length === 1 ? errored[0]! : null, lateFile: null };
+}
+
+/** Choque con una clave única: otro proceso (o el mismo mail leído dos veces) ya lo guardó. */
+export const isUniqueViolation = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
+
+/**
+ * Suma los archivos del mail a un pedido que ya existe. En "Archivo con error" es el corregido: vuelve a
+ * "Archivo recibido" (D-065). Si no, como el clip del chat (D-094), no cambia de paso ni manda un aviso de
+ * estado. Con un archivo nuevo, el control automático se hace otra vez. El mismo mail leído dos veces no
+ * los suma de nuevo.
+ */
+export async function addFilesToJob(
+  prisma: PrismaClient,
+  job: { id: string; status: JobStatus },
+  files: { filename: string; storageKey: string; size: number; mime: string; checksum: string }[],
+): Promise<"RESENT" | "ADDED_TO_JOB" | "DUPLICATE"> {
+  const wasError = job.status === "FILE_ERROR";
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.jobFile.createMany({ data: files.map((f) => ({ jobId: job.id, filename: f.filename, storageKey: f.storageKey, sizeBytes: BigInt(f.size), mime: f.mime, checksum: f.checksum })) });
+      await tx.jobOrder.update({ where: { id: job.id }, data: { ...(wasError ? { status: "RECEIVED" } : {}), ...(wasError || job.status === "RECEIVED" ? { fileCheck: Prisma.DbNull } : {}) } });
+      await tx.jobEvent.create({
+        data: wasError
+          ? { jobId: job.id, fromStatus: "FILE_ERROR", toStatus: "RECEIVED", note: "El cliente mandó el archivo corregido por mail" }
+          : { jobId: job.id, fromStatus: job.status, toStatus: job.status, note: `El cliente sumó un archivo por mail: ${files.map((f) => f.filename).join(", ")}`, notifiedCustomer: true },
+      });
+    });
+  } catch (err) {
+    if (!isUniqueViolation(err)) throw err;
+    return "DUPLICATE";
+  }
+  return wasError ? "RESENT" : "ADDED_TO_JOB";
 }

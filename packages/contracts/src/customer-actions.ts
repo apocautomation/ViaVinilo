@@ -2,30 +2,45 @@ import { z } from "zod";
 import { normalizePhone } from "./contact";
 import { formatPhone } from "./format";
 import type { JobStatus } from "./job-status";
-import { defaultPickupBranch, type PickupBranch } from "./pickup";
-
-/**
- * Estados en los que el cliente cancela o modifica su pedido por su cuenta (D-074, D-119): mientras
- * está en cotización o antes. Con la seña paga o ya impreso, no.
- */
-export const CUSTOMER_EDITABLE = ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED"] as const satisfies readonly JobStatus[];
-
-export type CustomerEditableStatus = (typeof CUSTOMER_EDITABLE)[number];
-export const isCustomerEditable = (status: JobStatus): status is CustomerEditableStatus => (CUSTOMER_EDITABLE as readonly JobStatus[]).includes(status);
+import { defaultPickupBranch } from "./pickup";
 
 /** Por qué el cliente ya no puede cancelar (D-119): cada caso le dice qué hacer. */
 export type CancelBlock = "DEPOSIT" | "PRINTING" | "DONE";
 
-const BLOCKS: Partial<Record<JobStatus, CancelBlock>> = {
-  DEPOSIT_RECEIVED: "DEPOSIT",
-  PRINTED: "PRINTING",
-  CALENDERING: "PRINTING",
-  READY: "DONE",
-  DELIVERED: "DONE",
+/**
+ * Qué puede hacer el cliente con su pedido en cada estado. Es total: un estado nuevo no compila hasta
+ * decidir qué puede hacer el cliente ahí.
+ * - cancel (D-074, D-119): "OPEN" lo cancela solo; si no, por qué ya no (seña paga, en impresión, hecho).
+ * - addFile (D-094): todavía se le suma un archivo (clip del chat o mail), hasta "Seña recibida".
+ * Cancelar y modificar (D-120) van juntos: en cotización o antes.
+ */
+const STAGES: Record<JobStatus, { cancel: "OPEN" | "CANCELLED" | CancelBlock; addFile: boolean }> = {
+  PENDING_SIGNUP: { cancel: "OPEN", addFile: true },
+  RECEIVED: { cancel: "OPEN", addFile: true },
+  FILE_ERROR: { cancel: "OPEN", addFile: true },
+  QUOTED: { cancel: "OPEN", addFile: true },
+  DEPOSIT_RECEIVED: { cancel: "DEPOSIT", addFile: true },
+  PRINTED: { cancel: "PRINTING", addFile: false },
+  CALENDERING: { cancel: "PRINTING", addFile: false },
+  READY: { cancel: "DONE", addFile: false },
+  DELIVERED: { cancel: "DONE", addFile: false },
+  CANCELLED: { cancel: "CANCELLED", addFile: false },
 };
 
+/** Estados en los que el cliente cancela o modifica su pedido por su cuenta (los "OPEN" de la tabla). */
+export const CUSTOMER_EDITABLE = ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED"] as const satisfies readonly JobStatus[];
+export type CustomerEditableStatus = (typeof CUSTOMER_EDITABLE)[number];
+export const isCustomerEditable = (status: JobStatus): status is CustomerEditableStatus => STAGES[status].cancel === "OPEN";
+
+/** Estados en los que todavía se le suma un archivo al pedido (D-094). */
+export const FILE_OPEN_STATUSES = (Object.keys(STAGES) as JobStatus[]).filter((s) => STAGES[s].addFile);
+export const canAddFile = (status: JobStatus): boolean => STAGES[status].addFile;
+
 /** null: lo puede cancelar (o ya está cancelado). */
-export const cancelBlock = (status: JobStatus): CancelBlock | null => BLOCKS[status] ?? null;
+export function cancelBlock(status: JobStatus): CancelBlock | null {
+  const cancel = STAGES[status].cancel;
+  return cancel === "OPEN" || cancel === "CANCELLED" ? null : cancel;
+}
 
 /** WhatsApp y teléfono de una sucursal, para los casos que tiene que resolver una persona. */
 export const branchContactSchema = z.object({
@@ -41,6 +56,22 @@ export const branchContactSchema = z.object({
 });
 export type BranchContact = z.infer<typeof branchContactSchema>;
 
+/** WhatsApp y teléfono de cada sucursal, en Configuración (D-119). Es su propia configuración, no la de los avisos. */
+export const BRANCH_CONTACTS_SETTING_KEY = "branch-contacts";
+export const branchContactsSchema = z.object({ chile: branchContactSchema, "san-juan": branchContactSchema });
+export type BranchContacts = z.infer<typeof branchContactsSchema>;
+/** Números inventados hasta que el dueño cargue los reales (Ezequiel, 30/11). TODO(spec): I-32. */
+export const DEFAULT_BRANCH_CONTACTS: BranchContacts = {
+  chile: { whatsapp: "+5493870000001", phone: "387 000-0001" },
+  "san-juan": { whatsapp: "+5493870000002", phone: "387 000-0002" },
+};
+
+/** Lee una configuración guardada (AppSetting): si falta o no es válida, vale la de fábrica. */
+export function parseSetting<T>(value: unknown, schema: z.ZodType<T>, fallback: T): T {
+  const parsed = schema.safeParse(value);
+  return parsed.success ? parsed.data : fallback;
+}
+
 export const whatsappUrl = (contact: BranchContact): string => `https://wa.me/${contact.whatsapp.replace(/\D/g, "")}`;
 
 export function cancelBlockedText(block: CancelBlock, contact: BranchContact): string {
@@ -53,7 +84,7 @@ export function cancelBlockedText(block: CancelBlock, contact: BranchContact): s
  * Lo que ve el cliente cuando ya no puede cancelar (D-119), con el contacto de la sucursal donde se hace
  * su servicio: WhatsApp si pagó la seña, teléfono si ya está en impresión. null si todavía puede.
  */
-export function cancelBlockedFor(status: JobStatus, sectorCode: string, contacts: Record<PickupBranch, BranchContact>) {
+export function cancelBlockedFor(status: JobStatus, sectorCode: string, contacts: BranchContacts) {
   const block = cancelBlock(status);
   if (!block) return null;
   const contact = contacts[defaultPickupBranch(sectorCode)];
@@ -61,12 +92,13 @@ export function cancelBlockedFor(status: JobStatus, sectorCode: string, contacts
     text: cancelBlockedText(block, contact),
     whatsappUrl: block === "DEPOSIT" ? whatsappUrl(contact) : null,
     phone: block === "PRINTING" ? contact.phone : null,
+    telUrl: block === "PRINTING" ? `tel:${contact.phone.replace(/[^\d+]/g, "")}` : null,
   };
 }
 
 const decimal = z.preprocess((v) => (typeof v === "string" ? v.replace(",", ".") : v), z.coerce.number().positive().max(100_000));
 
-/** "Modificar este pedido" en la app (D-119). Lo que no se manda no cambia. Medidas en cm. */
+/** "Modificar este pedido" en la app (D-120). Lo que no se manda no cambia. Medidas en cm. */
 export const jobEditSchema = z
   .object({
     widthCm: decimal.optional(),
@@ -105,27 +137,38 @@ interface JobEditChanges {
   replacedFiles?: string[];
 }
 
+/** Lo que de verdad cambia: una medida, unas copias o un material iguales a los que ya tiene no cuentan. */
+function realChanges(job: EditableJob, edit: JobEditChanges) {
+  const measure = edit.widthCm !== undefined && edit.heightCm !== undefined ? formatMeasureCm(edit.widthCm, edit.heightCm) : null;
+  return {
+    measure: measure !== job.measure ? measure : null,
+    copies: edit.copies !== job.copies ? (edit.copies ?? null) : null,
+    variant: edit.variant?.id !== job.variant?.id ? (edit.variant ?? null) : null,
+  };
+}
+
+function fileChange(file: NonNullable<JobEditChanges["file"]>, replacedFiles: string[] = []): string {
+  if (file.mode === "add") return `Archivo sumado: ${file.name}`;
+  return `Archivo nuevo: ${file.name}${replacedFiles.length ? ` (reemplaza a ${replacedFiles.join(", ")})` : ""}`;
+}
+
 /**
- * Qué hace un cambio del cliente sobre su pedido (D-119). Cambiar medida, copias, material o archivo
+ * Qué hace un cambio del cliente sobre su pedido (D-120). Cambiar medida, copias, material o archivo
  * cambia el precio: un pedido cotizado vuelve a "Archivo recibido" para cotizarlo de nuevo. Con archivo o
  * medida nuevos, el control automático se hace otra vez, y un pedido con error vuelve a "Archivo recibido".
  * Una aclaración sola no lo mueve. `changes` vacío: no cambió nada.
  */
 export function planJobEdit(job: EditableJob, edit: JobEditChanges) {
-  const measure = edit.widthCm !== undefined && edit.heightCm !== undefined ? formatMeasureCm(edit.widthCm, edit.heightCm) : null;
-  const newMeasure = measure !== null && measure !== job.measure ? measure : null;
-  const newCopies = edit.copies !== undefined && edit.copies !== job.copies ? edit.copies : null;
-  const newVariant = edit.variant && edit.variant.id !== job.variant?.id ? edit.variant : null;
-  const replaced = edit.replacedFiles?.length ? ` (reemplaza a ${edit.replacedFiles.join(", ")})` : "";
+  const real = realChanges(job, edit);
   const changes = [
-    newMeasure && `Medida: ${newMeasure}`,
-    newCopies !== null && `Copias: ${newCopies}`,
-    newVariant && `Opción de impresión: ${newVariant.name}`,
-    edit.file && (edit.file.mode === "replace" ? `Archivo nuevo: ${edit.file.name}${replaced}` : `Archivo sumado: ${edit.file.name}`),
+    real.measure && `Medida: ${real.measure}`,
+    real.copies && `Copias: ${real.copies}`,
+    real.variant && `Opción de impresión: ${real.variant.name}`,
+    edit.file && fileChange(edit.file, edit.replacedFiles),
     edit.note && `Aclaración: ${edit.note}`,
   ].filter((c): c is string => typeof c === "string");
-  const recheckFile = Boolean(edit.file || newMeasure);
-  const repriced = recheckFile || newCopies !== null || newVariant !== null;
-  const nextStatus = (job.status === "QUOTED" && repriced) || (job.status === "FILE_ERROR" && recheckFile) ? "RECEIVED" : job.status;
-  return { nextStatus, measure: newMeasure, recheckFile, changes };
+  const recheckFile = Boolean(edit.file || real.measure);
+  const repriced = recheckFile || Boolean(real.copies || real.variant);
+  const back = (job.status === "QUOTED" && repriced) || (job.status === "FILE_ERROR" && recheckFile);
+  return { nextStatus: back ? "RECEIVED" : job.status, measure: real.measure, recheckFile, changes };
 }

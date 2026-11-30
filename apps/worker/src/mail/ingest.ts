@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { Prisma, type MailIngestResult, type PrismaClient, type Sector } from "@prisma/client";
 import type { FileStorage } from "../storage";
-import { customerSearchText, detectPickupBranch, detectSubService, detectVariant, formatJobNumber, JOB_STATUS_LABELS, SECTOR_SHARED_INBOX, isResetCommand, RESET_REPLY } from "@viavinilo/contracts";
+import { customerSearchText, detectPickupBranch, detectSubService, detectVariant, SECTOR_SHARED_INBOX, isResetCommand, RESET_REPLY } from "@viavinilo/contracts";
 import { extractContact } from "./contact";
 import { recordInboundMail } from "./conversation";
 import { asksToCancel, jobDescription } from "./intent";
-import { answerCancelRequest, customerJobFor, FILE_OPEN_STATUSES, mailJobNumber, replyInThread } from "./order-requests";
+import { addFilesToJob, answerCancelRequest, existingJobFor, isUniqueViolation, replyInThread } from "./order-requests";
 import { parseMail, type ParsedMail } from "./parse";
 
 /** Avisos que dispara la ingesta. En producción manda mails por SMTP (invite.ts). */
@@ -33,9 +33,6 @@ export interface IngestOutcome {
 const INVITE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 /** Lo que se guarda del cuerpo del mail en la orden. */
 const MAX_BODY_CHARS = 4000;
-
-const isUniqueViolation = (err: unknown) =>
-  err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
 
 /**
  * Procesa un mail de la casilla de un sector (SPEC E1.1, D-014, I-14, I-15).
@@ -70,6 +67,7 @@ export async function ingestMail(
 
 /** Motivo con que queda marcado el hilo cuando el cliente pide cancelar por mail (D-111). */
 export const CANCEL_REASON = "Pide por mail cancelar un pedido";
+export const ADDED_FILE_REASON = "Sumó por mail un archivo a un pedido que ya existe: revisá si es un cambio o un comprobante";
 
 async function decide(
   deps: IngestDeps,
@@ -230,50 +228,21 @@ async function decide(
     return { ...base, result: "DUPLICATE", jobId: already.jobId };
   }
 
-  // D-121: si el mail nombra un pedido suyo ("VV-000123", como en la respuesta a un aviso) al que todavía se
-  // le pueden sumar archivos, van a ese pedido. Si ya está en producción, entra como pedido nuevo y lo ve
-  // una persona. Si además pide cancelar ("cancelen el VV-000012, va este"), el archivo es otro pedido (D-111).
-  const named = files.length && !cancel && mailJobNumber(mail) !== null ? await customerJobFor(prisma, customer.id, mail) : null;
-  const namedOpen = named && FILE_OPEN_STATUSES.includes(named.status) ? named : null;
-  // D-065: si no nombra ninguno y el cliente tiene un solo pedido en "Archivo con error" en este tablero,
-  // este mail es el archivo corregido: se suma a ese pedido y vuelve a "Archivo recibido".
-  const errored =
-    files.length && !named
-      ? await prisma.jobOrder.findMany({ where: { customerId: customer.id, sectorId: { in: familyIds }, status: "FILE_ERROR", deletedAt: null }, select: { id: true, status: true }, take: 2 })
-      : [];
-  const existingTarget = namedOpen ?? (errored.length === 1 ? errored[0]! : null);
+  // D-121 y D-065: el archivo puede ser para un pedido que el cliente ya tiene.
+  const { target: existingTarget, lateFile } = files.length ? await existingJobFor(prisma, { customerId: customer.id, familyIds, mail, cancel }) : { target: null, lateFile: null };
   if (existingTarget) {
-    const target = existingTarget.id;
-    const wasError = existingTarget.status === "FILE_ERROR";
-    try {
-      await prisma.$transaction(async (tx) => {
-        await tx.jobFile.createMany({
-          data: files.map((f) => ({ jobId: target, filename: f.filename, storageKey: f.storageKey, sizeBytes: BigInt(f.size), mime: f.mime, checksum: f.checksum })),
-        });
-        await tx.jobOrder.update({
-          where: { id: target },
-          // Con un archivo nuevo, el control automático se hace otra vez.
-          data: { ...(wasError ? { status: "RECEIVED" } : {}), ...(wasError || existingTarget.status === "RECEIVED" ? { fileCheck: Prisma.DbNull } : {}) },
-        });
-        await tx.jobEvent.create({
-          data: wasError
-            ? { jobId: target, fromStatus: "FILE_ERROR", toStatus: "RECEIVED", note: "El cliente mandó el archivo corregido por mail" }
-            : // Como el clip del chat (D-094): no cambia de paso ni manda un aviso de estado.
-              { jobId: target, fromStatus: existingTarget.status, toStatus: existingTarget.status, note: `El cliente sumó un archivo por mail: ${files.map((f) => f.filename).join(", ")}`, notifiedCustomer: true },
-        });
-      });
-    } catch (err) {
-      if (!isUniqueViolation(err)) throw err;
-      // El mismo mail leído dos veces: los archivos ya estaban sumados.
-      await log(deps, sector, received, "DUPLICATE", { jobId: target });
-      return { ...base, result: "DUPLICATE", jobId: target };
+    const added = await addFilesToJob(prisma, existingTarget, files);
+    if (added !== "DUPLICATE") {
+      const conversationId = await toInbox(customer.id, existingTarget.id);
+      await flagCancel(conversationId);
+      // D-121: puede ser un cambio o un comprobante de pago (respuesta al mail de "cotizado"): lo ve una persona.
+      if (added === "ADDED_TO_JOB" && conversationId) {
+        await prisma.conversation.update({ where: { id: conversationId }, data: { needsHuman: true, needsHumanReason: ADDED_FILE_REASON } });
+      }
     }
-    await flagCancel(await toInbox(customer.id, target));
-    const result = wasError ? "RESENT" : "ADDED_TO_JOB";
-    await log(deps, sector, received, result, { jobId: target, fileCount: files.length });
-    return { ...base, result, jobId: target };
+    await log(deps, sector, received, added, { jobId: existingTarget.id, ...(added === "DUPLICATE" ? {} : { fileCount: files.length }) });
+    return { ...base, result: added, jobId: existingTarget.id };
   }
-  const lateFile = named ? `Mandó por mail un archivo para el ${formatJobNumber(named.number)}, que está en «${JOB_STATUS_LABELS[named.status]}»` : null;
 
   // D-092: si el mail nombra un solo sub-servicio de esta casilla, el pedido entra directo ahí.
   const subCode = related.length ? detectSubService(`${mail.subject}\n${mail.text}`, related.map((r) => r.code)) : null;

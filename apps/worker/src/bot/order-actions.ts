@@ -1,7 +1,7 @@
+import { asksToCancel } from "../mail/intent";
 import { jobNumberIn } from "./flows";
 import type { BotJob } from "./prompt";
 
-const CANCEL = /\b(cancel\w*|anul\w*|dar de baja)\b/i;
 /** "Cambiar la medida", "modificar el pedido", "editar el VV-51". "Cambiar de sucursal" no. */
 const EDIT = /\b(cambi\w*|modific\w*|edit\w*)\b[^.?!\n]{0,25}\b(pedido|medida|cantidad|copias|vv)/i;
 const closed = (j: BotJob) => j.status === "Entregado" || j.status === "Cancelado";
@@ -20,7 +20,8 @@ function targetOf(text: string, jobs: BotJob[]): BotJob | undefined {
  * Si no queda claro de qué pedido habla, devuelve null y lo ve una persona (D-057).
  */
 export function cancelAnswer(text: string, jobs: BotJob[]): string | null {
-  if (!CANCEL.test(text)) return null;
+  // Como en el mail (D-111): "cancelo el saldo" es pagar y "cancelado" describe; ninguno pide cancelar.
+  if (!asksToCancel({ subject: null, text })) return null;
   const target = targetOf(text, jobs);
   if (!target || target.cancelBlocked === undefined) return null;
   if (target.status === "Cancelado") return `El pedido ${target.label} ya está cancelado.`;
@@ -29,7 +30,7 @@ export function cancelAnswer(text: string, jobs: BotJob[]): string | null {
 }
 
 /**
- * Respuesta fija cuando el cliente quiere cambiar su pedido (D-119): si todavía se puede, cómo hacerlo en
+ * Respuesta fija cuando el cliente quiere cambiar su pedido (D-120): si todavía se puede, cómo hacerlo en
  * la app. Si ya está en producción o no se sabe cuál, devuelve null y lo ve una persona (D-057).
  */
 export function editAnswer(text: string, jobs: BotJob[]): string | null {

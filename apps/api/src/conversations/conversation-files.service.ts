@@ -9,6 +9,7 @@ import {
 import { Prisma } from "@prisma/client";
 import {
   attachmentsOf,
+  canAddFile,
   formatJobNumber,
   MAX_FILES_PER_MESSAGE,
   MAX_MAIL_ATTACHMENTS_BYTES,
@@ -31,8 +32,6 @@ const preview = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, PREVIEW_CH
  *   del servicio que eligió, en "Archivo recibido", igual que si lo hubiera mandado por mail.
  * - El asesor adjunta archivos al responder: por la app (el cliente los descarga) o por mail.
  */
-/** Pasos en los que el cliente todavía puede sumar o cambiar el archivo de un pedido (D-094): antes de imprimir. */
-const FILE_OPEN_STATUSES: string[] = ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED"];
 
 @Injectable()
 export class ConversationFilesService {
@@ -65,7 +64,8 @@ export class ConversationFilesService {
       ? await this.prisma.jobOrder.findFirst({ where: { number: input.job, customerId, deletedAt: null }, select: { id: true, number: true, status: true, requestedSpecs: true, sector: true } })
       : null;
     if (input.job && !chosen) throw new NotFoundException("No encontramos ese pedido");
-    if (chosen && !FILE_OPEN_STATUSES.includes(chosen.status)) {
+    // D-094: hasta "Seña recibida".
+    if (chosen && !canAddFile(chosen.status)) {
       throw new UnprocessableEntityException("Ese pedido ya está en producción: no se le puede cambiar el archivo. Escribinos por este chat y lo vemos.");
     }
     const sector = chosen?.sector ?? (input.sector ? await this.prisma.sector.findUnique({ where: { code: input.sector } }) : null);
@@ -107,7 +107,7 @@ export class ConversationFilesService {
       const nextSpecs = note ? { ...prev, note: [prev.note, note].filter(Boolean).join("\n") } : null;
       return this.prisma.$transaction(async (tx) => {
         await tx.jobFile.create({
-          data: { jobId: target.id, filename: attachment.name, storageKey: attachment.key!, sizeBytes: BigInt(attachment.size!), mime: attachment.mime!, checksum },
+          data: { jobId: target.id, filename: attachment.name, storageKey: attachment.key, sizeBytes: BigInt(attachment.size), mime: attachment.mime, checksum },
         });
         await tx.jobOrder.update({
           where: { id: target.id },
@@ -157,7 +157,7 @@ export class ConversationFilesService {
           measure,
           requestedSpecs: specs,
           files: {
-            create: { filename: attachment.name, storageKey: attachment.key!, sizeBytes: BigInt(attachment.size!), mime: attachment.mime!, checksum },
+            create: { filename: attachment.name, storageKey: attachment.key, sizeBytes: BigInt(attachment.size), mime: attachment.mime, checksum },
           },
           events: { create: { toStatus: "RECEIVED", note: "Ingreso por la app" } },
         },

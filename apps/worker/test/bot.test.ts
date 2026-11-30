@@ -214,6 +214,14 @@ describe("bot del chat de la app (D-056)", () => {
     expect(await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } })).toMatchObject({ needsHuman: false, botEnabled: true });
   });
 
+  it("D-119: 'ya cancelé el saldo, te mando el comprobante' va a un asesor, no se toma como cancelar", async () => {
+    await botOn();
+    await customerWrites("ya cancelé el saldo, te mando el comprobante");
+    const { llm } = fakeLlm({ reply: "ok" });
+    expect(await processBotReplies(prisma, llm)).toMatchObject({ handoffs: 1 });
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } })).needsHuman).toBe(true);
+  });
+
   it("D-056: no pisa a una persona: si el equipo respondió después, o el cliente mandó otro mensaje, responde solo el último", async () => {
     await botOn();
     const t = Date.now();

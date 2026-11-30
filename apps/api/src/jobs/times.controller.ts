@@ -1,8 +1,9 @@
 import { Controller, Get, Injectable } from "@nestjs/common";
 import type { JobStatus, Prisma } from "@prisma/client";
-import { alertSettingsSchema, DEFAULT_ALERT_SETTINGS, elapsedMs, formatJobNumber, type AlertSettings } from "@viavinilo/contracts";
+import { ALERTS_SETTING_KEY, alertSettingsSchema, DEFAULT_ALERT_SETTINGS, elapsedMs, formatJobNumber, type AlertSettings } from "@viavinilo/contracts";
 import { z } from "zod";
 import { CurrentUser, type AuthUser } from "../auth/decorators";
+import { readSetting } from "../common/settings";
 import { ZodQuery } from "../common/zod";
 import { PrismaService } from "../prisma/prisma.service";
 import { SectorAccess } from "./sector-access";
@@ -32,10 +33,8 @@ export class TimesService {
     private readonly access: SectorAccess,
   ) {}
 
-  async settings(): Promise<AlertSettings> {
-    const row = await this.prisma.appSetting.findUnique({ where: { key: "alerts" } });
-    const parsed = alertSettingsSchema.safeParse(row?.value);
-    return parsed.success ? parsed.data : DEFAULT_ALERT_SETTINGS;
+  settings(): Promise<AlertSettings> {
+    return readSetting(this.prisma, ALERTS_SETTING_KEY, alertSettingsSchema, DEFAULT_ALERT_SETTINGS);
   }
 
   async panel(user: AuthUser, days: number, now = new Date()) {

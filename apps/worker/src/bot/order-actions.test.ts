@@ -38,18 +38,21 @@ describe("el bot y los pedidos de cancelar (D-119)", () => {
 
   it("D-119: un mensaje que no pide cancelar no lo toca", () => {
     expect(cancelAnswer("¿cómo va mi pedido?", [quoted])).toBeNull();
+    // Pagar el saldo o preguntar por qué figura cancelado no es pedir cancelar.
+    expect(cancelAnswer("ya cancelé el saldo, te mando el comprobante", [quoted])).toBeNull();
+    expect(cancelAnswer("¿por qué mi pedido figura cancelado?", [quoted])).toBeNull();
   });
 });
 
-describe("el bot y los pedidos de cambiar (D-119)", () => {
-  it("D-119: si el pedido se puede modificar, le dice cómo hacerlo en la app", () => {
+describe("el bot y los pedidos de cambiar (D-120)", () => {
+  it("D-120: si el pedido se puede modificar, le dice cómo hacerlo en la app", () => {
     expect(editAnswer("quiero cambiar la medida del pedido", [quoted])).toBe(
       'El pedido VV-000051 lo podés modificar vos desde la app: entrá a Pedidos, abrí el VV-000051 y tocá "Modificar este pedido". Ahí cambiás la medida, las copias, la opción de impresión o el archivo.',
     );
     expect(editAnswer("puedo modificar el vv 51?", [quoted, printed])).toMatch(/^El pedido VV-000051 lo podés modificar/);
   });
 
-  it("D-119: si ya está en producción, o no se sabe cuál, lo ve una persona", () => {
+  it("D-120: si ya está en producción, o no se sabe cuál, lo ve una persona", () => {
     expect(editAnswer("quiero cambiar el pedido", [printed])).toBeNull();
     expect(editAnswer("quiero cambiar el pedido", [quoted, job("VV-000054", "Archivo recibido", null)])).toBeNull();
     // Cambiar de sucursal no es modificar el pedido: sigue yendo a un asesor.

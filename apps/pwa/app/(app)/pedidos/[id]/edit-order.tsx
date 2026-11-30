@@ -3,11 +3,11 @@
 import { useState, type FormEvent } from "react";
 import type { AppOrder } from "@viavinilo/contracts";
 import { FileDrop, UploadProgress, useUpload } from "../../../upload-parts";
-import { progressPercent } from "../../../upload";
+import { editFields, progressPercent } from "../../../upload";
 import { VariantPicker } from "../../../variant-picker";
 
 /**
- * "Modificar este pedido" (D-119): medida, copias, material, archivo y aclaración. Lo que se deja vacío
+ * "Modificar este pedido" (D-120): medida, copias, material, archivo y aclaración. Lo que se deja vacío
  * no cambia. Si estaba cotizado y cambia algo del precio, el taller lo cotiza de nuevo.
  */
 export function EditOrder({ order, onDone, onClose }: { order: AppOrder; onDone: (next: AppOrder) => void; onClose: () => void }) {
@@ -21,28 +21,15 @@ export function EditOrder({ order, onDone, onClose }: { order: AppOrder; onDone:
   const [note, setNote] = useState("");
   const { progress, error, send } = useUpload<AppOrder>(`/app/jobs/${encodeURIComponent(order.id)}/edit`);
 
-  const num = (v: string) => Number(v.replace(",", ".")) * (unit === "m" ? 100 : 1);
-  const measureSet = width !== "" && height !== "";
-  const measureOk = !measureSet || (num(width) > 0 && num(height) > 0);
-  const copiesChanged = copies !== "" && Number(copies) !== order.copies;
-  const changed = measureSet || copiesChanged || variant !== null || file !== null || note.trim() !== "";
-  const ready = changed && measureOk && (copies === "" || Number(copies) >= 1) && progress === null;
+  const fields = editFields({ width, height, unit, copies, variant, file, fileMode, note }, order.copies);
+  const ready = fields !== null && progress === null;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!ready) return;
+    if (!fields || progress !== null) return;
     const form = new FormData();
-    if (measureSet) {
-      form.append("widthCm", String(num(width)));
-      form.append("heightCm", String(num(height)));
-    }
-    if (copiesChanged) form.append("copies", copies);
-    if (variant) form.append("variant", variant);
-    if (note.trim()) form.append("note", note.trim());
-    if (file) {
-      form.append("fileMode", fileMode);
-      form.append("file", file);
-    }
+    for (const [key, value] of Object.entries(fields)) form.append(key, value);
+    if (file) form.append("file", file);
     const next = await send(file, form);
     if (next) onDone(next);
   }

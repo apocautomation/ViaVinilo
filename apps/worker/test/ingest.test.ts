@@ -787,6 +787,10 @@ describe("cambios y cancelaciones de un pedido por mail (D-121)", () => {
     expect(after.files.map((f) => f.filename).sort()).toEqual(["dorso.pdf", "primero.pdf"]);
     expect(after.events.at(-1)).toMatchObject({ fromStatus: "QUOTED", toStatus: "QUOTED", note: "El cliente sumó un archivo por mail: dorso.pdf" });
     expect(await prisma.jobOrder.count({ where: { sourceMessageId: out.messageId } })).toBe(0);
+    // Puede ser un comprobante (respuesta al mail de "cotizado"): lo ve una persona.
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { customerId: juanId } })).needsHumanReason).toBe(
+      "Sumó por mail un archivo a un pedido que ya existe: revisá si es un cambio o un comprobante",
+    );
     // Leído dos veces, no se suma de nuevo.
     expect((await ingestMail(deps(), dtf, raw)).result).toBe("DUPLICATE");
     expect(await prisma.jobFile.count({ where: { jobId: quoted.id } })).toBe(2);

@@ -202,7 +202,7 @@ describe("pedidos del cliente en la app (D-069)", () => {
     throttle.storage.clear();
     throttle.hitExpirations.clear();
     const contacts = { chile: { whatsapp: "+5493875550100", phone: "387 555-0101" }, "san-juan": { whatsapp: "+5493875550200", phone: "387 555-0201" } };
-    await prisma.appSetting.create({ data: { key: "alerts", value: { unansweredMinutes: 30, unquotedHours: 4, pendingSignupHours: 24, branchContacts: contacts } } });
+    await prisma.appSetting.create({ data: { key: "branch-contacts", value: contacts } });
     const cases = [
       ["DEPOSIT_RECEIVED", { text: "Este pedido ya tiene la seña paga. Para cancelarlo escribinos por WhatsApp al 387 555-0100.", whatsappUrl: "https://wa.me/5493875550100", phone: null }],
       ["PRINTED", { text: "Tu pedido ya está en impresión y no se puede cancelar desde acá. Si necesitás frenarlo, llamanos al 387 555-0101.", whatsappUrl: null, phone: "387 555-0101" }],
@@ -218,7 +218,7 @@ describe("pedidos del cliente en la app (D-069)", () => {
     }
     const quoted = await prisma.jobOrder.create({ data: { customerId: anaId, sectorId, status: "QUOTED", source: "EMAIL" } });
     expect((await get("ana", `/app/jobs/${quoted.number}`)).body).toMatchObject({ canCancel: true, cancelBlocked: null });
-    await prisma.appSetting.delete({ where: { key: "alerts" } });
+    await prisma.appSetting.delete({ where: { key: "branch-contacts" } });
   });
 
   it("D-075: el cliente vuelve a pedir un pedido cancelado: mismo número y archivos, vuelve a 'Archivo recibido'", async () => {

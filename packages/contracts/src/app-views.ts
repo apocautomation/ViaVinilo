@@ -32,7 +32,7 @@ export interface AppOrder {
   canCancel: boolean;
   /** Por qué ya no puede cancelarlo y a quién recurrir (D-119). null si puede o si ya está cancelado. */
   cancelBlocked: { text: string; whatsappUrl: string | null; phone: string | null } | null;
-  /** "Modificar este pedido" (D-119): medida, copias, material, archivo y aclaración. */
+  /** "Modificar este pedido" (D-120): medida, copias, material, archivo y aclaración. */
   canEdit: boolean;
   /** Código del tablero, para elegir otro material del mismo servicio. */
   sectorCode: string;

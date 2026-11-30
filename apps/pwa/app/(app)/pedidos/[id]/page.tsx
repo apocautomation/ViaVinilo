@@ -281,7 +281,7 @@ export default function PedidoPage() {
           <MessageCircle size={18} /> Consultar por este pedido
         </Link>
 
-        {/* D-119: modificar el pedido en las mismas etapas en que se puede cancelar. */}
+        {/* D-120: modificar el pedido en las mismas etapas en que se puede cancelar. */}
         {edited && (
           <div className="alert alert-ok">
             <Check size={18} />

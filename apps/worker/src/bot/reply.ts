@@ -1,8 +1,8 @@
 import type { PrismaClient } from "@prisma/client";
-import { alertSettingsSchema, cancelBlockedFor, DEFAULT_ALERT_SETTINGS, formatJobNumber, JOB_STATUS_LABELS, SECTOR_CODES } from "@viavinilo/contracts";
+import { BRANCH_CONTACTS_SETTING_KEY, branchContactsSchema, cancelBlockedFor, DEFAULT_BRANCH_CONTACTS, formatJobNumber, parseSetting, JOB_STATUS_LABELS, SECTOR_CODES } from "@viavinilo/contracts";
 import { cancelAnswer, editAnswer } from "./order-actions";
 import { ASK_MATERIAL, asksAboutOrders, boardFor, fixedFlow, isQuestion, isThanks, jobNumberIn, serviceFor, toolFor, type ExtraBoard } from "./flows";
-import { fixedHandoff, handoffReply } from "./handoff";
+import { CHANGE_ORDER_REASON, fixedHandoff, handoffReply } from "./handoff";
 import type { BotAnswer, ChatTurn, Llm } from "./llm";
 import { buildAgentPrompt, type BotJob } from "./prompt";
 import { buildToolKit } from "./tools";
@@ -19,9 +19,8 @@ export async function noticesOn(prisma: PrismaClient): Promise<boolean> {
 }
 /** WhatsApp y teléfono de cada sucursal, de Configuración (D-119). */
 export async function branchContacts(prisma: PrismaClient) {
-  const row = await prisma.appSetting.findUnique({ where: { key: "alerts" } });
-  const parsed = alertSettingsSchema.safeParse(row?.value);
-  return (parsed.success ? parsed.data : DEFAULT_ALERT_SETTINGS).branchContacts;
+  const row = await prisma.appSetting.findUnique({ where: { key: BRANCH_CONTACTS_SETTING_KEY } });
+  return parseSetting(row?.value, branchContactsSchema, DEFAULT_BRANCH_CONTACTS);
 }
 
 const PREVIEW_CHARS = 140;
@@ -48,9 +47,12 @@ export async function decideAnswer(input: {
   llm: Llm;
   now: Date;
 }): Promise<BotAnswer & { source: "handoff" | "flow" | "ai"; tools?: string[] }> {
+  // Reclamos, comprobantes, precios o pedir una persona van primero a un asesor ("ya cancelé el saldo,
+  // te mando el comprobante" no es pedir cancelar). Después, cancelar o cambiar un pedido identificado.
+  const fixed = fixedHandoff(input.text);
+  if (fixed && fixed !== CHANGE_ORDER_REASON) return { reply: handoffReply(input.now), handoff: true, reason: fixed, source: "handoff" };
   const orderAction = cancelAnswer(input.text, input.jobs) ?? editAnswer(input.text, input.jobs);
   if (orderAction) return { reply: orderAction, handoff: false, reason: null, source: "flow" };
-  const fixed = fixedHandoff(input.text);
   if (fixed) return { reply: handoffReply(input.now), handoff: true, reason: fixed, source: "handoff" };
   const ctx = {
     firstName: input.firstName,
