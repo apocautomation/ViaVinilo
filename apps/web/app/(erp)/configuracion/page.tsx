@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Plus } from "lucide-react";
-import { DEFAULT_ALERT_SETTINGS, ROLE_PERMISSIONS, USER_ROLE_LABELS, USER_ROLES, type AlertSettings, type UserRole } from "@viavinilo/contracts";
+import { DEFAULT_ALERT_SETTINGS, PICKUP_BRANCHES, PICKUP_LABELS, ROLE_PERMISSIONS, USER_ROLE_LABELS, USER_ROLES, type AlertSettings, type UserRole } from "@viavinilo/contracts";
 import { api } from "../../lib/api";
 import { errorText, useIsOwner } from "../hooks";
 import { Badge, OwnerGate, PageHead, TableMessage } from "../ui";
@@ -255,7 +255,7 @@ export default function ConfiguracionPage() {
     <div className="page">
       <PageHead
         title="Configuración"
-        help="Usuarios con su rol y sus tableros, máquinas, motivos de error y los tiempos de los avisos de la campanita. Todo cambio queda registrado con quién lo hizo."
+        help="Usuarios con su rol y sus tableros, máquinas, motivos de error, los tiempos de los avisos de la campanita y el contacto de las sucursales. Todo cambio queda registrado con quién lo hizo."
         actions={
           tab === "Usuarios y roles" ? (
             <button className="btn btn-primary" onClick={() => setEditing("new")}>
@@ -485,6 +485,34 @@ export default function ConfiguracionPage() {
               <input type="checkbox" checked={alerts.showCancelledToCustomer} onChange={(e) => setAlerts({ ...alerts, showCancelledToCustomer: e.target.checked })} />
               Mostrarle al cliente, en la app, sus pedidos cancelados.
             </label>
+            <h3 className="field-wide" style={{ margin: "8px 0 0" }}>
+              Contacto de las sucursales
+            </h3>
+            <p className="muted field-wide" style={{ margin: 0 }}>
+              Cuando el cliente ya no puede cancelar desde la app, le damos el WhatsApp (si pagó la seña) o el teléfono (si ya está en impresión) de la sucursal donde se hace su servicio.
+            </p>
+            {PICKUP_BRANCHES.map((b) => (
+              <Fragment key={b}>
+                <label className="field">
+                  WhatsApp de {PICKUP_LABELS[b]}
+                  <input
+                    inputMode="tel"
+                    value={alerts.branchContacts[b].whatsapp}
+                    onChange={(e) => setAlerts({ ...alerts, branchContacts: { ...alerts.branchContacts, [b]: { ...alerts.branchContacts[b], whatsapp: e.target.value } } })}
+                    required
+                  />
+                </label>
+                <label className="field">
+                  Teléfono de {PICKUP_LABELS[b]}
+                  <input
+                    inputMode="tel"
+                    value={alerts.branchContacts[b].phone}
+                    onChange={(e) => setAlerts({ ...alerts, branchContacts: { ...alerts.branchContacts, [b]: { ...alerts.branchContacts[b], phone: e.target.value } } })}
+                    required
+                  />
+                </label>
+              </Fragment>
+            ))}
             <p className="muted field-wide" style={{ margin: 0 }}>
               El tiempo de "demorado" se usa en Inicio y en el Panel de tiempos. La campanita también avisa siempre los chats que piden un asesor, los mensajes nuevos y los archivos con problema.
             </p>

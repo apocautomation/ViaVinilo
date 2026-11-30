@@ -28,8 +28,10 @@ export interface AppOrder {
   readyAt: string | null;
   /** Sucursal donde lo retira (D-083). */
   pickup: string;
-  /** El cliente todavía puede cancelarlo desde la app (hasta "Cotizado"). */
+  /** El cliente todavía puede cancelarlo o modificarlo desde la app (hasta "Cotizado"). */
   canCancel: boolean;
+  /** Por qué ya no puede cancelarlo y a quién recurrir (D-119). null si puede o si ya está cancelado. */
+  cancelBlocked: { text: string; whatsappUrl: string | null; phone: string | null } | null;
   /** Todavía se le puede sumar o cambiar el archivo (D-094). */
   canAddFile: boolean;
   /** Está cancelado y se puede volver a pedir. */

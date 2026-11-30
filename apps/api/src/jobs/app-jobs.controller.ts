@@ -1,18 +1,27 @@
 import { ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseIntPipe, Post, UseGuards } from "@nestjs/common";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { Prisma, type JobStatus } from "@prisma/client";
-import { alertSettingsSchema, DEFAULT_ALERT_SETTINGS, defaultPickupBranch, formatBytes, formatJobNumber, isPickupBranch, PICKUP_LABELS, reorderSchema, type ReorderInput } from "@viavinilo/contracts";
+import {
+  alertSettingsSchema,
+  cancelBlockedFor,
+  CUSTOMER_EDITABLE,
+  DEFAULT_ALERT_SETTINGS,
+  defaultPickupBranch,
+  formatBytes,
+  formatJobNumber,
+  isCustomerEditable,
+  isPickupBranch,
+  PICKUP_LABELS,
+  reorderSchema,
+  type AlertSettings,
+  type ReorderInput,
+} from "@viavinilo/contracts";
 import { CurrentCustomer, CustomerAuth, type AuthCustomer } from "../auth/decorators";
 import { ZodBody } from "../common/zod";
 import { PrismaService } from "../prisma/prisma.service";
 
 /** Estados que nunca se le muestran al cliente como un paso del recorrido. */
 const HIDDEN_STEPS = new Set<JobStatus>(["PENDING_SIGNUP", "FILE_ERROR", "CANCELLED"]);
-/**
- * Hasta cuándo el cliente puede cancelar su pedido desde la app (D-074): mientras está en cotización
- * o antes. Con la seña pagada o ya impreso, no: tiene que hablar con un asesor.
- */
-export const CUSTOMER_CANCELLABLE: JobStatus[] = ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED"];
 /** Cuántos pedidos entregados se listan (los más nuevos). */
 const DELIVERED_LIMIT = 50;
 
@@ -34,7 +43,7 @@ type JobRow = Prisma.JobOrderGetPayload<{ include: typeof jobInclude }>;
 export class AppJobsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private shape(job: JobRow) {
+  private shape(job: JobRow, settings: AlertSettings) {
     // Mientras el alta del cliente está pendiente, para él el pedido está "recibido" (D-014).
     const status = job.status === "PENDING_SIGNUP" ? "RECEIVED" : job.status;
     const steps = job.sector.stages
@@ -62,7 +71,8 @@ export class AppJobsService {
       readyAt: job.estimatedReadyAt,
       /** Dónde lo retira (D-083): lo que eligió o, si no eligió, la sucursal del servicio. */
       pickup: PICKUP_LABELS[isPickupBranch(job.pickupBranch) ? job.pickupBranch : defaultPickupBranch(job.sector.code)],
-      canCancel: CUSTOMER_CANCELLABLE.includes(job.status),
+      canCancel: isCustomerEditable(job.status),
+      cancelBlocked: cancelBlockedFor(job.status, job.sector.code, settings.branchContacts),
       /** Todavía se le puede sumar o cambiar el archivo (D-094): antes de imprimir. */
       canAddFile: ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED"].includes(job.status),
       /** Un pedido cancelado se puede volver a pedir (D-075). */
@@ -75,29 +85,34 @@ export class AppJobsService {
     };
   }
 
-  /** El cliente ve sus pedidos cancelados, salvo que el dueño lo apague en Configuración (D-073, D-075). */
-  private async showCancelled(): Promise<boolean> {
+  /**
+   * Configuración del dueño: si el cliente ve sus pedidos cancelados (D-073, D-075) y el contacto de
+   * las sucursales (D-119).
+   */
+  private async settings(): Promise<AlertSettings> {
     const row = await this.prisma.appSetting.findUnique({ where: { key: "alerts" } });
     const parsed = alertSettingsSchema.safeParse(row?.value);
-    return (parsed.success ? parsed.data : DEFAULT_ALERT_SETTINGS).showCancelledToCustomer;
+    return parsed.success ? parsed.data : DEFAULT_ALERT_SETTINGS;
   }
 
   async list(customerId: string) {
     const base = { customerId, deletedAt: null } as const;
-    const closed: JobStatus[] = (await this.showCancelled()) ? ["DELIVERED", "CANCELLED"] : ["DELIVERED"];
+    const settings = await this.settings();
+    const closed: JobStatus[] = settings.showCancelledToCustomer ? ["DELIVERED", "CANCELLED"] : ["DELIVERED"];
     const [active, finished] = await Promise.all([
       this.prisma.jobOrder.findMany({ where: { ...base, status: { notIn: ["DELIVERED", "CANCELLED"] } }, orderBy: { createdAt: "desc" }, include: jobInclude }),
       this.prisma.jobOrder.findMany({ where: { ...base, status: { in: closed } }, orderBy: { updatedAt: "desc" }, take: DELIVERED_LIMIT, include: jobInclude }),
     ]);
-    return { orders: [...active, ...finished].map((j) => this.shape(j)) };
+    return { orders: [...active, ...finished].map((j) => this.shape(j, settings)) };
   }
 
   async one(customerId: string, number: number) {
-    const hidden: JobStatus[] = (await this.showCancelled()) ? [] : ["CANCELLED"];
+    const settings = await this.settings();
+    const hidden: JobStatus[] = settings.showCancelledToCustomer ? [] : ["CANCELLED"];
     const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null, status: { notIn: hidden } }, include: jobInclude });
     // Mismo error si no existe o si es de otro cliente: no se revela cuál.
     if (!job) throw new NotFoundException("No encontramos ese pedido");
-    return this.shape(job);
+    return this.shape(job, settings);
   }
 
   /**
@@ -105,16 +120,19 @@ export class AppJobsService {
    * historial del pedido y en la auditoría, y el equipo se entera por Conversaciones.
    */
   async cancel(customerId: string, number: number) {
-    const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null }, select: { id: true, status: true, number: true } });
+    const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null }, select: { id: true, status: true, number: true, sector: { select: { code: true } } } });
     if (!job) throw new NotFoundException("No encontramos ese pedido");
-    const tooLate = () => new ConflictException("Este pedido ya está en producción: para cancelarlo escribinos por el chat.");
     if (job.status === "CANCELLED") return { ok: true };
-    if (!CUSTOMER_CANCELLABLE.includes(job.status)) throw tooLate();
+    const refuse = async (status: JobStatus) => {
+      const blocked = cancelBlockedFor(status, job.sector.code, (await this.settings()).branchContacts);
+      return new ConflictException(blocked?.text ?? "Este pedido ya no se puede cancelar desde la app.");
+    };
+    if (!isCustomerEditable(job.status)) throw await refuse(job.status);
 
-    await this.prisma.$transaction(async (tx) => {
+    const cancelled = await this.prisma.$transaction(async (tx) => {
       // Solo si sigue en un estado cancelable: si justo lo imprimieron, no se pisa.
-      const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: { in: CUSTOMER_CANCELLABLE } }, data: { status: "CANCELLED" } });
-      if (count === 0) throw tooLate();
+      const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: { in: [...CUSTOMER_EDITABLE] } }, data: { status: "CANCELLED" } });
+      if (count === 0) return false;
       await tx.jobEvent.create({ data: { jobId: job.id, fromStatus: job.status, toStatus: "CANCELLED", note: "Cancelado por el cliente desde la app" } });
       await tx.auditLog.create({ data: { entity: "JobOrder", entityId: job.id, action: "customer_cancel", before: { status: job.status }, after: { status: "CANCELLED", customerId } } });
       // Aviso al equipo en Conversaciones, como un mensaje del cliente.
@@ -123,7 +141,13 @@ export class AppJobsService {
         (await tx.conversation.findUnique({ where: { customerId }, select: { id: true } })) ?? (await tx.conversation.create({ data: { customerId }, select: { id: true } }));
       const msg = await tx.message.create({ data: { conversationId: conv.id, direction: "IN", channel: "APP", body: text, jobId: job.id } });
       await tx.conversation.update({ where: { id: conv.id }, data: { lastMessageAt: msg.createdAt, lastMessagePreview: text, staffUnread: { increment: 1 } } });
+      return true;
     });
+    if (!cancelled) {
+      // Lo movieron mientras tanto: el motivo es el del estado de ahora.
+      const now = await this.prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id }, select: { status: true } });
+      if (now.status !== "CANCELLED") throw await refuse(now.status);
+    }
     return { ok: true };
   }
 

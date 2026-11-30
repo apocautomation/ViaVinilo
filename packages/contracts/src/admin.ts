@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { userRoleSchema, type UserRole } from "./auth";
+import { branchContactSchema, type BranchContact } from "./customer-actions";
+import type { PickupBranch } from "./pickup";
 
 /**
  * Configuración del ERP (D-067): usuarios con sus roles y tableros, máquinas, motivos de error y
@@ -79,6 +81,12 @@ export const updateErrorReasonSchema = z
   .partial()
   .refine((v) => Object.keys(v).length > 0, "No hay cambios para guardar");
 
+/** Números inventados hasta que el dueño cargue los reales en Configuración. TODO(spec): I-32. */
+const PLACEHOLDER_CONTACTS: Record<PickupBranch, BranchContact> = {
+  chile: { whatsapp: "+5493870000001", phone: "387 000-0001" },
+  "san-juan": { whatsapp: "+5493870000002", phone: "387 000-0002" },
+};
+
 /** Avisos de la campanita (D-067). Los tiempos los cambia el dueño en Configuración. */
 export const alertSettingsSchema = z.object({
   /** Un chat con mensajes sin leer hace más de estos minutos se marca "sin atención". */
@@ -93,9 +101,19 @@ export const alertSettingsSchema = z.object({
   businessHoursOnly: z.boolean().default(false),
   /** El cliente ve en la app sus pedidos cancelados (D-073). */
   showCancelledToCustomer: z.boolean().default(true),
+  /** WhatsApp y teléfono de cada sucursal: se le dan al cliente cuando ya no puede cancelar solo (D-119). */
+  branchContacts: z.object({ chile: branchContactSchema, "san-juan": branchContactSchema }).default(PLACEHOLDER_CONTACTS),
 });
 export type AlertSettings = z.infer<typeof alertSettingsSchema>;
-export const DEFAULT_ALERT_SETTINGS: AlertSettings = { unansweredMinutes: 30, unquotedHours: 4, pendingSignupHours: 24, delayedHours: 24, businessHoursOnly: false, showCancelledToCustomer: true };
+export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
+  unansweredMinutes: 30,
+  unquotedHours: 4,
+  pendingSignupHours: 24,
+  delayedHours: 24,
+  businessHoursOnly: false,
+  showCancelledToCustomer: true,
+  branchContacts: PLACEHOLDER_CONTACTS,
+};
 
 /** El cliente vuelve a pedir un pedido cancelado, tal cual o con cambios (D-075). */
 export const reorderSchema = z.object({

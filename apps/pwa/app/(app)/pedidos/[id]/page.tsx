@@ -8,6 +8,7 @@ import { AppBar, StatusPill } from "../../../components";
 import { JOB_STATUS_LABELS, type AppJobStatus, type AppOrder } from "@viavinilo/contracts";
 import { ars, formatWhen } from "../../../data";
 import { api, ApiError } from "../../../session";
+import { CancelBlocked } from "./cancel-blocked";
 
 /** Detalle de un pedido: estado, precio, cuándo está listo, historial y archivos (SPEC E1.5). */
 export default function PedidoPage() {
@@ -295,6 +296,7 @@ export default function PedidoPage() {
             </button>
           </section>
         )}
+        {o.cancelBlocked && <CancelBlocked blocked={o.cancelBlocked} />}
         {cancelError && <p className="muted center" style={{ color: "var(--color-danger)" }}>{cancelError}</p>}
       </main>
     </>

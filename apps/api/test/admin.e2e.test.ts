@@ -1,5 +1,6 @@
 import type { INestApplication } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
+import { DEFAULT_ALERT_SETTINGS } from "@viavinilo/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startTestDb } from "./test-db";
@@ -225,7 +226,8 @@ describe("campanita: avisos reales y tiempos configurables (D-067)", () => {
   it("D-067: el dueño cambia los tiempos y los avisos lo respetan", async () => {
     expect((await as("attention").put("/admin/alerts", { unansweredMinutes: 5, unquotedHours: 1, pendingSignupHours: 1 })).status).toBe(403);
     const res = await as("owner").put("/admin/alerts", { unansweredMinutes: 240, unquotedHours: 12, pendingSignupHours: 48 });
-    expect(res.body).toEqual({ unansweredMinutes: 240, unquotedHours: 12, pendingSignupHours: 48, delayedHours: 24, businessHoursOnly: false, showCancelledToCustomer: true });
+    // D-119: lo que no manda queda con el valor por defecto, incluido el contacto provisorio de las sucursales.
+    expect(res.body).toEqual({ ...DEFAULT_ALERT_SETTINGS, unansweredMinutes: 240, unquotedHours: 12, pendingSignupHours: 48 });
     const kinds = (await as("attention").get("/notifications")).body.items.map((i: { kind: string }) => i.kind);
     // Con 4 h de tolerancia el chat de hace 2 h ya no está "sin atención": cuenta como mensajes nuevos.
     expect(kinds).not.toContain("unattended");

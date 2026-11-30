@@ -8,7 +8,6 @@ import { AppBar } from "../../components";
 import { progressPercent, sectorCodeFor } from "../../upload";
 import { BranchChoices, FileDrop, ServiceChoices, UploadProgress, useExtraBoards, useUpload } from "../../upload-parts";
 import { VariantPicker, type Variant } from "../../variant-picker";
-import { useSession } from "../../session";
 
 /**
  * Enviar un trabajo (D-087). Es el mismo mail que el cliente le mandaba a la casilla del servicio,
@@ -17,7 +16,6 @@ import { useSession } from "../../session";
  * Resuelve I-19 (subir archivos desde la app). El mail y el clip del chat siguen funcionando.
  */
 export default function EnviarPage() {
-  const { me: customer } = useSession();
   const [serviceId, setServiceId] = useState<string | null>(null);
   const [width, setWidth] = useState("");
   const [height, setHeight] = useState("");
@@ -35,10 +33,7 @@ export default function EnviarPage() {
   const extra = useExtraBoards();
 
   const service = help.SERVICES.find((s) => s.id === serviceId);
-  const extraBoard = extra.find((x) => `sector:${x.code}` === serviceId);
   const sectorCode = sectorCodeFor(serviceId, extra);
-  const serviceName = service?.name ?? extraBoard?.name ?? "";
-  const name = customer ? [customer.firstName, customer.lastName].filter(Boolean).join(" ") : "";
   const branch = pickup ?? (sectorCode ? defaultPickupBranch(sectorCode) : null);
 
   const num = (v: string) => Number(v.replace(",", "."));
@@ -47,9 +42,6 @@ export default function EnviarPage() {
   const heightCm = height ? num(height) * factor : NaN;
   const measureOk = Number.isFinite(widthCm) && Number.isFinite(heightCm) && widthCm > 0 && heightCm > 0;
   const copiesOk = /^\d+$/.test(copies) && Number(copies) >= 1;
-  /** El asunto se arma solo, como el nombre de archivo que pide Via Vinilo. */
-  const variantName = variants.find((v) => v.id === variant)?.name;
-  const subject = [name || "Pedido", serviceName ? [serviceName, variantName ?? "", measureOk ? `${width} x ${height} ${unit}` : "", measureOk && copiesOk ? `x ${copies} u.` : ""].filter(Boolean).join(" ") : ""].filter(Boolean).join(", ");
   const ready = !!sectorCode && variantOk && measureOk && copiesOk && !!branch && !!file && progress === null;
 
   async function send(e: FormEvent) {
@@ -105,15 +97,6 @@ export default function EnviarPage() {
       <AppBar title="Enviar trabajo" />
       <main className="screen help">
         <form className="card card-pad compose" onSubmit={send} aria-label="Enviar un trabajo">
-          <p className="compose-row">
-            <span>De</span>
-            <b>{name || "Tu cuenta"}</b>
-          </p>
-          <p className="compose-row">
-            <span>Asunto</span>
-            <b>{subject}</b>
-          </p>
-
           <h2 className="section-title">1 · ¿Qué servicio?</h2>
           <ServiceChoices value={serviceId} onChange={setServiceId} extra={extra} />
           {service && (
