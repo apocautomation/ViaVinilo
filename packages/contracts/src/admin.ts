@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { userRoleSchema, type UserRole } from "./auth";
+import { jobStatusSchema } from "./job-status";
 
 /**
  * Configuración del ERP (D-067): usuarios con sus roles y tableros, máquinas, motivos de error y
@@ -19,6 +20,8 @@ export const createUserSchema = z.object({
   roles: rolesSchema,
   /** Tableros que ve (solo importa para Producción: dueño y atención ven todos). */
   sectorIds: sectorIdsSchema.default([]),
+  /** Pasos del tablero que ve (solo Producción, D-124). Vacío = todos. */
+  stages: z.array(jobStatusSchema).default([]),
   /** Puede ver los totales en pesos de Inicio (D-089). El dueño los ve siempre. */
   canSeeBilling: z.boolean().default(false),
   /**
@@ -35,6 +38,7 @@ export const updateUserSchema = z
     email: z.string().trim().toLowerCase().email("El email no es válido"),
     roles: rolesSchema,
     sectorIds: sectorIdsSchema,
+    stages: z.array(jobStatusSchema),
     canSeeBilling: z.boolean(),
     active: z.boolean(),
   })

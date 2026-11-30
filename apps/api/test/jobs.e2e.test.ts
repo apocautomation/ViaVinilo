@@ -116,6 +116,22 @@ describe("tablero de producción (E1.4)", () => {
     expect(res.body.machines).toHaveLength(5);
   });
 
+  it("D-124: un usuario de producción con pasos elegidos ve solo esas columnas y no mueve pedidos de otros pasos", async () => {
+    await prisma.user.update({ where: { email: "dtf@vv.test" }, data: { stages: ["PRINTED", "READY"] } });
+    const received = await newJob();
+    const printed = await newJob("DTF", { status: "PRINTED" });
+    const res = await http("production").get("/jobs/board?sector=DTF");
+    expect(res.body.columns.map((c: { key: string }) => c.key)).toEqual(["PRINTED", "READY"]);
+    const ids = res.body.columns.flatMap((c: { cards: { id: string }[] }) => c.cards.map((x) => x.id));
+    expect(ids).toContain(printed.id);
+    expect(ids).not.toContain(received.id);
+    expect((await http("production").post(`/jobs/${received.id}/transition`, { to: "QUOTED", quotedAmount: "1000" })).status).toBe(403);
+    // El dueño sigue viendo todo.
+    expect((await http("owner").get("/jobs/board?sector=DTF")).body.columns).toHaveLength(8);
+    await prisma.user.update({ where: { email: "dtf@vv.test" }, data: { stages: [] } });
+    await prisma.jobOrder.deleteMany({ where: { id: { in: [received.id, printed.id] } } });
+  });
+
   it("ordena por llegada, no muestra altas pendientes ni canceladas, y cada tarjeta trae su próximo paso", async () => {
     const a = await newJob();
     const b = await newJob();
