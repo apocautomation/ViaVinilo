@@ -2577,6 +2577,8 @@ table.data tfoot td {
   color: var(--color-brand-600);
 }
 .bell-item {
+  flex: 1;
+  min-width: 0;
   display: grid;
   grid-template-columns: 8px 1fr;
   gap: 2px 10px;
@@ -2585,7 +2587,11 @@ table.data tfoot td {
   text-decoration: none;
   font-size: 13.5px;
 }
-.bell-item + .bell-item {
+.bell-row {
+  display: flex;
+  align-items: stretch;
+}
+.bell-row + .bell-row {
   border-top: 1px solid var(--color-border);
 }
 .bell-item:hover {
@@ -2599,8 +2605,51 @@ table.data tfoot td {
   border-radius: 50%;
   background: var(--color-neutral-300, #c5c9d6);
 }
-.bell-item[data-level="urgent"]::before {
+.bell-row[data-level="urgent"] .bell-item::before {
   background: var(--color-danger);
+}
+/* D-129: el comprobante recibido es una buena noticia: va en verde. */
+.bell-row[data-kind="receipt"] {
+  background: var(--color-success-bg);
+}
+.bell-row[data-kind="receipt"] .bell-item::before {
+  background: var(--color-success);
+}
+.bell-row[data-kind="receipt"] .bell-item strong {
+  color: var(--color-success);
+}
+.bell-dismiss {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.bell-dismiss:hover {
+  color: var(--color-text);
+  background: var(--color-neutral-100);
+}
+.bell-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.bell-actions button {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--color-brand-600);
+  cursor: pointer;
+}
+.bell-actions button:hover {
+  text-decoration: underline;
+}
+.icon-dot[data-receipt] {
+  background: var(--color-success);
 }
 .bell-item small {
   grid-column: 2;

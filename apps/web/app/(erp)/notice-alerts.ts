@@ -48,3 +48,32 @@ export function showSystemNotice(n: Notice): void {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   new Notification(`Via Vinilo · ${n.title}`, { body: n.detail, tag: n.kind });
 }
+
+/**
+ * Avisos borrados (D-129), como en el iPhone: se guarda cuántos había de cada tipo al borrarlo. Vuelve a
+ * aparecer solo si entra algo nuevo (la cantidad pasa de la que se borró).
+ */
+export type Dismissed = NoticeCounts;
+
+export const visibleNotices = (items: readonly Notice[], dismissed: Dismissed): Notice[] => items.filter((n) => n.count > (dismissed[n.kind] ?? 0));
+
+/** Borra un aviso (por su tipo) o todos los que se ven. */
+export function dismiss(dismissed: Dismissed, items: readonly Notice[], kind?: string): Dismissed {
+  const next = { ...dismissed };
+  for (const n of items) if (!kind || n.kind === kind) next[n.kind] = n.count;
+  return next;
+}
+
+/**
+ * Si la cantidad bajó (se atendió algo), lo borrado baja con ella: así lo que entre después avisa.
+ * "Borré 5 chats sin leer; atendí 3; entra uno nuevo" → avisa con 3.
+ */
+export function pruneDismissed(dismissed: Dismissed, items: readonly Notice[]): Dismissed {
+  const counts = countsOf(items);
+  const next: Dismissed = {};
+  for (const [kind, n] of Object.entries(dismissed)) {
+    const kept = Math.min(n, counts[kind] ?? 0);
+    if (kept > 0) next[kind] = kept;
+  }
+  return next;
+}
