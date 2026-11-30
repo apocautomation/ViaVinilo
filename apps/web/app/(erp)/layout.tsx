@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { countsOf, newLoudNotices, playChime, showSystemNotice, type Notice, type NoticeCounts } from "./notice-alerts";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bell, ChevronDown, Factory, LogOut, Search, Settings } from "lucide-react";
@@ -75,25 +76,32 @@ function Dropdown({
   );
 }
 
-interface Notice {
-  kind: string;
-  level: "urgent" | "normal";
-  title: string;
-  detail: string;
-  href: string;
-  count: number;
-}
-
-/** Campanita (D-067): avisos reales, calculados por la API. El punto rojo aparece solo si hay algo. */
+/**
+ * Campanita (D-067): avisos reales, calculados por la API. El punto rojo aparece solo si hay algo.
+ * D-128: cuando aumenta algo importante (piden un asesor, un comprobante, mensajes nuevos) suena y, si
+ * el navegador tiene permiso, sale un aviso del sistema aunque el ERP esté en otra pestaña.
+ */
 function NoticeBell({ isOwner }: { isOwner: boolean }) {
   const pathname = usePathname();
   const [data, setData] = useState<{ total: number; items: Notice[] }>({ total: 0, items: [] });
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const previous = useRef<NoticeCounts | null>(null);
 
   useEffect(() => {
     const load = () => {
-      if (document.visibilityState === "visible" && getToken()) api<{ total: number; items: Notice[] }>("/notifications").then(setData).catch(() => undefined);
+      if (!getToken()) return;
+      api<{ total: number; items: Notice[] }>("/notifications")
+        .then((next) => {
+          const fresh = newLoudNotices(previous.current, next.items);
+          if (fresh.length) {
+            playChime();
+            fresh.forEach(showSystemNotice);
+          }
+          previous.current = countsOf(next.items);
+          setData(next);
+        })
+        .catch(() => undefined);
     };
     load();
     const timer = setInterval(load, 30_000);
@@ -121,7 +129,11 @@ function NoticeBell({ isOwner }: { isOwner: boolean }) {
   const label = data.total > 0 ? `Avisos: ${data.total} ${data.total === 1 ? "pendiente" : "pendientes"}` : "Avisos: nada pendiente";
   return (
     <div className="bell" ref={ref}>
-      <button className="icon-btn" aria-label={label} title="Avisos" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button className="icon-btn" aria-label={label} title="Avisos" aria-expanded={open} onClick={() => {
+          setOpen(!open);
+          // El permiso de avisos del sistema solo se puede pedir con un clic.
+          if (typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission();
+        }}>
         <Bell size={18} strokeWidth={1.75} />
         {data.total > 0 && <span className="icon-dot" />}
       </button>

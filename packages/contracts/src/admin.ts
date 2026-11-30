@@ -99,6 +99,11 @@ export const alertSettingsSchema = z.object({
   businessHoursOnly: z.boolean().default(false),
   /** El cliente ve en la app sus pedidos cancelados (D-073). */
   showCancelledToCustomer: z.boolean().default(true),
+  /**
+   * Los avisos cuentan desde esta fecha (D-128, año-mes-día). Sirve para arrancar a usar el ERP sin el
+   * atraso de lo que se atendió por fuera (mails leídos desde el 20/11). null: todo.
+   */
+  countSince: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Elegí una fecha").nullable().default(null),
 });
 export type AlertSettings = z.infer<typeof alertSettingsSchema>;
 export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
@@ -108,6 +113,7 @@ export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
   delayedHours: 24,
   businessHoursOnly: false,
   showCancelledToCustomer: true,
+  countSince: null,
 };
 
 /** El cliente vuelve a pedir un pedido cancelado, tal cual o con cambios (D-075). */

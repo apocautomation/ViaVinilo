@@ -1736,6 +1736,13 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
 - **Antigüedad de la tarjeta**: "3 d" se cortaba en dos renglones en las tarjetas angostas. Ahora queda en uno.
 - **Hora de retiro**: al cotizar, la hora se escribe solo con números y los dos puntos se ponen solos ("1300" queda "13:00", "930" queda "9:30").
 
+### D-128 · 30/11/2026 · Ezequiel · avisos de la campanita que se puedan atender, y con ruido los importantes
+- **Por qué**: la campanita mostraba 587 chats sin atención, 529 pedidos sin cotizar y 418 altas pendientes. Los números eran ciertos, pero casi todo era atraso: el sistema lee los mails desde el 20/11 y el equipo todavía atiende por fuera del ERP (en tres días hubo 6 movimientos hechos por personas).
+- **Contar desde**: en Configuración → Avisos, una fecha desde la que cuentan los avisos (chats, pedidos, altas y archivos con problema). Lo anterior no cuenta. Vacío, cuenta todo, como antes. Conviene ponerle el día en que el equipo empieza a usar el ERP.
+- **Aviso nuevo, "Comprobantes recibidos"** (D-126): urgente, con los chats donde el cliente mandó el comprobante y nadie respondió.
+- **Ruido**: cuando aumentan los chats que piden un asesor, los comprobantes o los chats con mensajes nuevos, el ERP hace un sonido corto. Si el navegador tiene permiso (lo pide la primera vez que se toca la campanita), también sale un aviso del sistema, aunque el ERP esté en otra pestaña. Lo que ya estaba al abrir el ERP no suena.
+- **Impacto**: sin migración. La configuración de avisos suma `countSince`; cada aviso de `GET /notifications` trae `loud`.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
