@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { BRANCH_CONTACTS_SETTING_KEY, branchContactsSchema, cancelBlockedFor, DEFAULT_BRANCH_CONTACTS, formatJobNumber, parseSetting, JOB_STATUS_LABELS, SECTOR_CODES } from "@viavinilo/contracts";
 import { cancelAnswer, editAnswer } from "./order-actions";
-import { ASK_MATERIAL, asksAboutOrders, boardFor, fixedFlow, isQuestion, isThanks, jobNumberIn, serviceFor, toolFor, type ExtraBoard } from "./flows";
+import { ASK_MATERIAL, asksAboutFile, asksAboutOrders, boardFor, fixedFlow, isQuestion, isThanks, jobNumberIn, serviceFor, toolFor, type ExtraBoard } from "./flows";
 import { CHANGE_ORDER_REASON, fixedHandoff, handoffReply } from "./handoff";
 import type { BotAnswer, ChatTurn, Llm } from "./llm";
 import { buildAgentPrompt, type BotJob } from "./prompt";
@@ -90,6 +90,9 @@ export async function decideAnswer(input: {
   if (flow && (active.length > 1 || active.length === 0) && asksAboutOrders(input.text) && jobNumberIn(input.text) === null && !input.turns.some((t) => t.role === "assistant" && /¿Por cuál me consultás\?/.test(t.content))) {
     return { reply: flow, handoff: false, reason: null, source: "flow" };
   }
+  // D-122: si pregunta por su archivo, se contesta con los datos del sistema, sin IA. En
+  // la prueba con Ricardo (30/11) la IA dijo "el archivo no llegó" de un pedido que sí lo tenía.
+  if (flow && asksAboutFile(input.text)) return { reply: flow, handoff: false, reason: null, source: "flow" };
   const kit = buildToolKit({ jobs: input.jobs, boards: input.boards, noticesOn: input.noticesOn, now: input.now });
   let answer: BotAnswer;
   try {

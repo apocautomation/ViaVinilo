@@ -1,38 +1,15 @@
 "use client";
 
-import { Bot, Download, ExternalLink, FileText, Link2, Mail, Smartphone } from "lucide-react";
-import { attachmentsOf, formatBytes, parseMailBody, type ConversationMessage } from "@viavinilo/contracts";
+import { Bot, Download, FileText, Mail, Smartphone } from "lucide-react";
+import { attachmentsOf, formatBytes, type ConversationMessage } from "@viavinilo/contracts";
+import { MailBody } from "../../mail-body";
 import { downloadFile } from "../../../lib/api";
 import { authorLabel, bubbleKind, errorText } from "./inbox";
 
 /** Cuerpo de un mensaje (D-057): el mail tal cual, pero con los links aparte y lo citado plegado. */
 function MessageBody({ m }: { m: ConversationMessage }) {
   if (m.channel !== "MAIL") return <div className="bubble-body">{m.body}</div>;
-  const p = parseMailBody(m.body);
-  return (
-    <>
-      {p.text && <div className="bubble-body">{p.text}</div>}
-      {p.links.length > 0 && (
-        <div className="mail-links">
-          {p.links.map((l) => (
-            <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className="file-att" title={l.url}>
-              <Link2 size={15} aria-hidden />
-              <span>{l.label}</span>
-              <ExternalLink size={13} aria-hidden className="muted" />
-            </a>
-          ))}
-        </div>
-      )}
-      {p.quoted && (
-        <details className="mail-quoted">
-          <summary>
-            {p.quotedFrom?.endsWith("@viavinilo.com") ? "Ver la respuesta automática de Via Vinilo" : "Ver el mensaje anterior"}
-          </summary>
-          <div className="bubble-body">{p.quoted}</div>
-        </details>
-      )}
-    </>
-  );
+  return <MailBody body={m.body} />;
 }
 
 /** Adjuntos del mensaje: los guardados se descargan; los que quedaron en un pedido solo se nombran. */

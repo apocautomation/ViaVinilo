@@ -314,7 +314,8 @@ describe("el bot informa el estado real del archivo (D-092)", () => {
     }
     // El cliente tiene otros pedidos: la primera va con la lista y "¿por cuál?" sin IA (D-101). En la
     // segunda la IA respondió sin mirar los pedidos: se descartó su respuesta inventada.
-    expect(calls).toHaveLength(1);
+    // D-122: las preguntas por el archivo ya no pasan por la IA.
+    expect(calls).toHaveLength(0);
     await prisma.jobEvent.deleteMany({ where: { jobId: job.id } });
     await prisma.jobOrder.delete({ where: { id: job.id } });
   });
@@ -397,6 +398,15 @@ describe("ajustes de la IA con herramientas (D-098)", () => {
     expect(h.results[0]).toContain("miércoles");
     expect(h.results[0]).toContain("ahora está abierta, hoy cierra a las 19:30");
     expect(h.results[0]).toContain("ahora está abierta, hoy cierra a las 17:00");
+  });
+
+  it("D-122: 'llegó bien mi archivo?' con el archivo guardado lo dice con los datos, aunque la IA invente que no llegó", async () => {
+    const jobs = [{ label: "VV-001945", sector: "DTF Textil", status: "Cotizado", description: null, quotedAmount: "20000", depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date(), files: ["informe.pdf"] }];
+    const { llm, calls } = fakeLlm({ reply: "El archivo no llegó con el pedido.", tools: [["ver_mis_pedidos", {}]] });
+    const a = await decideAnswer({ ...base, jobs, text: "llego bien mi archivo?", llm });
+    expect(calls).toHaveLength(0);
+    expect(a.reply).toContain("VV-001945 (DTF Textil): cotizado");
+    expect(a.reply).not.toMatch(/no lleg/);
   });
 
   it("D-099: si el cliente saluda y pregunta, la respuesta armada también saluda; ver_mis_pedidos dice dónde se retira", async () => {

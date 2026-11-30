@@ -1693,6 +1693,23 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
   - Pendiente: la respuesta automática por mail puede salir dos veces si el mismo mail se lee de nuevo o llega a dos casillas.
 - **Impacto**: migración `20261130120000_mail_added_to_job` (resultado `ADDED_TO_JOB` en el registro de mails). La respuesta del "/reset" (D-061) usa la misma función de responder en el hilo.
 
+### D-122 · 30/11/2026 · Ezequiel (prueba con Ricardo) · el mail del cliente ordenado en el pedido, y el bot no inventa sobre el archivo
+- **Mail en el panel del pedido**: el tablero mostraba el mail tal cual llegó, con cada link de Drive entre `<…>` debajo del nombre del archivo. Ahora usa el mismo orden que Conversaciones (D-057): el texto del cliente, los archivos como lista de links con su nombre, y lo citado del mail anterior plegado. Es un componente común (`apps/web/app/(erp)/mail-body.tsx`).
+- **Bot**: en la prueba, a "¿llegó bien mi archivo?" la IA contestó "El archivo no llegó con el pedido" de un pedido cotizado que tenía su archivo. Las preguntas por el archivo ahora se contestan siempre con los datos del sistema, sin pasar por la IA. El resto sigue como en D-097.
+- **Lo que no era memoria**: en esa prueba el bot estaba apagado en el chat, así que los primeros mensajes quedaron sin respuesta.
+
+### D-123 · 30/11/2026 · Ricardo (reunión de cierre de la fase 1) · definiciones y pendientes
+- **Descargar el archivo antes de cotizar**: queda como está. Ricardo: lo necesitan bajar para confirmar que está todo bien antes de pasar el precio.
+- **Fecha de retiro más simple**: en lugar del calendario del mes, "hoy", "mañana" (y el lunes si es fin de semana) más la hora. Pendiente.
+- **Etiqueta "Comprobante recibido"** en Conversaciones cuando el cliente manda el comprobante de la seña. La seña se sigue registrando a mano en esta etapa. Pendiente.
+- **Calandrado en dos usuarios**: quien imprime ve de "Archivo recibido" a "Impreso"; quien calandra ve "En proceso de calandra" y "Listo para retirar". Pendiente.
+- **"Pedidos en curso por sector"** de Inicio, a la vista de producción, para que cada sector vea cuánto trabajo tiene el otro. Pendiente.
+- **Usuarios**: Ricardo pasa la lista (nombre, mail, rol y tableros) y los creamos nosotros.
+- **Salida gradual**: se habilitan unos 50 clientes primero, sin invitaciones masivas. Faltan los mails de los clientes que solo tienen teléfono.
+- **dtf@ bloqueada para enviar** (I-22): Ricardo la desbloquea.
+- **Fechas**: revisión el miércoles 2/12; uso con clientes desde el lunes 7/12 si está todo bien.
+- **Backlog (no se implementa sin priorizar)**: conectar el software de impresión (Inedit y Flexi SAI) para medir tinta, merma y tiempos por trabajo. Hay que ver si tienen API; Ricardo consigue capturas.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
