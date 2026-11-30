@@ -1,5 +1,6 @@
 import type { DragEvent } from "react";
 import { Clock, Download, Paperclip } from "lucide-react";
+import { Select } from "../../select";
 import {
   isPickupBranch,
   PICKUP_LABELS,
@@ -298,19 +299,13 @@ function MachineSelect({
   onChange: (id: string) => void;
 }) {
   return (
-    <select
+    <Select
       value={card.machine?.id ?? ""}
-      onChange={(e) => onChange(e.target.value)}
+      onChange={onChange}
       disabled={disabled}
-      aria-label={`Máquina de ${card.label}`}
-    >
-      <option value="">Sin máquina asignada</option>
-      {machines.map((m) => (
-        <option key={m.id} value={m.id}>
-          {m.name}
-        </option>
-      ))}
-    </select>
+      ariaLabel={`Máquina de ${card.label}`}
+      options={[{ value: "", label: "Sin máquina asignada" }, ...machines.map((m) => ({ value: m.id, label: m.name }))]}
+    />
   );
 }
 

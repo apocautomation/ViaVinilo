@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient, type Sector } from "@prisma/client";
+import { looksLikeReceipt } from "@viavinilo/contracts";
 import type { ParsedMail } from "./parse";
 
 /** Lo que se guarda del cuerpo del mail en el hilo. */
@@ -97,6 +98,9 @@ export async function recordInboundMail(
       lastMessageAt: new Date(),
       lastMessagePreview: preview(mail.subject ? `${mail.subject} · ${body}` : body),
       staffUnread: { increment: 1 },
+      // D-126: el comprobante de la seña por mail (texto o nombre del archivo).
+      ...(looksLikeReceipt({ text: `${mail.subject ?? ""}
+${body}`, files: mail.files.map((f) => f.filename) }) ? { receiptAt: new Date() } : {}),
     },
   });
   return conversationId;

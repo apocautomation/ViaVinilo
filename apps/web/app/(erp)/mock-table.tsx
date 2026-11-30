@@ -1,5 +1,6 @@
 import { Download, Filter, Plus, type LucideIcon } from "lucide-react";
 import { Badge, Kpi, PageHead, ars, type Tone } from "./ui";
+import { Select } from "./select";
 
 /** Celda de tabla de ejemplo: texto, número de comprobante, monto o estado. */
 export type Cell = string | { mono: string } | { ars: number } | { badge: string; tone: Tone };
@@ -75,9 +76,7 @@ export function MockTablePage({ screen }: { screen: MockScreen }) {
               </div>
             )}
             {screen.filters?.map((f) => (
-              <select key={f} aria-label={f} defaultValue="">
-                <option value="">{f}</option>
-              </select>
+              <Select key={f} value="" onChange={() => undefined} ariaLabel={f} options={[{ value: "", label: f }]} />
             ))}
             <button className="btn btn-ghost" style={{ marginLeft: "auto" }}>
               <Filter size={14} /> Más filtros

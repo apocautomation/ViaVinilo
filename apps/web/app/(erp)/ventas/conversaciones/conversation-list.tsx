@@ -45,6 +45,11 @@ function ChatRow({ c, selected, onSelect }: { c: ConversationRow; selected: bool
             {c.staffUnread > 0 && <span className="unread">{c.staffUnread}</span>}
           </span>
         </span>
+        {c.receiptAt && (
+          <span className="row-tags">
+            <span className="mini-tag tag-receipt">Comprobante recibido</span>
+          </span>
+        )}
         {!c.customer && (
           <span className="row-tags">
             <span className="mini-tag tag-human">No es cliente</span>

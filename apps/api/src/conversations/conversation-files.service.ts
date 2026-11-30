@@ -10,6 +10,7 @@ import { Prisma } from "@prisma/client";
 import {
   attachmentsOf,
   canAddFile,
+  looksLikeReceipt,
   formatJobNumber,
   MAX_FILES_PER_MESSAGE,
   MAX_MAIL_ATTACHMENTS_BYTES,
@@ -137,7 +138,13 @@ export class ConversationFilesService {
         });
         await tx.conversation.update({
           where: { id: conversationId },
-          data: { lastMessageAt: msg.createdAt, lastMessagePreview: preview(`📎 ${attachment.name}`), staffUnread: { increment: 1 } },
+          data: {
+            lastMessageAt: msg.createdAt,
+            lastMessagePreview: preview(`📎 ${attachment.name}`),
+            staffUnread: { increment: 1 },
+            // D-126: un comprobante mandado con el clip del chat.
+            ...(looksLikeReceipt({ text: note, files: [attachment.name] }) ? { receiptAt: msg.createdAt } : {}),
+          },
         });
         return { message: msg, job: { id: target.id, label: formatJobNumber(target.number), sector: sector.name }, resent: wasError, added: !wasError };
       });

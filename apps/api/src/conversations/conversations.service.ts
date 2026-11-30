@@ -7,8 +7,7 @@ import {
   normalizeSearch,
   RESET_REPLY,
   type MessageAttachment,
-  type MessageChannel,
-} from "@viavinilo/contracts";
+  type MessageChannel, looksLikeReceipt } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
 
@@ -245,6 +244,8 @@ export class ConversationsService {
             staffUnread: 0,
             needsHuman: false,
             needsHumanReason: null,
+            // D-126: la persona que responde ya vio el comprobante.
+            receiptAt: null,
           },
         });
         return msg;
@@ -344,7 +345,13 @@ export class ConversationsService {
       });
       await tx.conversation.update({
         where: { id: conversationId },
-        data: { lastMessageAt: msg.createdAt, lastMessagePreview: preview(text), staffUnread: { increment: 1 } },
+        data: {
+          lastMessageAt: msg.createdAt,
+          lastMessagePreview: preview(text),
+          staffUnread: { increment: 1 },
+          // D-126: "te mando el comprobante", "ya transferí": lo ve una persona con la etiqueta.
+          ...(looksLikeReceipt({ text }) ? { receiptAt: msg.createdAt } : {}),
+        },
       });
       return msg;
     });

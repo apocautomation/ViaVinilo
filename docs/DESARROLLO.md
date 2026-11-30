@@ -1700,8 +1700,8 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
 
 ### D-123 · 30/11/2026 · Ricardo (reunión de cierre de la fase 1) · definiciones y pendientes
 - **Descargar el archivo antes de cotizar**: queda como está. Ricardo: lo necesitan bajar para confirmar que está todo bien antes de pasar el precio.
-- **Fecha de retiro más simple**: en lugar del calendario del mes, "hoy", "mañana" (y el lunes si es fin de semana) más la hora. Pendiente.
-- **Etiqueta "Comprobante recibido"** en Conversaciones cuando el cliente manda el comprobante de la seña. La seña se sigue registrando a mano en esta etapa. Pendiente.
+- **Fecha de retiro más simple**: en lugar del calendario del mes, "hoy", "mañana" (y el lunes si es fin de semana) más la hora. Hecho en D-125.
+- **Etiqueta "Comprobante recibido"** en Conversaciones cuando el cliente manda el comprobante de la seña. La seña se sigue registrando a mano en esta etapa. Hecho en D-126.
 - **Calandrado en dos usuarios**: quien imprime ve de "Archivo recibido" a "Impreso"; quien calandra ve "En proceso de calandra" y "Listo para retirar". Hecho en D-124.
 - **"Pedidos en curso por sector"** de Inicio, a la vista de producción, para que cada sector vea cuánto trabajo tiene el otro. Ya lo ven (D-124).
 - **Usuarios**: Ricardo pasa la lista (nombre, mail, rol y tableros) y los creamos nosotros.
@@ -1719,6 +1719,18 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
   - Dueño y Atención siguen viendo todo.
 - **Pedidos en curso por sector** (Inicio): producción ya lo ve, con todos los pasos de sus tableros aunque en el tablero vea solo algunos. Así quien imprime ve cuánto hay para calandrar y al revés. No hizo falta cambiar nada.
 - **Impacto**: migración `20261130180000_user_stages` (`User.stages`). `POST`/`PATCH /admin/users` aceptan `stages`.
+
+### D-125 · 30/11/2026 · Ricardo (reunión) + Ezequiel · fecha de retiro con un toque, y desplegables con el estilo del sistema
+- **Fecha de retiro** (Ricardo: "que no salgan todos los días del mes… hoy, mañana y, como mucho, si es un fin de semana, el lunes"): al cotizar, "Listo para retirar" tiene los botones **Hoy**, **Mañana** (**Lunes** si mañana es domingo) y **Otra fecha**, que abre el campo de siempre. La hora se escribe aparte.
+- **Desplegables del ERP** (Ezequiel, con una captura del sistema de APOC): todos los `<select>` del ERP son ahora un desplegable propio con los colores de Via Vinilo. Muestra el valor elegido, abre una lista con borde redondeado, resalta la opción al pasar el mouse y pone un tilde en la elegida. Se maneja con el teclado.
+- **En la app de clientes** quedan los desplegables del celular, porque abren el selector del sistema, que es el más cómodo. Cambian la flecha, el borde y el foco, con el color de la marca.
+- **Error de archivo sin motivo**: antes lo frenaba el navegador; ahora lo frena el formulario ("Elegí el motivo del error.").
+
+### D-126 · 30/11/2026 · Ricardo (reunión) · etiqueta "Comprobante recibido" automática
+- **Definición**: cuando el cliente manda el comprobante de la seña, la conversación lo muestra con la etiqueta **"Comprobante recibido"**. La seña se sigue registrando a mano en esta etapa (Ricardo: "para evitar errores").
+- **Cómo se reconoce**: por lo que escribe ("te mando el comprobante", "ya transferí", "cancelé el saldo", "seña pagada") o por el nombre del archivo ("comprobante", "transferencia", "recibo", "mercadopago"…). Vale para un mail, un mensaje del chat de la app o un archivo mandado con el clip a un pedido.
+- **Hasta cuándo**: la etiqueta se va cuando alguien del equipo responde en esa conversación.
+- **Impacto**: migración `20261130200000_conversation_receipt` (`Conversation.receiptAt`).
 
 ## 5. Pendientes del cliente para arrancar la E1
 

@@ -854,3 +854,12 @@ describe("cambios y cancelaciones de un pedido por mail (D-121)", () => {
     await prisma.appSetting.delete({ where: { key: "customer-notices" } });
   });
 });
+
+describe("comprobante de pago por mail (D-126)", () => {
+  it("D-126: un mail con el comprobante marca el chat con Comprobante recibido", async () => {
+    const raw = await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject: "Re: Tu pedido está cotizado", text: "Hola, ya transferí la seña", messageId: nextId(), attachments: [fakePdf("comprobante.pdf")] });
+    await ingestMail(deps(), dtf, raw);
+    const conv = await prisma.conversation.findFirstOrThrow({ where: { customer: { emails: { some: { email: "juan@remeras.test" } } } } });
+    expect(conv.receiptAt).not.toBeNull();
+  });
+});

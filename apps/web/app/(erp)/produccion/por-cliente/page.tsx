@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Select } from "../../select";
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { isPickupBranch, PICKUP_BRANCHES, PICKUP_LABELS, type JobStatus } from "@viavinilo/contracts";
@@ -92,14 +93,7 @@ export default function JobsByCustomerPage() {
       <section className="panel">
         <div className="filters">
           <SearchBox placeholder="Cliente, N.º de cliente o N.º de pedido" value={search} onChange={setSearch} label="Buscar cliente" autoFocus />
-          <select value={pickup} onChange={(e) => setPickup(e.target.value)} aria-label="Sucursal de retiro">
-            <option value="">Retiro en cualquier sucursal</option>
-            {PICKUP_BRANCHES.map((b) => (
-              <option key={b} value={b}>
-                Retira en {PICKUP_LABELS[b]}
-              </option>
-            ))}
-          </select>
+          <Select value={pickup} onChange={setPickup} ariaLabel="Sucursal de retiro" options={[{ value: "", label: "Retiro en cualquier sucursal" }, ...PICKUP_BRANCHES.map((b) => ({ value: b, label: `Retira en ${PICKUP_LABELS[b]}` }))]} />
           <label className="toggle">
             <input type="checkbox" checked={several} onChange={(e) => setSeveral(e.target.checked)} />
             Solo con trabajos en varios sectores

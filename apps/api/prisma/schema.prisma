@@ -201,6 +201,8 @@ model Conversation {
   /// El bot derivó a un asesor (o el cliente lo pidió): lo resuelve una persona (D-056).
   needsHuman         Boolean   @default(false)
   needsHumanReason   String?
+  /// El cliente mandó un comprobante de pago (D-126): etiqueta "Comprobante recibido" hasta que responde el equipo.
+  receiptAt          DateTime?
   /// "/reset" (D-061): el bot solo lee la conversación desde acá. El equipo sigue viendo todo el hilo.
   botResetAt         DateTime?
   messages           Message[]
