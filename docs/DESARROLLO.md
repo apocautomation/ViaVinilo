@@ -1674,6 +1674,20 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
 - **Lo que no cambia**: el clip del chat sigue permitiendo sumar un archivo hasta "Seña recibida" (D-094; Ezequiel: "no la cierres").
 - **Impacto**: sin migración. `POST /app/jobs/:n/edit` (multipart: `widthCm`, `heightCm`, `copies`, `variant`, `note`, `file` y `fileMode`) devuelve el pedido actualizado. `GET /app/jobs` suma `canEdit`, `sectorCode` y `copies`. Los controles de archivo subido (`checkUpload`, `storeUpload`) quedaron en `apps/api/src/files/upload.ts`, compartidos con Conversaciones.
 
+### D-121 · 30/11/2026 · Ezequiel · cambios y cancelaciones de un pedido por mail
+- **Pedido de Ezequiel**: "y también por mail, obvio, porque puede ser que manden".
+- **Archivo para un pedido que ya existe**: si el mail trae archivo y nombra un pedido del cliente con el formato del número ("VV-000123"; las respuestas a los avisos lo traen en el asunto), el archivo se suma a ese pedido en vez de crear otro:
+  - hasta "Seña recibida", como el clip del chat (D-094). El pedido no cambia de paso y queda en el historial ("El cliente sumó un archivo por mail: …"); si estaba en "Archivo con error", vuelve a "Archivo recibido" (D-065);
+  - si el pedido ya está impreso o más adelante, entra como pedido nuevo (como hasta ahora) y el chat queda marcado para que lo vea una persona, con el motivo;
+  - "Pedido 20" no cuenta como número de pedido: en un mail casi siempre es una cantidad;
+  - si el mail pide cancelar ("cancelen el VV-000012, va este"), el archivo es otro pedido, como en D-111.
+- **Pedir cancelar por mail**: sigue sin cancelarse solo; el chat queda marcado para una persona (D-111). Además, si se sabe qué pedido es (lo nombra, o el cliente tiene uno solo en curso), se le contesta en el mismo hilo desde la casilla del sector:
+  - si todavía se puede: "Recibimos tu pedido para cancelar el VV-…. Lo vemos y te confirmamos por este mismo mail.";
+  - si no, el mismo motivo de la app y el chat (D-119), con el WhatsApp o el teléfono de la sucursal.
+  - Por qué no se cancela solo por mail: un mail puede decir "cancelar" sin pedirlo, o pedir cancelar otro pedido; y cualquiera puede escribir desde una dirección parecida.
+- **Solo con los avisos al cliente prendidos** (D-060): es el interruptor de todo lo que el sistema le escribe solo al cliente. Apagados, el mail queda marcado para una persona, sin respuesta automática.
+- **Impacto**: migración `20261130120000_mail_added_to_job` (resultado `ADDED_TO_JOB` en el registro de mails). La respuesta del "/reset" (D-061) usa la misma función de responder en el hilo.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

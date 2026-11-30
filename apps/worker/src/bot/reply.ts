@@ -18,7 +18,7 @@ export async function noticesOn(prisma: PrismaClient): Promise<boolean> {
   return (row?.value as { enabled?: unknown } | null)?.enabled === true;
 }
 /** WhatsApp y teléfono de cada sucursal, de Configuración (D-119). */
-async function branchContacts(prisma: PrismaClient) {
+export async function branchContacts(prisma: PrismaClient) {
   const row = await prisma.appSetting.findUnique({ where: { key: "alerts" } });
   const parsed = alertSettingsSchema.safeParse(row?.value);
   return (parsed.success ? parsed.data : DEFAULT_ALERT_SETTINGS).branchContacts;

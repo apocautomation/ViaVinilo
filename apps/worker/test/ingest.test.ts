@@ -758,3 +758,95 @@ describe("sub-servicios sin casilla (D-092)", () => {
   });
 });
 
+
+describe("cambios y cancelaciones de un pedido por mail (D-121)", () => {
+  let juanId = "";
+  const job = (status: "QUOTED" | "DEPOSIT_RECEIVED" | "PRINTED" | "FILE_ERROR") =>
+    prisma.jobOrder.create({ data: { customerId: juanId, sectorId: dtf.id, status, source: "EMAIL", files: { create: { filename: "primero.pdf", storageKey: `t/${Math.random()}`, sizeBytes: 1n, mime: "application/pdf", checksum: "x" } } } });
+  const label = (n: number) => `VV-${String(n).padStart(6, "0")}`;
+  const notices = (enabled: boolean) =>
+    prisma.appSetting.upsert({ where: { key: "customer-notices" }, create: { key: "customer-notices", value: { enabled } }, update: { value: { enabled } } });
+
+  beforeAll(async () => {
+    juanId = (await prisma.customerEmail.findUniqueOrThrow({ where: { email: "juan@remeras.test" } })).customerId;
+  });
+  beforeEach(async () => {
+    // Cada caso con los pedidos de Juan cerrados: así "el único en curso" es el del test.
+    await prisma.jobOrder.updateMany({ where: { customerId: juanId }, data: { status: "DELIVERED" } });
+    await prisma.outboundEmail.deleteMany();
+  });
+
+  it("D-121: un mail con archivo que nombra un pedido abierto (por ejemplo, la respuesta al aviso) lo suma a ese pedido", async () => {
+    const quoted = await job("QUOTED");
+    const raw = await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject: `Re: Tu pedido está cotizado · ${label(quoted.number)}`, text: "Te agrego el dorso", messageId: nextId(), attachments: [fakePdf("dorso.pdf")] });
+    const out = await ingestMail(deps(), dtf, raw);
+    expect(out).toMatchObject({ result: "ADDED_TO_JOB", jobId: quoted.id });
+    const after = await prisma.jobOrder.findUniqueOrThrow({ where: { id: quoted.id }, include: { files: true, events: true } });
+    // Como el clip del chat (D-094): el pedido no cambia de paso y el taller lo ve en el historial.
+    expect(after.status).toBe("QUOTED");
+    expect(after.files.map((f) => f.filename).sort()).toEqual(["dorso.pdf", "primero.pdf"]);
+    expect(after.events.at(-1)).toMatchObject({ fromStatus: "QUOTED", toStatus: "QUOTED", note: "El cliente sumó un archivo por mail: dorso.pdf" });
+    expect(await prisma.jobOrder.count({ where: { sourceMessageId: out.messageId } })).toBe(0);
+    // Leído dos veces, no se suma de nuevo.
+    expect((await ingestMail(deps(), dtf, raw)).result).toBe("DUPLICATE");
+    expect(await prisma.jobFile.count({ where: { jobId: quoted.id } })).toBe(2);
+  });
+
+  it("D-121: 'cancelen el VV-…, va este' no suma el archivo al pedido que pide cancelar: crea uno nuevo (D-111)", async () => {
+    const quoted = await job("QUOTED");
+    const raw = await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject: "Pedido nuevo", text: `Cancelen el ${label(quoted.number)}, va este`, messageId: nextId(), attachments: [fakePdf("nuevo.pdf")] });
+    const out = await ingestMail(deps(), dtf, raw);
+    expect(out.result).toBe("CREATED");
+    expect(await prisma.jobFile.count({ where: { jobId: quoted.id } })).toBe(1);
+  });
+
+  it("D-121: si el pedido que nombra ya está en impresión, entra como pedido nuevo y lo ve una persona", async () => {
+    const printed = await job("PRINTED");
+    const raw = await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject: `Cambio para el ${label(printed.number)}`, text: "Va este otro", messageId: nextId(), attachments: [fakePdf("otro.pdf")] });
+    const out = await ingestMail(deps(), dtf, raw);
+    expect(out.result).toBe("CREATED");
+    expect(out.jobId).not.toBe(printed.id);
+    const conv = await prisma.conversation.findUniqueOrThrow({ where: { customerId: juanId } });
+    expect(conv).toMatchObject({ needsHuman: true, needsHumanReason: `Mandó por mail un archivo para el ${label(printed.number)}, que está en «Impreso»` });
+  });
+
+  it("D-121: pedir cancelar por mail un pedido que todavía se puede: le contestamos que lo vemos, y lo cancela una persona", async () => {
+    await notices(true);
+    const quoted = await job("QUOTED");
+    const raw = await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject: "Pedido", text: "Quiero cancelar el pedido, gracias", messageId: nextId() });
+    expect((await ingestMail(deps(), dtf, raw, { uid: 91 })).result).toBe("CANCEL_REQUEST");
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: quoted.id } })).status).toBe("QUOTED");
+    expect(await prisma.outboundEmail.findFirstOrThrow({ where: { kind: "cancel-request" } })).toMatchObject({
+      to: "juan@remeras.test",
+      subject: "Re: Pedido",
+      fromAddress: "dtf@viavinilo.test",
+      inReplyToUid: 91,
+      text: `Recibimos tu pedido para cancelar el ${label(quoted.number)}. Lo vemos y te confirmamos por este mismo mail.`,
+    });
+    const conv = await prisma.conversation.findUniqueOrThrow({ where: { customerId: juanId }, include: { messages: { orderBy: { createdAt: "desc" }, take: 1 } } });
+    expect(conv).toMatchObject({ needsHuman: true, needsHumanReason: "Pide por mail cancelar un pedido" });
+    expect(conv.messages[0]).toMatchObject({ direction: "OUT", channel: "MAIL", fromBot: true });
+  });
+
+  it("D-121: si ya no se puede cancelar, el mail le dice por qué y a quién recurrir", async () => {
+    await notices(true);
+    const paid = await job("DEPOSIT_RECEIVED");
+    const raw = await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject: `Anular ${label(paid.number)}`, text: "Por favor anulen ese pedido", messageId: nextId() });
+    await ingestMail(deps(), dtf, raw);
+    // DTF Textil se hace en San Juan: el WhatsApp provisorio de esa sucursal (I-32).
+    expect((await prisma.outboundEmail.findFirstOrThrow({ where: { kind: "cancel-request" } })).text).toBe(
+      `Sobre el ${label(paid.number)}: Este pedido ya tiene la seña paga. Para cancelarlo escribinos por WhatsApp al 387 000-0002.`,
+    );
+  });
+
+  it("D-121: con los avisos al cliente apagados, o sin saber qué pedido es, no se contesta nada: lo ve una persona", async () => {
+    await notices(false);
+    await job("QUOTED");
+    await ingestMail(deps(), dtf, await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject: "Pedido", text: "cancelen el pedido", messageId: nextId() }));
+    await notices(true);
+    await job("FILE_ERROR");
+    await ingestMail(deps(), dtf, await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject: "Pedido", text: "cancelen el pedido", messageId: nextId() }));
+    expect(await prisma.outboundEmail.count()).toBe(0);
+    await prisma.appSetting.delete({ where: { key: "customer-notices" } });
+  });
+});

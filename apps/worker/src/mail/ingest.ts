@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { Prisma, type MailIngestResult, type PrismaClient, type Sector } from "@prisma/client";
 import type { FileStorage } from "../storage";
-import { customerSearchText, detectPickupBranch, detectSubService, detectVariant, SECTOR_SHARED_INBOX, isResetCommand, RESET_REPLY } from "@viavinilo/contracts";
+import { customerSearchText, detectPickupBranch, detectSubService, detectVariant, formatJobNumber, JOB_STATUS_LABELS, SECTOR_SHARED_INBOX, isResetCommand, RESET_REPLY } from "@viavinilo/contracts";
 import { extractContact } from "./contact";
 import { recordInboundMail } from "./conversation";
 import { asksToCancel, jobDescription } from "./intent";
+import { answerCancelRequest, customerJobFor, FILE_OPEN_STATUSES, mailJobNumber, replyInThread } from "./order-requests";
 import { parseMail, type ParsedMail } from "./parse";
 
 /** Avisos que dispara la ingesta. En producción manda mails por SMTP (invite.ts). */
@@ -106,17 +107,11 @@ async function decide(
     if (customerId && mail.fromEmail) {
       const conv = await prisma.conversation.findUnique({ where: { customerId }, select: { id: true } });
       if (conv) {
-        const subject = mail.subject ? (/^re:/i.test(mail.subject) ? mail.subject : `Re: ${mail.subject}`) : "Via Vinilo";
-        await prisma.$transaction(async (tx) => {
-          const out = await tx.outboundEmail.create({
-            data: { to: mail.fromEmail!, subject, text: RESET_REPLY, kind: "bot-reset", customerId, fromAddress: sector.inboxEmail, inReplyToUid: meta.uid ?? null },
-          });
-          const at = new Date();
-          await tx.message.create({
-            data: { conversationId: conv.id, direction: "OUT", channel: "MAIL", sectorId: sector.id, subject, body: RESET_REPLY, fromBot: true, outboundEmailId: out.id, createdAt: at },
-          });
-          await tx.conversation.update({ where: { id: conv.id }, data: { botResetAt: at, needsHuman: false, needsHumanReason: null, lastMessageAt: at, lastMessagePreview: RESET_REPLY } });
-        });
+        await replyInThread(
+          prisma,
+          { conversationId: conv.id, customerId, sector, mail, uid: meta.uid ?? null, text: RESET_REPLY, kind: "bot-reset" },
+          (at) => ({ botResetAt: at, needsHuman: false, needsHumanReason: null }),
+        );
       }
     }
     await log(deps, sector, received, "COMMAND");
@@ -156,7 +151,10 @@ async function decide(
     }
   };
   if (cancel && mail.files.length === 0 && mail.links.length === 0) {
-    await flagCancel(await toInbox(await knownCustomerId()));
+    const customerId = await knownCustomerId();
+    const conversationId = await toInbox(customerId);
+    await flagCancel(conversationId);
+    if (customerId && conversationId) await answerCancelRequest(prisma, { conversationId, customerId, sector, mail, uid: meta.uid ?? null });
     await log(deps, sector, received, "CANCEL_REQUEST");
     return { ...base, result: "CANCEL_REQUEST" };
   }
@@ -232,20 +230,37 @@ async function decide(
     return { ...base, result: "DUPLICATE", jobId: already.jobId };
   }
 
-  // D-065: si el cliente tiene un solo pedido en "Archivo con error" en este tablero, este mail es el
-  // archivo corregido: se suma a ese pedido y vuelve a "Archivo recibido" (no se crea otro).
-  const errored = files.length
-    ? await prisma.jobOrder.findMany({ where: { customerId: customer.id, sectorId: { in: familyIds }, status: "FILE_ERROR", deletedAt: null }, select: { id: true }, take: 2 })
-    : [];
-  if (errored.length === 1) {
-    const target = errored[0]!.id;
+  // D-121: si el mail nombra un pedido suyo ("VV-000123", como en la respuesta a un aviso) al que todavía se
+  // le pueden sumar archivos, van a ese pedido. Si ya está en producción, entra como pedido nuevo y lo ve
+  // una persona. Si además pide cancelar ("cancelen el VV-000012, va este"), el archivo es otro pedido (D-111).
+  const named = files.length && !cancel && mailJobNumber(mail) !== null ? await customerJobFor(prisma, customer.id, mail) : null;
+  const namedOpen = named && FILE_OPEN_STATUSES.includes(named.status) ? named : null;
+  // D-065: si no nombra ninguno y el cliente tiene un solo pedido en "Archivo con error" en este tablero,
+  // este mail es el archivo corregido: se suma a ese pedido y vuelve a "Archivo recibido".
+  const errored =
+    files.length && !named
+      ? await prisma.jobOrder.findMany({ where: { customerId: customer.id, sectorId: { in: familyIds }, status: "FILE_ERROR", deletedAt: null }, select: { id: true, status: true }, take: 2 })
+      : [];
+  const existingTarget = namedOpen ?? (errored.length === 1 ? errored[0]! : null);
+  if (existingTarget) {
+    const target = existingTarget.id;
+    const wasError = existingTarget.status === "FILE_ERROR";
     try {
       await prisma.$transaction(async (tx) => {
         await tx.jobFile.createMany({
           data: files.map((f) => ({ jobId: target, filename: f.filename, storageKey: f.storageKey, sizeBytes: BigInt(f.size), mime: f.mime, checksum: f.checksum })),
         });
-        await tx.jobOrder.update({ where: { id: target }, data: { status: "RECEIVED", fileCheck: Prisma.DbNull } });
-        await tx.jobEvent.create({ data: { jobId: target, fromStatus: "FILE_ERROR", toStatus: "RECEIVED", note: "El cliente mandó el archivo corregido por mail" } });
+        await tx.jobOrder.update({
+          where: { id: target },
+          // Con un archivo nuevo, el control automático se hace otra vez.
+          data: { ...(wasError ? { status: "RECEIVED" } : {}), ...(wasError || existingTarget.status === "RECEIVED" ? { fileCheck: Prisma.DbNull } : {}) },
+        });
+        await tx.jobEvent.create({
+          data: wasError
+            ? { jobId: target, fromStatus: "FILE_ERROR", toStatus: "RECEIVED", note: "El cliente mandó el archivo corregido por mail" }
+            : // Como el clip del chat (D-094): no cambia de paso ni manda un aviso de estado.
+              { jobId: target, fromStatus: existingTarget.status, toStatus: existingTarget.status, note: `El cliente sumó un archivo por mail: ${files.map((f) => f.filename).join(", ")}`, notifiedCustomer: true },
+        });
       });
     } catch (err) {
       if (!isUniqueViolation(err)) throw err;
@@ -254,9 +269,11 @@ async function decide(
       return { ...base, result: "DUPLICATE", jobId: target };
     }
     await flagCancel(await toInbox(customer.id, target));
-    await log(deps, sector, received, "RESENT", { jobId: target, fileCount: files.length });
-    return { ...base, result: "RESENT", jobId: target };
+    const result = wasError ? "RESENT" : "ADDED_TO_JOB";
+    await log(deps, sector, received, result, { jobId: target, fileCount: files.length });
+    return { ...base, result, jobId: target };
   }
+  const lateFile = named ? `Mandó por mail un archivo para el ${formatJobNumber(named.number)}, que está en «${JOB_STATUS_LABELS[named.status]}»` : null;
 
   // D-092: si el mail nombra un solo sub-servicio de esta casilla, el pedido entra directo ahí.
   const subCode = related.length ? detectSubService(`${mail.subject}\n${mail.text}`, related.map((r) => r.code)) : null;
@@ -316,7 +333,9 @@ async function decide(
   }
 
   const result: MailIngestResult = pendingSignup ? "PENDING_SIGNUP" : "CREATED";
-  await flagCancel(await toInbox(customer.id, jobId));
+  const conversationId = await toInbox(customer.id, jobId);
+  await flagCancel(conversationId);
+  if (lateFile && conversationId) await prisma.conversation.update({ where: { id: conversationId }, data: { needsHuman: true, needsHumanReason: lateFile } });
   await log(deps, sector, received, result, { jobId, fileCount: files.length });
 
   if (result === "PENDING_SIGNUP") await maybeInvite(deps, sector, customer.id, mail);
