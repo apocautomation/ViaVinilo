@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cancelAnswer } from "./cancel";
+import { cancelAnswer, editAnswer } from "./order-actions";
 import type { BotJob } from "./prompt";
 
 const job = (label: string, status: string, cancelBlocked: string | null): BotJob => ({
@@ -38,5 +38,21 @@ describe("el bot y los pedidos de cancelar (D-119)", () => {
 
   it("D-119: un mensaje que no pide cancelar no lo toca", () => {
     expect(cancelAnswer("¿cómo va mi pedido?", [quoted])).toBeNull();
+  });
+});
+
+describe("el bot y los pedidos de cambiar (D-119)", () => {
+  it("D-119: si el pedido se puede modificar, le dice cómo hacerlo en la app", () => {
+    expect(editAnswer("quiero cambiar la medida del pedido", [quoted])).toBe(
+      'El pedido VV-000051 lo podés modificar vos desde la app: entrá a Pedidos, abrí el VV-000051 y tocá "Modificar este pedido". Ahí cambiás la medida, las copias, la opción de impresión o el archivo.',
+    );
+    expect(editAnswer("puedo modificar el vv 51?", [quoted, printed])).toMatch(/^El pedido VV-000051 lo podés modificar/);
+  });
+
+  it("D-119: si ya está en producción, o no se sabe cuál, lo ve una persona", () => {
+    expect(editAnswer("quiero cambiar el pedido", [printed])).toBeNull();
+    expect(editAnswer("quiero cambiar el pedido", [quoted, job("VV-000054", "Archivo recibido", null)])).toBeNull();
+    // Cambiar de sucursal no es modificar el pedido: sigue yendo a un asesor.
+    expect(editAnswer("quiero cambiar de sucursal", [quoted])).toBeNull();
   });
 });

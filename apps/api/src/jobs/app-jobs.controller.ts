@@ -1,4 +1,5 @@
-import { ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseIntPipe, Post, UseGuards } from "@nestjs/common";
+import { ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseIntPipe, Post, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { Prisma, type JobStatus } from "@prisma/client";
 import {
@@ -11,14 +12,19 @@ import {
   formatJobNumber,
   isCustomerEditable,
   isPickupBranch,
+  jobEditSchema,
+  MAX_UPLOAD_BYTES,
   PICKUP_LABELS,
   reorderSchema,
   type AlertSettings,
+  type JobEditInput,
   type ReorderInput,
 } from "@viavinilo/contracts";
 import { CurrentCustomer, CustomerAuth, type AuthCustomer } from "../auth/decorators";
 import { ZodBody } from "../common/zod";
+import type { UploadedFileLike } from "../files/upload";
 import { PrismaService } from "../prisma/prisma.service";
+import { AppJobEditService } from "./app-job-edit.service";
 
 /** Estados que nunca se le muestran al cliente como un paso del recorrido. */
 const HIDDEN_STEPS = new Set<JobStatus>(["PENDING_SIGNUP", "FILE_ERROR", "CANCELLED"]);
@@ -33,6 +39,12 @@ const jobInclude = {
 } satisfies Prisma.JobOrderInclude;
 
 type JobRow = Prisma.JobOrderGetPayload<{ include: typeof jobInclude }>;
+
+/** Copias que pidió el cliente en el formulario de Enviar o al modificar el pedido (D-087, D-119). */
+const copiesOf = (specs: Prisma.JsonValue | null): number | null => {
+  const copies = specs && typeof specs === "object" && !Array.isArray(specs) ? specs.copies : null;
+  return typeof copies === "number" ? copies : null;
+};
 
 /**
  * Lo que el cliente ve de sus pedidos en la app (contrato E1: "seguimiento automático en la app a
@@ -72,6 +84,11 @@ export class AppJobsService {
       /** Dónde lo retira (D-083): lo que eligió o, si no eligió, la sucursal del servicio. */
       pickup: PICKUP_LABELS[isPickupBranch(job.pickupBranch) ? job.pickupBranch : defaultPickupBranch(job.sector.code)],
       canCancel: isCustomerEditable(job.status),
+      /** "Modificar este pedido" (D-119): en las mismas etapas en que se puede cancelar. */
+      canEdit: isCustomerEditable(job.status),
+      /** Para elegir otro material del mismo servicio (D-119). */
+      sectorCode: job.sector.code,
+      copies: copiesOf(job.requestedSpecs),
       cancelBlocked: cancelBlockedFor(job.status, job.sector.code, settings.branchContacts),
       /** Todavía se le puede sumar o cambiar el archivo (D-094): antes de imprimir. */
       canAddFile: ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED"].includes(job.status),
@@ -190,7 +207,10 @@ export class AppJobsService {
 @Controller("app/jobs")
 @CustomerAuth()
 export class AppJobsController {
-  constructor(private readonly jobs: AppJobsService) {}
+  constructor(
+    private readonly jobs: AppJobsService,
+    private readonly edits: AppJobEditService,
+  ) {}
 
   @Get()
   list(@CurrentCustomer() customer: AuthCustomer) {
@@ -208,6 +228,21 @@ export class AppJobsController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   cancel(@Param("number", ParseIntPipe) number: number, @CurrentCustomer() customer: AuthCustomer) {
     return this.jobs.cancel(customer.id, number);
+  }
+
+  @Post(":number/edit")
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: Number(process.env.APP_UPLOADS_PER_MINUTE ?? 10), ttl: 60_000 } })
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_UPLOAD_BYTES } }))
+  async edit(
+    @Param("number", ParseIntPipe) number: number,
+    @UploadedFile() file: UploadedFileLike | undefined,
+    @ZodBody(jobEditSchema) body: JobEditInput,
+    @CurrentCustomer() customer: AuthCustomer,
+  ) {
+    await this.edits.edit(customer.id, number, body, file);
+    return this.jobs.one(customer.id, number);
   }
 
   @Post(":number/reorder")

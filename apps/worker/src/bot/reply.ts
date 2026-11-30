@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { alertSettingsSchema, cancelBlockedFor, DEFAULT_ALERT_SETTINGS, formatJobNumber, JOB_STATUS_LABELS, SECTOR_CODES } from "@viavinilo/contracts";
-import { cancelAnswer } from "./cancel";
+import { cancelAnswer, editAnswer } from "./order-actions";
 import { ASK_MATERIAL, asksAboutOrders, boardFor, fixedFlow, isQuestion, isThanks, jobNumberIn, serviceFor, toolFor, type ExtraBoard } from "./flows";
 import { fixedHandoff, handoffReply } from "./handoff";
 import type { BotAnswer, ChatTurn, Llm } from "./llm";
@@ -30,7 +30,7 @@ const preview = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, PREVIEW_CH
 /**
  * Cómo decide el bot la respuesta a un mensaje (D-060, D-061, D-097). La usan el worker y la prueba de
  * punta a punta (bot-dry-run), para que lo probado sea exactamente lo que corre.
- * 1. Pedir cancelar un pedido identificado: respuesta fija según su estado (D-119). Derivación fija a un
+ * 1. Pedir cancelar o modificar un pedido identificado: respuesta fija según su estado (D-119). Derivación fija a un
  *    asesor (cancelar sin saber cuál, reclamos, precios, comprobantes, pedir una persona).
  * 2. La IA local responde y pide los datos con herramientas (pedidos, servicios, sucursales, pagos),
  *    como el agente de Trip. Controles sobre lo que escribe: vos, casillas, promesas de aviso, repetir.
@@ -48,8 +48,8 @@ export async function decideAnswer(input: {
   llm: Llm;
   now: Date;
 }): Promise<BotAnswer & { source: "handoff" | "flow" | "ai"; tools?: string[] }> {
-  const cancel = cancelAnswer(input.text, input.jobs);
-  if (cancel) return { reply: cancel, handoff: false, reason: null, source: "flow" };
+  const orderAction = cancelAnswer(input.text, input.jobs) ?? editAnswer(input.text, input.jobs);
+  if (orderAction) return { reply: orderAction, handoff: false, reason: null, source: "flow" };
   const fixed = fixedHandoff(input.text);
   if (fixed) return { reply: handoffReply(input.now), handoff: true, reason: fixed, source: "handoff" };
   const ctx = {

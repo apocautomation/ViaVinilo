@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { alertSettingsSchema, DEFAULT_ALERT_SETTINGS } from "./admin";
-import { cancelBlock, cancelBlockedText, CUSTOMER_EDITABLE, whatsappUrl } from "./customer-actions";
+import { cancelBlock, cancelBlockedText, CUSTOMER_EDITABLE, jobEditSchema, planJobEdit, whatsappUrl } from "./customer-actions";
 
 const contact = { whatsapp: "+5493875550100", phone: "387 555-0101" };
 
@@ -37,5 +37,42 @@ describe("qué puede hacer el cliente con su pedido según el estado (D-119)", (
     expect(own.branchContacts.chile).toEqual({ whatsapp: "+5493874669944", phone: "0387 431-0000" });
     const bad = { ...DEFAULT_ALERT_SETTINGS, branchContacts: { ...DEFAULT_ALERT_SETTINGS.branchContacts, chile: { whatsapp: "123", phone: "387" } } };
     expect(alertSettingsSchema.safeParse(bad).success).toBe(false);
+  });
+});
+
+describe("el cliente modifica su pedido (D-119)", () => {
+  const quoted = { status: "QUOTED" as const, measure: "58 x 100 cm", copies: 1, variant: { id: "v1", name: "Glitter" } };
+
+  it("D-119: cambiar medida, copias, material o archivo de un pedido cotizado lo vuelve a 'Archivo recibido' para cotizarlo de nuevo", () => {
+    const plan = planJobEdit(quoted, { widthCm: 58, heightCm: 200, copies: 3, variant: { id: "v2", name: "Dorado" }, file: { name: "logo.png", mode: "replace" }, replacedFiles: ["viejo.png"] });
+    expect(plan).toEqual({
+      nextStatus: "RECEIVED",
+      measure: "58 x 200 cm",
+      recheckFile: true,
+      changes: ["Medida: 58 x 200 cm", "Copias: 3", "Opción de impresión: Dorado", "Archivo nuevo: logo.png (reemplaza a viejo.png)"],
+    });
+  });
+
+  it("D-119: una aclaración sola no lo saca de 'Cotizado'; lo que no cambió no cuenta", () => {
+    expect(planJobEdit(quoted, { widthCm: 58, heightCm: 100, copies: 1, variant: quoted.variant, note: "que el fondo sea blanco" })).toEqual({
+      nextStatus: "QUOTED",
+      measure: null,
+      recheckFile: false,
+      changes: ["Aclaración: que el fondo sea blanco"],
+    });
+    expect(planJobEdit(quoted, {}).changes).toEqual([]);
+  });
+
+  it("D-119: un archivo nuevo en un pedido con error lo vuelve a 'Archivo recibido'; sumar uno no reemplaza", () => {
+    const plan = planJobEdit({ ...quoted, status: "FILE_ERROR" }, { file: { name: "ok.pdf", mode: "add" } });
+    expect(plan).toMatchObject({ nextStatus: "RECEIVED", recheckFile: true, changes: ["Archivo sumado: ok.pdf"] });
+    // En "Archivo recibido" sigue ahí, con el control otra vez.
+    expect(planJobEdit({ ...quoted, status: "RECEIVED" }, { widthCm: 1.5, heightCm: 2 })).toMatchObject({ nextStatus: "RECEIVED", measure: "1,5 x 2 cm", recheckFile: true });
+  });
+
+  it("D-119: el formulario valida medidas, copias y que el archivo diga si reemplaza o se suma", () => {
+    expect(jobEditSchema.parse({ widthCm: "58", heightCm: "100,5", copies: "2", note: " x ", fileMode: "add" })).toEqual({ widthCm: 58, heightCm: 100.5, copies: 2, note: "x", fileMode: "add" });
+    expect(jobEditSchema.safeParse({ widthCm: "58" }).success).toBe(false);
+    expect(jobEditSchema.safeParse({ copies: "0" }).success).toBe(false);
   });
 });

@@ -10,7 +10,8 @@ import { defaultPickupBranch, type PickupBranch } from "./pickup";
  */
 export const CUSTOMER_EDITABLE = ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED"] as const satisfies readonly JobStatus[];
 
-export const isCustomerEditable = (status: JobStatus): boolean => (CUSTOMER_EDITABLE as readonly JobStatus[]).includes(status);
+export type CustomerEditableStatus = (typeof CUSTOMER_EDITABLE)[number];
+export const isCustomerEditable = (status: JobStatus): status is CustomerEditableStatus => (CUSTOMER_EDITABLE as readonly JobStatus[]).includes(status);
 
 /** Por qué el cliente ya no puede cancelar (D-119): cada caso le dice qué hacer. */
 export type CancelBlock = "DEPOSIT" | "PRINTING" | "DONE";
@@ -61,4 +62,70 @@ export function cancelBlockedFor(status: JobStatus, sectorCode: string, contacts
     whatsappUrl: block === "DEPOSIT" ? whatsappUrl(contact) : null,
     phone: block === "PRINTING" ? contact.phone : null,
   };
+}
+
+const decimal = z.preprocess((v) => (typeof v === "string" ? v.replace(",", ".") : v), z.coerce.number().positive().max(100_000));
+
+/** "Modificar este pedido" en la app (D-119). Lo que no se manda no cambia. Medidas en cm. */
+export const jobEditSchema = z
+  .object({
+    widthCm: decimal.optional(),
+    heightCm: decimal.optional(),
+    copies: z.coerce.number().int().min(1).max(100_000).optional(),
+    /** Material u opción de impresión del mismo tablero (D-095). */
+    variant: z.string().min(1).max(40).optional(),
+    note: z.string().trim().min(1).max(800).optional(),
+    /** Si viene un archivo: reemplaza a los que tiene el pedido o se suma. */
+    fileMode: z.enum(["replace", "add"]).optional(),
+  })
+  .refine((v) => (v.widthCm === undefined) === (v.heightCm === undefined), { message: "Poné el ancho y el alto", path: ["heightCm"] });
+export type JobEditInput = z.infer<typeof jobEditSchema>;
+
+/** Medida en cm como la escribe el formulario de Enviar (D-087): "58 x 100 cm", con coma decimal. */
+export const formatMeasureCm = (widthCm: number, heightCm: number): string => {
+  const cm = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",");
+  return `${cm(widthCm)} x ${cm(heightCm)} cm`;
+};
+
+interface EditableJob {
+  status: CustomerEditableStatus;
+  measure: string | null;
+  copies: number | null;
+  variant: { id: string; name: string } | null;
+}
+
+interface JobEditChanges {
+  widthCm?: number;
+  heightCm?: number;
+  copies?: number;
+  variant?: { id: string; name: string };
+  note?: string;
+  file?: { name: string; mode: "replace" | "add" };
+  /** Archivos que tenía el pedido y que el nuevo reemplaza. */
+  replacedFiles?: string[];
+}
+
+/**
+ * Qué hace un cambio del cliente sobre su pedido (D-119). Cambiar medida, copias, material o archivo
+ * cambia el precio: un pedido cotizado vuelve a "Archivo recibido" para cotizarlo de nuevo. Con archivo o
+ * medida nuevos, el control automático se hace otra vez, y un pedido con error vuelve a "Archivo recibido".
+ * Una aclaración sola no lo mueve. `changes` vacío: no cambió nada.
+ */
+export function planJobEdit(job: EditableJob, edit: JobEditChanges) {
+  const measure = edit.widthCm !== undefined && edit.heightCm !== undefined ? formatMeasureCm(edit.widthCm, edit.heightCm) : null;
+  const newMeasure = measure !== null && measure !== job.measure ? measure : null;
+  const newCopies = edit.copies !== undefined && edit.copies !== job.copies ? edit.copies : null;
+  const newVariant = edit.variant && edit.variant.id !== job.variant?.id ? edit.variant : null;
+  const replaced = edit.replacedFiles?.length ? ` (reemplaza a ${edit.replacedFiles.join(", ")})` : "";
+  const changes = [
+    newMeasure && `Medida: ${newMeasure}`,
+    newCopies !== null && `Copias: ${newCopies}`,
+    newVariant && `Opción de impresión: ${newVariant.name}`,
+    edit.file && (edit.file.mode === "replace" ? `Archivo nuevo: ${edit.file.name}${replaced}` : `Archivo sumado: ${edit.file.name}`),
+    edit.note && `Aclaración: ${edit.note}`,
+  ].filter((c): c is string => typeof c === "string");
+  const recheckFile = Boolean(edit.file || newMeasure);
+  const repriced = recheckFile || newCopies !== null || newVariant !== null;
+  const nextStatus = (job.status === "QUOTED" && repriced) || (job.status === "FILE_ERROR" && recheckFile) ? "RECEIVED" : job.status;
+  return { nextStatus, measure: newMeasure, recheckFile, changes };
 }

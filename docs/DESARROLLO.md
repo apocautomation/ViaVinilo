@@ -1658,6 +1658,22 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
 - **Por qué no se cerró la subida de archivos en "Seña recibida"**: Ezequiel: "no la cierres, porque puede ser que agregue otra cosa". D-094 sigue igual.
 - **Impacto**: sin migración. `GET /app/jobs/:n` suma `cancelBlocked` (texto, WhatsApp y teléfono). La configuración "alerts" suma `branchContacts` (con valor por defecto, no hace falta cargarla).
 
+### D-120 · 30/11/2026 · Ezequiel · el cliente modifica su pedido desde la app en las tres primeras etapas
+- **Pedido de Ezequiel**: "pensá poder editar el archivo si está en esas 3 etapas, etc., todas esas posibilidades".
+- **App, detalle del pedido**: "Modificar este pedido", solo en "Archivo recibido", "Archivo con error" y "Cotizado" (las mismas etapas que cancelar, D-119). Se completa solo lo que cambia:
+  - **medida** (ancho × alto, en cm o metros) y **copias**;
+  - **opción de impresión**, de las del mismo servicio (D-095);
+  - **archivo**: "Reemplaza al que mandé" o "Se suma a lo que mandé". El reemplazado no se borra: queda en el pedido como archivo dado de baja, y el historial dice cuál reemplazó;
+  - **aclaración**, que se suma a lo que ya tenía el pedido.
+- **Qué pasa con el pedido**:
+  - Si estaba **Cotizado** y cambia la medida, las copias, la opción o el archivo, vuelve a "Archivo recibido" para que el taller lo cotice de nuevo. El precio anterior queda de referencia, como al volver a pedirlo (D-075). Una aclaración sola no lo saca de "Cotizado".
+  - Con archivo o medida nuevos, el control automático del archivo se hace otra vez; un pedido en "Archivo con error" vuelve a "Archivo recibido".
+  - Si el taller lo movió justo antes de guardar, gana el taller y el cliente ve que ya no se puede modificar.
+- **Rastro**: historial del pedido ("Modificado por el cliente desde la app: …"), auditoría (`customer_edit`) y un mensaje del cliente en Conversaciones con el detalle y el archivo, para que el equipo se entere.
+- **Chat (bot)**: si pide cambiar la medida, las copias o el pedido, y se sabe cuál, le explica cómo hacerlo en la app. Si ya está en producción o no queda claro cuál, deriva a un asesor como antes. "Cambiar de sucursal" sigue yendo a un asesor.
+- **Lo que no cambia**: el clip del chat sigue permitiendo sumar un archivo hasta "Seña recibida" (D-094; Ezequiel: "no la cierres").
+- **Impacto**: sin migración. `POST /app/jobs/:n/edit` (multipart: `widthCm`, `heightCm`, `copies`, `variant`, `note`, `file` y `fileMode`) devuelve el pedido actualizado. `GET /app/jobs` suma `canEdit`, `sectorCode` y `copies`. Los controles de archivo subido (`checkUpload`, `storeUpload`) quedaron en `apps/api/src/files/upload.ts`, compartidos con Conversaciones.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

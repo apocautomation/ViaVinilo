@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AlertTriangle, Check, FileText, MessageCircle, PackageCheck, RotateCcw, Upload, X } from "lucide-react";
+import { AlertTriangle, Check, FileText, MessageCircle, PackageCheck, Pencil, RotateCcw, Upload, X } from "lucide-react";
 import { AppBar, StatusPill } from "../../../components";
 import { JOB_STATUS_LABELS, type AppJobStatus, type AppOrder } from "@viavinilo/contracts";
 import { ars, formatWhen } from "../../../data";
 import { api, ApiError } from "../../../session";
 import { CancelBlocked } from "./cancel-blocked";
+import { EditOrder } from "./edit-order";
 
 /** Detalle de un pedido: estado, precio, cuándo está listo, historial y archivos (SPEC E1.5). */
 export default function PedidoPage() {
@@ -23,6 +24,8 @@ export default function PedidoPage() {
   const [measure, setMeasure] = useState("");
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [edited, setEdited] = useState("");
 
   async function reorder() {
     setSending(true);
@@ -277,6 +280,30 @@ export default function PedidoPage() {
         <Link href={`/chat?pedido=${o.num}`} className="btn btn-ghost btn-block">
           <MessageCircle size={18} /> Consultar por este pedido
         </Link>
+
+        {/* D-119: modificar el pedido en las mismas etapas en que se puede cancelar. */}
+        {edited && (
+          <div className="alert alert-ok">
+            <Check size={18} />
+            <span>{edited}</span>
+          </div>
+        )}
+        {o.canEdit && !editing && (
+          <button className="btn btn-ghost btn-block" onClick={() => (setEditing(true), setEdited(""))}>
+            <Pencil size={18} /> Modificar este pedido
+          </button>
+        )}
+        {o.canEdit && editing && (
+          <EditOrder
+            order={o}
+            onClose={() => setEditing(false)}
+            onDone={(next) => {
+              setOrder(next);
+              setEditing(false);
+              setEdited(next.status === "RECEIVED" && o.status === "QUOTED" ? "Listo: guardamos los cambios. Te pasamos el precio de nuevo." : "Listo: guardamos los cambios.");
+            }}
+          />
+        )}
 
         {/* D-074: el cliente cancela solo mientras el pedido no pasó de "Cotizado". */}
         {o.canCancel && !confirming && (
