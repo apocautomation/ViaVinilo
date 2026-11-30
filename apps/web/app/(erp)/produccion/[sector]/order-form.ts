@@ -47,10 +47,8 @@ const optionalNote = (text: FieldReader) => text("note") || undefined;
 
 const INTENTS: Record<PanelMode, (text: FieldReader, next: JobStatus | null) => FormIntent> = {
   quote: quoteIntent,
-  error: (text) => ({
-    kind: "move",
-    body: { to: "FILE_ERROR", reasonId: text("reason"), note: optionalNote(text) },
-  }),
+  error: (text) =>
+    text("reason") ? { kind: "move", body: { to: "FILE_ERROR", reasonId: text("reason"), note: optionalNote(text) } } : { kind: "invalid", message: "Elegí el motivo del error." },
   cancel: (text) => ({ kind: "move", body: { to: "CANCELLED", note: text("note") } }),
   // Imprimir sin seña saltea "Seña recibida"; sin paso siguiente no hay a dónde forzar.
   force: (text, next) =>

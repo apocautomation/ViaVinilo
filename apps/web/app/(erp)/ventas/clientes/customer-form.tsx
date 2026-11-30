@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
+import { Select } from "../../select";
 import { Plus, X } from "lucide-react";
 import { formatPhone, maskCuit, maskDni, TAX_CONDITION_LABELS, TAX_CONDITIONS, type CustomerDetail, type TaxCondition } from "@viavinilo/contracts";
 import { Help } from "../../help";
@@ -268,14 +269,7 @@ export function CustomerForm({
           />
         </Field>
         <Field label="Condición frente al IVA">
-          <select value={v.taxCondition} onChange={(e) => set("taxCondition", e.target.value as TaxCondition | "")}>
-            <option value="">Sin definir</option>
-            {TAX_CONDITIONS.map((t) => (
-              <option key={t} value={t}>
-                {TAX_CONDITION_LABELS[t]}
-              </option>
-            ))}
-          </select>
+          <Select value={v.taxCondition} onChange={(t) => set("taxCondition", t as TaxCondition | "")} ariaLabel="Condición frente al IVA" options={[{ value: "", label: "Sin definir" }, ...TAX_CONDITIONS.map((t) => ({ value: t, label: TAX_CONDITION_LABELS[t] }))]} />
         </Field>
         <Field label="Razón social" wide>
           <input value={v.legalName} onChange={(e) => set("legalName", e.target.value)} />

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Select } from "../select";
 import { useState } from "react";
 import { AlertTriangle, ClipboardList, Factory, Timer } from "lucide-react";
 import { JOB_STATUS_LABELS, type JobStatus } from "@viavinilo/contracts";
@@ -59,12 +60,7 @@ export default function TiemposPage() {
         help="Cuántos trabajos entran por día, cuánto tarda cada paso y qué pedidos están trabados. Se calcula con los movimientos reales del tablero. En Configuración → Avisos se elige si se cuentan horas corridas o solo el horario de atención."
         actions={
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <select value={sector} onChange={(e) => setSector(e.target.value)} aria-label="Tablero">
-              <option value="">Todos los tableros</option>
-              {data?.sectors.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
+            <Select value={sector} onChange={setSector} ariaLabel="Tablero" options={[{ value: "", label: "Todos los tableros" }, ...(data?.sectors ?? []).map((s) => ({ value: s, label: s }))]} />
             <div className="seg" role="group" aria-label="Período">
               {PERIODS.map((p) => (
                 <button key={p} aria-pressed={days === p} onClick={() => setDays(p)}>

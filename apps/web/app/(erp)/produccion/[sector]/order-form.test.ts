@@ -70,4 +70,7 @@ describe("D-079: formulario del panel del pedido", () => {
   it("en modo ver no hay nada que mandar", () => {
     expect(formIntent("view", fields({}), "QUOTED")).toEqual({ kind: "none" });
   });
+  it("D-125: un error de archivo sin motivo no se manda", () => {
+    expect(formIntent("error", fields({}), "QUOTED")).toEqual({ kind: "invalid", message: "Elegí el motivo del error." });
+  });
 });

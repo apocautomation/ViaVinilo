@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { MailBody } from "../../mail-body";
+import { pickupDays } from "./pickup-days";
+import { Select } from "../../select";
 import { Download, ExternalLink, Pencil } from "lucide-react";
 import {
   PICKUP_BRANCHES,
@@ -196,14 +198,14 @@ function SettingSelect({
   return (
     <section className="order-block">
       <h3>{title}</h3>
-      <select value={value} disabled={disabled} aria-label={label} onChange={(e) => onChange(e.target.value)}>
-        {empty !== undefined && <option value="">{empty}</option>}
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.text}
-          </option>
-        ))}
-      </select>
+      <Select
+        value={value}
+        disabled={disabled}
+        ariaLabel={label}
+        onChange={onChange}
+        placeholder={empty}
+        options={[...(empty !== undefined ? [{ value: "", label: empty }] : []), ...options.map((o) => ({ value: o.value, label: o.text }))]}
+      />
     </section>
   );
 }
@@ -306,42 +308,19 @@ function QuoteFields({ job }: { job: JobDetail }) {
           Si cargás un monto, el cliente lo ve en su app y el pedido queda esperando la seña.
         </small>
       </label>
-      <div className="order-two">
-        <label className="field">
-          Listo para retirar (opcional)
-          <input
-            name="etaDate"
-            inputMode="numeric"
-            placeholder="día/mes/año · 24/11/2026"
-            maxLength={10}
-            autoComplete="off"
-          />
-        </label>
-        <label className="field">
-          Hora (24 h)
-          <input name="etaTime" inputMode="numeric" placeholder="18:00" maxLength={5} autoComplete="off" />
-        </label>
-      </div>
+      <ReadyAtFields />
     </>
   );
 }
 
 function ErrorFields({ reasons }: { reasons: readonly FileErrorReason[] }) {
+  const [reason, setReason] = useState("");
   return (
     <>
       <h3>Error de archivo</h3>
       <label className="field">
         Motivo
-        <select name="reason" required defaultValue="">
-          <option value="" disabled>
-            Elegí el motivo
-          </option>
-          {reasons.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.label}
-            </option>
-          ))}
-        </select>
+        <Select name="reason" required value={reason} onChange={setReason} placeholder="Elegí el motivo" ariaLabel="Motivo" options={reasons.map((r) => ({ value: r.id, label: r.label }))} />
       </label>
       <label className="field">
         Detalle para el cliente (opcional)
@@ -461,5 +440,44 @@ export function HistoryBlock({ job }: { job: JobDetail }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+/**
+ * "Listo para retirar" (D-125): un toque para hoy o mañana (lunes si mañana es domingo) y la hora. Para
+ * otra fecha, el campo de siempre. Manda la fecha en `etaDate` como día/mes/año.
+ */
+function ReadyAtFields() {
+  const days = pickupDays(new Date());
+  const [date, setDate] = useState("");
+  const [other, setOther] = useState(false);
+  return (
+    <div className="field">
+      Listo para retirar (opcional)
+      <div className="seg" role="group" aria-label="Día de retiro">
+        {days.map((d) => (
+          <button key={d.label} type="button" aria-pressed={!other && date === d.date} onClick={() => (setOther(false), setDate(date === d.date ? "" : d.date))}>
+            {d.label}
+          </button>
+        ))}
+        <button type="button" aria-pressed={other} onClick={() => (setOther(!other), setDate(""))}>
+          Otra fecha
+        </button>
+      </div>
+      <div className="order-two">
+        {other ? (
+          <label className="field">
+            Fecha
+            <input name="etaDate" inputMode="numeric" placeholder="día/mes/año · 24/11/2026" maxLength={10} autoComplete="off" autoFocus />
+          </label>
+        ) : (
+          <input type="hidden" name="etaDate" value={date} />
+        )}
+        <label className="field">
+          Hora (24 h)
+          <input name="etaTime" inputMode="numeric" placeholder="18:00" maxLength={5} autoComplete="off" />
+        </label>
+      </div>
+    </div>
   );
 }

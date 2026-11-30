@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Select } from "../../select";
 import { useEffect, useState } from "react";
 import type { JobListItem, JobStatus, SectorRef } from "@viavinilo/contracts";
 import { api } from "../../../lib/api";
@@ -81,21 +82,8 @@ export default function PedidosPage() {
               </button>
             ))}
           </div>
-          <select value={sector} onChange={(e) => setSector(e.target.value)} aria-label="Sector">
-            <option value="">Todos los sectores</option>
-            {sectors.map((s) => (
-              <option key={s.code} value={s.code}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <select value={source} onChange={(e) => setSource(e.target.value)} aria-label="Canal">
-            {SOURCES.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
+          <Select value={sector} onChange={setSector} ariaLabel="Sector" options={[{ value: "", label: "Todos los sectores" }, ...sectors.map((s) => ({ value: s.code, label: s.name }))]} />
+          <Select value={source} onChange={setSource} ariaLabel="Canal" options={SOURCES.map((s) => ({ value: s.value, label: s.label }))} />
           <SearchBox pushRight placeholder="N.º de pedido, cliente o detalle" value={search} onChange={setSearch} label="Buscar pedidos" />
         </div>
 

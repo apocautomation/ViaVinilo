@@ -126,6 +126,16 @@ describe("Conversaciones: chat de la app y mails en un solo hilo (D-045)", () =>
     expect(detail.body.messages.at(-1).author.name).toBe("Vero");
   });
 
+  it("D-126: 'te mando el comprobante' marca el chat con Comprobante recibido hasta que responde el equipo", async () => {
+    await as("customer").post("/app/chat", { text: "Hola, ya transferí la seña, te mando el comprobante" });
+    const conv = await prisma.conversation.findFirstOrThrow({ where: { customer: { id: customerId } } });
+    expect(conv.receiptAt).not.toBeNull();
+    const list = await as("attention").get("/conversations");
+    expect(list.body.items.find((c: { id: string }) => c.id === conv.id).receiptAt).not.toBeNull();
+    await as("attention").post(`/conversations/${conv.id}/messages`, { text: "Gracias, ya lo registramos", channel: "APP" });
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { id: conv.id } })).receiptAt).toBeNull();
+  });
+
   it("D-045: producción no ve la bandeja y un cliente no puede entrar a la del ERP", async () => {
     expect((await as("production").get("/conversations")).status).toBe(403);
     expect((await as("customer").get("/conversations")).status).toBe(401);

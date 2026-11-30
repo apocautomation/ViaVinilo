@@ -61,6 +61,8 @@ export interface ConversationRow {
   lastChannel: MessageChannel | null;
   botEnabled: boolean;
   needsHuman: boolean;
+  /** El cliente mandó un comprobante de pago y nadie respondió todavía (D-126). */
+  receiptAt: string | null;
 }
 
 export interface ConversationMessage {

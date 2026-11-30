@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Select } from "../select";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Banknote, ClipboardList, Factory, FileWarning, HandCoins, Hourglass, PackageCheck, Receipt, Truck } from "lucide-react";
 import { JOB_STATUS_LABELS, parseSaltaDateTime, type JobStatus } from "@viavinilo/contracts";
@@ -130,14 +131,7 @@ export default function InicioPage() {
             <input value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} placeholder="Hasta · 24/11/2026" maxLength={10} inputMode="numeric" aria-label="Hasta" style={{ width: 150 }} />
           </>
         )}
-        <select value={sector} onChange={(e) => setSector(e.target.value)} aria-label="Sector">
-          <option value="">Todos los sectores</option>
-          {sectors.map((s) => (
-            <option key={s.code} value={s.code}>
-              {s.name}
-            </option>
-          ))}
-        </select>
+        <Select value={sector} onChange={setSector} ariaLabel="Sector" options={[{ value: "", label: "Todos los sectores" }, ...sectors.map((s) => ({ value: s.code, label: s.name }))]} />
         {preset === "custom" && !range && <span className="muted" style={{ fontSize: 13 }}>Escribí las fechas como día/mes/año.</span>}
       </div>
       {error && <p className="error">{error}</p>}

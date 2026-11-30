@@ -1,5 +1,6 @@
 import type { Board } from "@viavinilo/contracts";
 import type { BoardFilterState } from "./use-board";
+import { Select } from "../../select";
 
 /** Una lista de filtro que solo aparece si el tablero tiene opciones para elegir. */
 function FilterSelect({
@@ -16,14 +17,7 @@ function FilterSelect({
   options: { value: string; text: string }[];
 }) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
-      <option value="">{all}</option>
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.text}
-        </option>
-      ))}
-    </select>
+    <Select value={value} onChange={onChange} ariaLabel={label} options={[{ value: "", label: all }, ...options.map((o) => ({ value: o.value, label: o.text }))]} />
   );
 }
 
