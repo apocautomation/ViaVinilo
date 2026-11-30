@@ -16,3 +16,15 @@ export function pickupDays(now: Date): { label: string; date: string }[] {
   const next = tomorrow.weekday === "domingo" ? { label: "Lunes", date: saltaDate(now, 2).text } : { label: "Mañana", date: tomorrow.text };
   return [{ label: "Hoy", date: today.text }, next];
 }
+
+/**
+ * La hora mientras se escribe, en 24 h (D-127): solo números y los ":" se ponen solos. "1300" → "13:00",
+ * "9" → "9", "930" → "9:30". Más de cuatro números no entran.
+ */
+export function typedHour(input: string): string {
+  const digits = input.replace(/\D/g, "");
+  // De 3 a 9 la hora tiene un dígito ("930" → 9:30); si no, dos ("1830" → 18:30).
+  const hoursLen = digits[0] !== undefined && digits[0] > "2" ? 1 : 2;
+  if (digits.length <= hoursLen) return digits;
+  return `${digits.slice(0, hoursLen)}:${digits.slice(hoursLen, hoursLen + 2)}`;
+}

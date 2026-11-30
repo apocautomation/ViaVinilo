@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { MailBody } from "../../mail-body";
-import { pickupDays } from "./pickup-days";
+import { pickupDays, typedHour } from "./pickup-days";
 import { Select } from "../../select";
 import { Download, ExternalLink, Pencil } from "lucide-react";
 import {
@@ -451,6 +451,7 @@ function ReadyAtFields() {
   const days = pickupDays(new Date());
   const [date, setDate] = useState("");
   const [other, setOther] = useState(false);
+  const [hour, setHour] = useState("");
   return (
     <div className="field">
       Listo para retirar (opcional)
@@ -475,7 +476,7 @@ function ReadyAtFields() {
         )}
         <label className="field">
           Hora (24 h)
-          <input name="etaTime" inputMode="numeric" placeholder="18:00" maxLength={5} autoComplete="off" />
+          <input name="etaTime" inputMode="numeric" placeholder="18:00" maxLength={5} autoComplete="off" value={hour} onChange={(e) => setHour(typedHour(e.target.value))} />
         </label>
       </div>
     </div>
