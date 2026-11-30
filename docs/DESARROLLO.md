@@ -1732,6 +1732,10 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
 - **Hasta cuándo**: la etiqueta se va cuando alguien del equipo responde en esa conversación.
 - **Impacto**: migración `20261130200000_conversation_receipt` (`Conversation.receiptAt`).
 
+### D-127 · 30/11/2026 · Ezequiel · dos detalles del tablero
+- **Antigüedad de la tarjeta**: "3 d" se cortaba en dos renglones en las tarjetas angostas. Ahora queda en uno.
+- **Hora de retiro**: al cotizar, la hora se escribe solo con números y los dos puntos se ponen solos ("1300" queda "13:00", "930" queda "9:30").
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

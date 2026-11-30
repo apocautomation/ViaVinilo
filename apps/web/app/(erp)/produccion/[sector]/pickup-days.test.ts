@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickupDays } from "./pickup-days";
+import { pickupDays, typedHour } from "./pickup-days";
 
 describe("fecha de retiro rápida (D-125)", () => {
   it("D-125: ofrece hoy y mañana, en hora de Salta", () => {
@@ -15,5 +15,15 @@ describe("fecha de retiro rápida (D-125)", () => {
       { label: "Hoy", date: "05/12/2026" },
       { label: "Lunes", date: "07/12/2026" },
     ]);
+  });
+});
+
+describe("hora de retiro (D-127)", () => {
+  it("D-127: los dos puntos se ponen solos y solo entran números", () => {
+    expect(typedHour("1300")).toBe("13:00");
+    expect(typedHour("930")).toBe("9:30");
+    expect(typedHour("18")).toBe("18");
+    expect(typedHour("18:3")).toBe("18:3");
+    expect(typedHour("13h00x5")).toBe("13:00");
   });
 });

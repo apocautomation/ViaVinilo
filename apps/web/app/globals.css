@@ -923,8 +923,11 @@ table.data tfoot td {
 }
 .age {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 4px;
+  /* "3 d" en un solo renglón aunque la tarjeta sea angosta. */
+  white-space: nowrap;
   font-size: 11.5px;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
