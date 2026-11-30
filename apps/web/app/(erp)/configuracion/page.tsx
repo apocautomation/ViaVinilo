@@ -482,6 +482,11 @@ export default function ConfiguracionPage() {
               void run(() => api("/admin/alerts", { method: "PUT", body: JSON.stringify(alerts) }), "Cambios guardados.");
             }}
           >
+            <label className="field field-wide">
+              Contar los avisos desde
+              <input type="date" value={alerts.countSince ?? ""} onChange={(e) => setAlerts({ ...alerts, countSince: e.target.value || null })} />
+              <small className="muted">Lo anterior no cuenta: sirve para arrancar sin el atraso de lo que se atendió por mail o WhatsApp. Vacío, cuenta todo.</small>
+            </label>
             <label className="field">
               Chat sin atención después de (minutos)
               <input type="number" min={5} max={1440} value={alerts.unansweredMinutes} onChange={(e) => setAlerts({ ...alerts, unansweredMinutes: Number(e.target.value) })} required />

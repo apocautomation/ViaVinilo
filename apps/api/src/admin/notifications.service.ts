@@ -4,13 +4,15 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AdminService } from "./admin.service";
 
 export interface Notice {
-  kind: "needs_human" | "unattended" | "unread" | "file_problem" | "unquoted" | "pending_signup";
+  kind: "needs_human" | "receipt" | "unattended" | "unread" | "file_problem" | "unquoted" | "pending_signup";
   /** urgent: hay que atenderlo ya · normal: para tener en cuenta */
   level: "urgent" | "normal";
   title: string;
   detail: string;
   href: string;
   count: number;
+  /** Hace ruido en el ERP cuando aumenta (D-128): piden un asesor, comprobantes y mensajes nuevos. */
+  loud: boolean;
 }
 
 /**
@@ -33,37 +35,45 @@ export class NotificationsService {
     const ago = (ms: number) => new Date(now.getTime() - ms);
     const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
     const items: Notice[] = [];
+    // D-128: desde la fecha elegida en Configuración; antes, el atraso de lo que se atendió por fuera del ERP.
+    const since = settings.countSince ? new Date(`${settings.countSince}T00:00:00-03:00`) : null;
+    const after = (ms: number) => ({ lt: ago(ms), ...(since ? { gte: since } : {}) });
+    const recent = since ? { gte: since } : undefined;
 
     if (seesAll) {
-      const [needsHuman, unattended, unread, pendingSignups] = await Promise.all([
-        this.prisma.conversation.count({ where: { needsHuman: true } }),
-        this.prisma.conversation.count({ where: { staffUnread: { gt: 0 }, lastMessageAt: { lt: ago(settings.unansweredMinutes * 60_000) } } }),
-        this.prisma.conversation.count({ where: { staffUnread: { gt: 0 } } }),
-        this.prisma.customer.count({ where: { status: "PENDING", deletedAt: null, createdAt: { lt: ago(settings.pendingSignupHours * 3_600_000) } } }),
+      const [needsHuman, receipts, unattended, unread, pendingSignups] = await Promise.all([
+        this.prisma.conversation.count({ where: { needsHuman: true, lastMessageAt: recent } }),
+        this.prisma.conversation.count({ where: { receiptAt: since ? { gte: since } : { not: null } } }),
+        this.prisma.conversation.count({ where: { staffUnread: { gt: 0 }, lastMessageAt: after(settings.unansweredMinutes * 60_000) } }),
+        this.prisma.conversation.count({ where: { staffUnread: { gt: 0 }, lastMessageAt: recent } }),
+        this.prisma.customer.count({ where: { status: "PENDING", deletedAt: null, createdAt: after(settings.pendingSignupHours * 3_600_000) } }),
       ]);
       if (needsHuman) {
-        items.push({ kind: "needs_human", level: "urgent", title: plural(needsHuman, "chat pide un asesor", "chats piden un asesor"), detail: "El bot los derivó o el cliente pidió hablar con una persona.", href: "/ventas/conversaciones", count: needsHuman });
+        items.push({ kind: "needs_human", level: "urgent", loud: true, title: plural(needsHuman, "chat pide un asesor", "chats piden un asesor"), detail: "El bot los derivó o el cliente pidió hablar con una persona.", href: "/ventas/conversaciones", count: needsHuman });
+      }
+      if (receipts) {
+        items.push({ kind: "receipt", level: "urgent", loud: true, title: plural(receipts, "comprobante recibido", "comprobantes recibidos"), detail: "Clientes que mandaron el comprobante de la seña: registrala en el pedido.", href: "/ventas/conversaciones", count: receipts });
       }
       if (unattended) {
-        items.push({ kind: "unattended", level: "urgent", title: plural(unattended, "chat sin atención", "chats sin atención"), detail: `Tienen mensajes sin leer hace más de ${settings.unansweredMinutes} minutos.`, href: "/ventas/conversaciones", count: unattended });
+        items.push({ kind: "unattended", level: "urgent", loud: false, title: plural(unattended, "chat sin atención", "chats sin atención"), detail: `Tienen mensajes sin leer hace más de ${settings.unansweredMinutes} minutos.`, href: "/ventas/conversaciones", count: unattended });
       }
       if (unread - unattended > 0) {
-        items.push({ kind: "unread", level: "normal", title: plural(unread - unattended, "chat con mensajes nuevos", "chats con mensajes nuevos"), detail: "Mensajes de clientes sin leer.", href: "/ventas/conversaciones", count: unread - unattended });
+        items.push({ kind: "unread", level: "normal", loud: true, title: plural(unread - unattended, "chat con mensajes nuevos", "chats con mensajes nuevos"), detail: "Mensajes de clientes sin leer.", href: "/ventas/conversaciones", count: unread - unattended });
       }
       if (pendingSignups) {
-        items.push({ kind: "pending_signup", level: "normal", title: plural(pendingSignups, "alta pendiente", "altas pendientes"), detail: `Sin aprobar hace más de ${settings.pendingSignupHours} horas.`, href: "/ventas/clientes", count: pendingSignups });
+        items.push({ kind: "pending_signup", level: "normal", loud: false, title: plural(pendingSignups, "alta pendiente", "altas pendientes"), detail: `Sin aprobar hace más de ${settings.pendingSignupHours} horas.`, href: "/ventas/clientes", count: pendingSignups });
       }
     }
 
     const [fileProblems, unquoted] = await Promise.all([
-      this.prisma.jobOrder.count({ where: { ...jobScope, deletedAt: null, status: "RECEIVED", fileCheck: { path: ["verdict"], equals: "error" } } }),
-      this.prisma.jobOrder.count({ where: { ...jobScope, deletedAt: null, status: "RECEIVED", createdAt: { lt: ago(settings.unquotedHours * 3_600_000) } } }),
+      this.prisma.jobOrder.count({ where: { ...jobScope, deletedAt: null, status: "RECEIVED", createdAt: recent, fileCheck: { path: ["verdict"], equals: "error" } } }),
+      this.prisma.jobOrder.count({ where: { ...jobScope, deletedAt: null, status: "RECEIVED", createdAt: after(settings.unquotedHours * 3_600_000) } }),
     ]);
     if (fileProblems) {
-      items.push({ kind: "file_problem", level: "urgent", title: plural(fileProblems, "pedido con archivo con problema", "pedidos con archivo con problema"), detail: "El control automático encontró resolución muy baja.", href: "/ventas/pedidos", count: fileProblems });
+      items.push({ kind: "file_problem", level: "urgent", loud: false, title: plural(fileProblems, "pedido con archivo con problema", "pedidos con archivo con problema"), detail: "El control automático encontró resolución muy baja.", href: "/ventas/pedidos", count: fileProblems });
     }
     if (unquoted) {
-      items.push({ kind: "unquoted", level: "normal", title: plural(unquoted, "pedido sin cotizar", "pedidos sin cotizar"), detail: `En "Archivo recibido" hace más de ${settings.unquotedHours} horas.`, href: "/ventas/pedidos", count: unquoted });
+      items.push({ kind: "unquoted", level: "normal", loud: false, title: plural(unquoted, "pedido sin cotizar", "pedidos sin cotizar"), detail: `En "Archivo recibido" hace más de ${settings.unquotedHours} horas.`, href: "/ventas/pedidos", count: unquoted });
     }
 
     const order = { urgent: 0, normal: 1 };

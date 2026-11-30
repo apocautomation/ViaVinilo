@@ -246,4 +246,18 @@ describe("campanita: avisos reales y tiempos configurables (D-067)", () => {
     expect(kinds).not.toContain("pending_signup");
     expect(kinds).toContain("unread");
   });
+
+  it("D-128: los avisos cuentan desde la fecha elegida, avisan los comprobantes y marcan cuáles hacen ruido", async () => {
+    const c = await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Compro" } });
+    await prisma.conversation.create({ data: { customerId: c.id, staffUnread: 1, lastMessageAt: new Date(), receiptAt: new Date() } });
+    let items = (await as("attention").get("/notifications")).body.items as { kind: string; loud: boolean; count: number }[];
+    expect(items.find((i) => i.kind === "receipt")).toMatchObject({ count: 1, loud: true });
+    expect(items.find((i) => i.kind === "needs_human")?.loud).toBe(true);
+    // Desde mañana: no queda nada de lo anterior.
+    const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+    await as("owner").put("/admin/alerts", { ...DEFAULT_ALERT_SETTINGS, countSince: tomorrow });
+    items = (await as("attention").get("/notifications")).body.items;
+    expect(items).toEqual([]);
+    await as("owner").put("/admin/alerts", DEFAULT_ALERT_SETTINGS);
+  });
 });
