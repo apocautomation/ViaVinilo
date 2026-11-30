@@ -1743,6 +1743,12 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
 - **Ruido**: cuando aumentan los chats que piden un asesor, los comprobantes o los chats con mensajes nuevos, el ERP hace un sonido corto. Si el navegador tiene permiso (lo pide la primera vez que se toca la campanita), también sale un aviso del sistema, aunque el ERP esté en otra pestaña. Lo que ya estaba al abrir el ERP no suena.
 - **Impacto**: sin migración. La configuración de avisos suma `countSince`; cada aviso de `GET /notifications` trae `loud`.
 
+### D-129 · 30/11/2026 · Ezequiel · comprobante en verde y borrar avisos como en el iPhone
+- **Comprobante recibido en verde** en la campanita (fondo y punto verdes; el punto de la campanita también se pone verde si hay uno). Sigue haciendo ruido cuando llega uno nuevo (D-128).
+- **Borrar avisos**: cada aviso tiene una ✕ y arriba está "Borrar todo". Un aviso borrado vuelve a aparecer solo si entra algo nuevo de ese tipo. Si se atendió algo, lo borrado baja con la cantidad, así lo que entre después avisa.
+- Lo borrado queda en esa compu (almacenamiento del navegador): es una comodidad de cada persona, no cambia nada del sistema.
+- **Contar los avisos desde**: Ezequiel pidió ponerlo en el 1/12 (D-128).
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

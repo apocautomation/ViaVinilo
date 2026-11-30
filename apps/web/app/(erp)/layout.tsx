@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { countsOf, newLoudNotices, playChime, showSystemNotice, type Notice, type NoticeCounts } from "./notice-alerts";
+import { countsOf, dismiss, newLoudNotices, playChime, pruneDismissed, showSystemNotice, visibleNotices, type Dismissed, type Notice, type NoticeCounts } from "./notice-alerts";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bell, ChevronDown, Factory, LogOut, Search, Settings } from "lucide-react";
+import { Bell, ChevronDown, Factory, LogOut, Search, Settings, X } from "lucide-react";
 import { USER_ROLE_LABELS } from "@viavinilo/contracts";
 import { api, clearSession, getToken, getUser, type SessionUser } from "../lib/api";
 import { NAV, findNavItem, type NavItem, type NavSection } from "./nav";
@@ -76,6 +76,19 @@ function Dropdown({
   );
 }
 
+const DISMISSED_KEY = "vv:avisos-borrados";
+
+/** Avisos borrados guardados en esta compu (D-129). Si no se puede leer, no hay ninguno borrado. */
+function readDismissed(): Dismissed {
+  try {
+    const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(DISMISSED_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Dismissed) : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Campanita (D-067): avisos reales, calculados por la API. El punto rojo aparece solo si hay algo.
  * D-128: cuando aumenta algo importante (piden un asesor, un comprobante, mensajes nuevos) suena y, si
@@ -87,6 +100,16 @@ function NoticeBell({ isOwner }: { isOwner: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const previous = useRef<NoticeCounts | null>(null);
+  // D-129: avisos borrados en esta compu, como en el iPhone.
+  const [dismissed, setDismissed] = useState<Dismissed>(readDismissed);
+  const saveDismissed = (next: Dismissed) => {
+    setDismissed(next);
+    try {
+      localStorage.setItem(DISMISSED_KEY, JSON.stringify(next));
+    } catch {
+      // Sin almacenamiento (ventana privada): se borra solo mientras dure la página.
+    }
+  };
 
   useEffect(() => {
     const load = () => {
@@ -100,6 +123,7 @@ function NoticeBell({ isOwner }: { isOwner: boolean }) {
           }
           previous.current = countsOf(next.items);
           setData(next);
+          setDismissed((d) => pruneDismissed(d, next.items));
         })
         .catch(() => undefined);
     };
@@ -126,7 +150,9 @@ function NoticeBell({ isOwner }: { isOwner: boolean }) {
     };
   }, [open]);
 
-  const label = data.total > 0 ? `Avisos: ${data.total} ${data.total === 1 ? "pendiente" : "pendientes"}` : "Avisos: nada pendiente";
+  const shown = visibleNotices(data.items, dismissed);
+  const total = shown.reduce((n, i) => n + i.count, 0);
+  const label = total > 0 ? `Avisos: ${total} ${total === 1 ? "pendiente" : "pendientes"}` : "Avisos: nada pendiente";
   return (
     <div className="bell" ref={ref}>
       <button className="icon-btn" aria-label={label} title="Avisos" aria-expanded={open} onClick={() => {
@@ -135,21 +161,33 @@ function NoticeBell({ isOwner }: { isOwner: boolean }) {
           if (typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission();
         }}>
         <Bell size={18} strokeWidth={1.75} />
-        {data.total > 0 && <span className="icon-dot" />}
+        {total > 0 && <span className="icon-dot" data-receipt={shown.some((n) => n.kind === "receipt") || undefined} />}
       </button>
       {open && (
         <div className="bell-panel">
           <div className="bell-head">
             <strong>Avisos</strong>
-            {isOwner && <Link href="/configuracion?tab=avisos">Cambiar los tiempos</Link>}
+            <span className="bell-actions">
+              {shown.length > 0 && (
+                <button type="button" onClick={() => saveDismissed(dismiss(dismissed, shown))}>
+                  Borrar todo
+                </button>
+              )}
+              {isOwner && <Link href="/configuracion?tab=avisos">Cambiar los tiempos</Link>}
+            </span>
           </div>
-          {data.items.map((n) => (
-            <Link key={n.kind} href={n.href} className="bell-item" data-level={n.level}>
-              <strong>{n.title}</strong>
-              <small>{n.detail}</small>
-            </Link>
+          {shown.map((n) => (
+            <div key={n.kind} className="bell-row" data-level={n.level} data-kind={n.kind}>
+              <Link href={n.href} className="bell-item">
+                <strong>{n.title}</strong>
+                <small>{n.detail}</small>
+              </Link>
+              <button type="button" className="bell-dismiss" aria-label={`Borrar el aviso: ${n.title}`} title="Borrar" onClick={() => saveDismissed(dismiss(dismissed, shown, n.kind))}>
+                <X size={15} aria-hidden />
+              </button>
+            </div>
           ))}
-          {data.items.length === 0 && <div className="bell-empty">No hay nada pendiente.</div>}
+          {shown.length === 0 && <div className="bell-empty">No hay nada pendiente.</div>}
         </div>
       )}
     </div>
