@@ -1,5 +1,4 @@
 import { Controller, Get, HttpCode, Param, Patch, Post, Put } from "@nestjs/common";
-import type { UserRole } from "@prisma/client";
 import {
   alertSettingsSchema,
   branchContactsSchema,
@@ -13,6 +12,7 @@ import {
   type AlertSettings,
   type BranchContacts,
 } from "@viavinilo/contracts";
+import type { z } from "zod";
 import { CurrentUser, Roles, type AuthUser } from "../auth/decorators";
 import { ZodBody } from "../common/zod";
 import { AdminService } from "./admin.service";
@@ -30,7 +30,7 @@ export class AdminController {
 
   @Post("users")
   createUser(
-    @ZodBody(createUserSchema) body: { name: string; email: string; roles: UserRole[]; sectorIds: string[]; canSeeBilling?: boolean; password?: string },
+    @ZodBody(createUserSchema) body: z.output<typeof createUserSchema>,
     @CurrentUser() user: AuthUser,
   ) {
     return this.admin.createUser(body, user.id);
@@ -39,7 +39,7 @@ export class AdminController {
   @Patch("users/:id")
   updateUser(
     @Param("id") id: string,
-    @ZodBody(updateUserSchema) body: { name?: string; email?: string; roles?: UserRole[]; sectorIds?: string[]; canSeeBilling?: boolean; active?: boolean },
+    @ZodBody(updateUserSchema) body: z.output<typeof updateUserSchema>,
     @CurrentUser() user: AuthUser,
   ) {
     return this.admin.updateUser(id, body, user.id);

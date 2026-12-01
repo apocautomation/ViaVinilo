@@ -14,9 +14,17 @@ export const PICKUP_LABELS: Record<PickupBranch, string> = { chile: "Av. Chile",
 
 export const isPickupBranch = (v: unknown): v is PickupBranch => typeof v === "string" && (PICKUP_BRANCHES as readonly string[]).includes(v);
 
+/** Servicios que se producen en San Juan. El resto, en Av. Chile. */
+export const SAN_JUAN_SECTORS: readonly string[] = ["DTF", "DTF_UV", "TPU"];
+
 /** Sucursal donde se produce cada servicio: DTF Textil, DTF UV y TPU en San Juan; el resto en Av. Chile. */
 export function defaultPickupBranch(sectorCode: string): PickupBranch {
-  return sectorCode === "DTF" || sectorCode === "DTF_UV" || sectorCode === "TPU" ? "san-juan" : "chile";
+  return SAN_JUAN_SECTORS.includes(sectorCode) ? "san-juan" : "chile";
+}
+
+/** Sucursal de un pedido (D-133): donde lo retira el cliente o, si no eligió, donde se produce. */
+export function jobBranch(job: { pickupBranch: string | null; sectorCode: string }): PickupBranch {
+  return isPickupBranch(job.pickupBranch) ? job.pickupBranch : defaultPickupBranch(job.sectorCode);
 }
 
 /**

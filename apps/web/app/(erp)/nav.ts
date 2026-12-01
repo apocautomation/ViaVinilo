@@ -18,6 +18,7 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { isBranchUser, type UserRole } from "@viavinilo/contracts";
 
 /**
  * Menú del ERP por apartados (D-032): Ventas (lo comercial, conectado a la app de clientes),
@@ -93,4 +94,22 @@ export function findNavItem(pathname: string): NavItem | undefined {
     }
   }
   return best;
+}
+
+/** D-133: la sucursal solo consulta pedidos: los tableros (desplegable de Producción) y trabajos por cliente. */
+const BRANCH_ITEMS = ["/produccion/por-cliente"];
+/** "/produccion" (elige el primer tablero), trabajos por cliente y cada tablero ("/produccion/DTF"). */
+const BRANCH_PATHS = /^\/produccion(\/por-cliente|\/[A-Z0-9_]+)?$/;
+
+export function navFor(roles: readonly UserRole[]): NavSection[] {
+  if (!isBranchUser({ roles })) return NAV;
+  return NAV.flatMap((s) => {
+    const items = s.items.filter((i) => BRANCH_ITEMS.includes(i.href));
+    return items.length ? [{ title: s.title, items }] : [];
+  });
+}
+
+/** Pantallas a las que entra cada usuario. La API igual frena lo que no le corresponde. */
+export function canOpen(roles: readonly UserRole[], pathname: string): boolean {
+  return !isBranchUser({ roles }) || BRANCH_PATHS.test(pathname);
 }

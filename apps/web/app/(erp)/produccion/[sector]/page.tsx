@@ -75,6 +75,8 @@ function cardContextFor(b: BoardState, drag: CardDrag, flow: JobStatus[], machin
     busy: b.busy === card.id,
     dragging: drag.dragging?.id === card.id,
     isOwner: b.isOwner,
+    // D-133: lo decide la API (la sucursal consulta sin cambiar nada).
+    readOnly: b.board?.readOnly ?? true,
     flow,
     machines,
     grouped: b.filters.groupByMaterial,

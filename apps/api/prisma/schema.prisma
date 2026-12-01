@@ -61,6 +61,8 @@ enum UserRole {
   OWNER
   PRODUCTION
   ATTENTION
+  /// Sucursal (D-133): solo consulta los pedidos que se retiran en su sucursal.
+  BRANCH
 }
 
 // ───────────────────────── Clientes ─────────────────────────
@@ -310,6 +312,8 @@ model User {
   /// Pasos del tablero que ve un usuario de producción (D-124): por ejemplo, en Calandrado, quien imprime
   /// o quien calandra. Vacío = todos.
   stages            JobStatus[]  @default([])
+  /// Sucursal de un usuario con rol BRANCH (D-133): "chile" o "san-juan".
+  branch            String?
   active            Boolean      @default(true)
   /// Sectores de un usuario con rol PRODUCTION.
   sectors           UserSector[]

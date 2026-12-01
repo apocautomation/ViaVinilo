@@ -5,9 +5,9 @@ import { countsOf, dismiss, newLoudNotices, playChime, pruneDismissed, showSyste
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bell, ChevronDown, Factory, LogOut, Search, Settings, X } from "lucide-react";
-import { USER_ROLE_LABELS } from "@viavinilo/contracts";
-import { api, clearSession, getToken, getUser, type SessionUser } from "../lib/api";
-import { NAV, findNavItem, type NavItem, type NavSection } from "./nav";
+import { isBranchUser, PICKUP_LABELS, USER_ROLE_LABELS } from "@viavinilo/contracts";
+import { api, clearSession, getToken, getUser, homeFor, saveSession, type SessionUser } from "../lib/api";
+import { canOpen, findNavItem, navFor, type NavItem, type NavSection } from "./nav";
 import { initials } from "./ui";
 
 function MenuLink({ item, active }: { item: NavItem; active: boolean }) {
@@ -194,6 +194,43 @@ function NoticeBell({ isOwner }: { isOwner: boolean }) {
   );
 }
 
+/** "Dueño · Atención"; la sucursal dice cuál es (D-133): "Sucursal · Av. Chile". */
+function roleLine(user: SessionUser | null): string {
+  if (!user) return "";
+  return [...user.roles.map((r) => USER_ROLE_LABELS[r]), ...(user.branch ? [PICKUP_LABELS[user.branch]] : [])].join(" · ");
+}
+
+/** Buscador, campanita, configuración, quién entró y salir. La sucursal no tiene campanita ni configuración (D-133). */
+function HeaderTools({ user, onLogout }: { user: SessionUser | null; onLogout: () => void }) {
+  const branch = user ? isBranchUser(user) : false;
+  return (
+    <div className="header-right">
+      <label className="search search-compact">
+        <Search size={16} aria-hidden />
+        <input type="search" placeholder="Buscar…" aria-label="Buscar orden, cliente o comprobante" />
+      </label>
+      {!branch && (
+        <>
+          <NoticeBell isOwner={user?.roles.includes("OWNER") ?? false} />
+          <Link href="/configuracion" className="icon-btn" aria-label="Configuración" title="Configuración">
+            <Settings size={18} strokeWidth={1.75} />
+          </Link>
+        </>
+      )}
+      <div className="who-am-i" title={roleLine(user)}>
+        <span className="avatar">{initials(user?.name, "··")}</span>
+        <span className="who-text">
+          <strong>{user?.name ?? "…"}</strong>
+          <small>{roleLine(user)}</small>
+        </span>
+      </div>
+      <button className="icon-btn" aria-label="Salir" title="Salir" onClick={onLogout}>
+        <LogOut size={18} strokeWidth={1.75} />
+      </button>
+    </div>
+  );
+}
+
 /** Estructura del ERP: barra superior con un menú desplegable por apartado (D-033). */
 export default function ErpLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -211,12 +248,25 @@ export default function ErpLayout({ children }: { children: ReactNode }) {
       return;
     }
     setUser(getUser());
+    // D-133: si el dueño le cambió el rol o la sucursal, el menú se acomoda sin volver a entrar.
+    api<SessionUser>("/auth/me")
+      .then((me) => {
+        const token = getToken();
+        if (token) saveSession(token, me);
+        setUser(me);
+      })
+      .catch(() => undefined);
     const loadSectors = () => api<{ code: string; name: string }[]>("/sectors").then(setSectors).catch(() => undefined);
     void loadSectors();
     // "Administrar tableros" avisa cuando cambia la lista, así el menú se actualiza sin recargar (D-064).
     window.addEventListener("vv:sectors", loadSectors);
     return () => window.removeEventListener("vv:sectors", loadSectors);
   }, [router]);
+
+  // D-133: la sucursal solo consulta pedidos; si entra a otra pantalla (un link, la barra de direcciones), vuelve a la suya.
+  useEffect(() => {
+    if (user && !canOpen(user.roles, pathname)) router.replace(homeFor(user));
+  }, [user, pathname, router]);
 
   // Al navegar se cierra el menú.
   useEffect(() => {
@@ -247,14 +297,15 @@ export default function ErpLayout({ children }: { children: ReactNode }) {
   return (
     <div className="erp">
       <header className="topbar">
-        <Link href="/inicio" className="topbar-brand" aria-label="Inicio">
+        <Link href={user ? homeFor(user) : "/inicio"} className="topbar-brand" aria-label="Inicio">
           <img src="/logo-isotipo.svg" alt="Via Vinilo" />
         </Link>
 
         <nav className="topnav" aria-label="Menú principal" ref={navRef}>
-          {NAV.map((section) => {
+          {navFor(user?.roles ?? []).map((section) => {
             if (section.title === "Sistema") return null;
-            if (section.items.length === 1) {
+            // D-133: la sucursal tiene un solo ítem en Producción, pero igual necesita el desplegable de tableros.
+            if (section.items.length === 1 && !(section.title === "Producción" && sectors.length > 0)) {
               const item = section.items[0]!;
               return (
                 <Link key={item.href} href={item.href} className="top-link" data-active={current?.href === item.href}>
@@ -305,34 +356,13 @@ export default function ErpLayout({ children }: { children: ReactNode }) {
           })}
         </nav>
 
-        <div className="header-right">
-          <label className="search search-compact">
-            <Search size={16} aria-hidden />
-            <input type="search" placeholder="Buscar…" aria-label="Buscar orden, cliente o comprobante" />
-          </label>
-          <NoticeBell isOwner={user?.roles.includes("OWNER") ?? false} />
-          <Link href="/configuracion" className="icon-btn" aria-label="Configuración" title="Configuración">
-            <Settings size={18} strokeWidth={1.75} />
-          </Link>
-          <div className="who-am-i" title={user?.roles.map((r) => USER_ROLE_LABELS[r]).join(" · ")}>
-            <span className="avatar">{initials(user?.name, "··")}</span>
-            <span className="who-text">
-              <strong>{user?.name ?? "…"}</strong>
-              <small>{user?.roles.map((r) => USER_ROLE_LABELS[r]).join(" · ")}</small>
-            </span>
-          </div>
-          <button
-            className="icon-btn"
-            aria-label="Salir"
-            title="Salir"
-            onClick={() => {
-              clearSession();
-              router.replace("/login");
-            }}
-          >
-            <LogOut size={18} strokeWidth={1.75} />
-          </button>
-        </div>
+        <HeaderTools
+          user={user}
+          onLogout={() => {
+            clearSession();
+            router.replace("/login");
+          }}
+        />
       </header>
       <div className="content">{children}</div>
     </div>

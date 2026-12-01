@@ -5,7 +5,7 @@ import { Select } from "../../select";
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { isPickupBranch, PICKUP_BRANCHES, PICKUP_LABELS, type JobStatus } from "@viavinilo/contracts";
-import { useApiQuery, useDebounced } from "../../hooks";
+import { useApiQuery, useDebounced, useIsBranch } from "../../hooks";
 import { Badge, EmptyState, Loading, PageHead, SearchBox, ars, type Tone } from "../../ui";
 
 /**
@@ -59,6 +59,8 @@ export default function JobsByCustomerPage() {
   const [pickup, setPickup] = useState("");
   const [several, setSeveral] = useState(false);
   const [page, setPage] = useState(1);
+  /** D-133: la sucursal ve solo lo que se retira ahí y no entra a la ficha del cliente. */
+  const isBranch = useIsBranch();
   /** D-085: cada cliente arranca plegado; se abre con un clic. Con una búsqueda se abren todos. */
   const [opened, setOpened] = useState<Set<string>>(new Set());
   useEffect(() => setPage(1), [query, pickup, several]);
@@ -87,13 +89,15 @@ export default function JobsByCustomerPage() {
     <div className="page">
       <PageHead
         title="Trabajos por cliente"
-        help="Los pedidos en curso de cada cliente, de todos los sectores juntos. Sirve para juntar lo que un cliente tiene repartido en varios tableros. Para mover un pedido, tocá su número y se abre el tablero."
+        help="Los pedidos en curso de cada cliente, de todos los sectores juntos. Sirve para juntar lo que un cliente tiene repartido en varios tableros. Tocá el número de un pedido y se abre en su tablero."
       />
 
       <section className="panel">
         <div className="filters">
           <SearchBox placeholder="Cliente, N.º de cliente o N.º de pedido" value={search} onChange={setSearch} label="Buscar cliente" autoFocus />
-          <Select value={pickup} onChange={setPickup} ariaLabel="Sucursal de retiro" options={[{ value: "", label: "Retiro en cualquier sucursal" }, ...PICKUP_BRANCHES.map((b) => ({ value: b, label: `Retira en ${PICKUP_LABELS[b]}` }))]} />
+          {!isBranch && (
+            <Select value={pickup} onChange={setPickup} ariaLabel="Sucursal de retiro" options={[{ value: "", label: "Retiro en cualquier sucursal" }, ...PICKUP_BRANCHES.map((b) => ({ value: b, label: `Retira en ${PICKUP_LABELS[b]}` }))]} />
+          )}
           <label className="toggle">
             <input type="checkbox" checked={several} onChange={(e) => setSeveral(e.target.checked)} />
             Solo con trabajos en varios sectores
@@ -117,9 +121,13 @@ export default function JobsByCustomerPage() {
                   {isOpen(g.customer.id) ? <ChevronDown size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
                 </button>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <Link href={`/ventas/clientes/${g.customer.id}`} className="cell-title">
-                    {g.customer.name ?? "Cliente sin nombre"}
-                  </Link>
+                  {isBranch ? (
+                    <span className="cell-title">{g.customer.name ?? "Cliente sin nombre"}</span>
+                  ) : (
+                    <Link href={`/ventas/clientes/${g.customer.id}`} className="cell-title">
+                      {g.customer.name ?? "Cliente sin nombre"}
+                    </Link>
+                  )}
                   <span className="muted"> · Cliente N.º {g.customer.number}</span>
                   <div className="cell-sub">{g.boards.join(" · ")}</div>
                 </div>
@@ -154,7 +162,7 @@ export default function JobsByCustomerPage() {
                     {g.jobs.map((j) => (
                       <tr key={j.id}>
                         <td>
-                          <Link href={`/produccion/${j.board.code}`} className="cell-title mono" title="Abrir el tablero">
+                          <Link href={`/produccion/${j.board.code}?pedido=${j.id}`} className="cell-title mono" title="Abrir el pedido en su tablero">
                             {j.label}
                           </Link>
                         </td>

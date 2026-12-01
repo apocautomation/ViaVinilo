@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Controller, Get, NotFoundExcept
 import { Prisma } from "@prisma/client";
 import { botToggleSchema, createSectorSchema, createVariantSchema, updateVariantSchema, JOB_STATUS_LABELS, sectorCodeFromName, sequenceForNewSector, updateSectorSchema } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
-import { CurrentUser, CustomerAuth, Roles, type AuthUser } from "../auth/decorators";
+import { BranchCanRead, CurrentUser, CustomerAuth, Roles, type AuthUser } from "../auth/decorators";
 import { ZodBody } from "../common/zod";
 import { PrismaService } from "../prisma/prisma.service";
 import { SectorAccess } from "./sector-access";
@@ -217,6 +217,7 @@ export class CatalogController {
   }
 
   @Get("sectors")
+  @BranchCanRead()
   async sectors(@CurrentUser() user: AuthUser) {
     const allowed = await this.access.allowedSectorIds(user);
     const sectors = await this.prisma.sector.findMany({

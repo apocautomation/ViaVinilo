@@ -1,16 +1,21 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
-import { Prisma, type JobStatus, type UserRole } from "@prisma/client";
+import { Prisma, type UserRole } from "@prisma/client";
 import {
   ALERTS_SETTING_KEY,
   alertSettingsSchema,
   BRANCH_CONTACTS_SETTING_KEY,
   branchContactsSchema,
+  branchRoleError,
+  type createUserSchema,
   DEFAULT_ALERT_SETTINGS,
+  isBranchUser,
   DEFAULT_BRANCH_CONTACTS,
   sectorCodeFromName,
   type AlertSettings,
   type BranchContacts,
+  type updateUserSchema,
 } from "@viavinilo/contracts";
+import type { z } from "zod";
 import { AuditService } from "../audit/audit.service";
 import { readSetting } from "../common/settings";
 import { hashPassword } from "../auth/password";
@@ -24,11 +29,26 @@ const userSelect = {
   roles: true,
   canSeeBilling: true,
   stages: true,
+  branch: true,
   active: true,
   createdAt: true,
   passwordHash: true,
   sectors: { select: { sector: { select: { id: true, code: true, name: true } } } },
 } satisfies Prisma.UserSelect;
+
+/**
+ * D-133: roles sin repetir y la sucursal, que se guarda solo para el rol Sucursal (que la necesita y va
+ * solo). La sucursal no ve los totales en pesos.
+ */
+function checkedAccess(requested: UserRole[], branch: string | null | undefined) {
+  const roles = [...new Set(requested)];
+  const problem = branchRoleError(roles, branch);
+  if (problem) throw new UnprocessableEntityException(problem);
+  return isBranchUser({ roles }) ? { roles, branch: branch ?? null, canSeeBilling: false } : { roles, branch: null };
+}
+
+type CreateUser = z.output<typeof createUserSchema>;
+type UpdateUser = z.output<typeof updateUserSchema>;
 
 /**
  * Configuración del ERP (D-067): usuarios, máquinas, motivos de error y avisos. Todo lo hace el
@@ -53,6 +73,7 @@ export class AdminService {
       roles: u.roles,
       canSeeBilling: u.canSeeBilling,
       stages: u.stages,
+      branch: u.branch,
       active: u.active,
       createdAt: u.createdAt,
       sectors: u.sectors.map((s) => s.sector),
@@ -71,7 +92,11 @@ export class AdminService {
    * Sin contraseña (lo recomendado, D-114), la persona recibe un mail con un link para crearla. Con
    * contraseña, se la pasa el dueño en persona.
    */
-  async createUser(input: { name: string; email: string; roles: UserRole[]; sectorIds: string[]; stages?: JobStatus[]; canSeeBilling?: boolean; password?: string }, actorId: string) {
+  async createUser(
+    input: CreateUser,
+    actorId: string,
+  ) {
+    const access = checkedAccess(input.roles, input.branch);
     const passwordHash = input.password ? await hashPassword(input.password) : null;
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -79,16 +104,16 @@ export class AdminService {
           data: {
             name: input.name,
             email: input.email,
-            roles: [...new Set(input.roles)],
-            canSeeBilling: input.canSeeBilling ?? false,
-            stages: input.stages ?? [],
+            canSeeBilling: input.canSeeBilling,
+            stages: input.stages,
+            ...access,
             passwordHash,
             sectors: { create: input.sectorIds.map((sectorId) => ({ sectorId })) },
           },
           select: userSelect,
         });
         await this.audit.log(
-          { entity: "User", entityId: user.id, action: "create", userId: actorId, after: { email: user.email, roles: user.roles, sectors: input.sectorIds.length, invited: !passwordHash } },
+          { entity: "User", entityId: user.id, action: "create", userId: actorId, after: { email: user.email, roles: user.roles, branch: user.branch, sectors: input.sectorIds.length, invited: !passwordHash } },
           tx,
         );
         if (!passwordHash) await this.activation.createAndQueue(user, tx);
@@ -115,24 +140,29 @@ export class AdminService {
     return target;
   }
 
-  async updateUser(id: string, input: { name?: string; email?: string; roles?: UserRole[]; sectorIds?: string[]; stages?: JobStatus[]; canSeeBilling?: boolean; active?: boolean }, actorId: string) {
+  async updateUser(
+    id: string,
+    input: UpdateUser,
+    actorId: string,
+  ) {
     const before = await this.guardOwners(id, actorId, input);
-    const { sectorIds, ...data } = input;
+    const { sectorIds, branch: requested, ...data } = input;
+    const access = checkedAccess(input.roles ?? before.roles, requested === undefined ? before.branch : requested);
     try {
       return await this.prisma.$transaction(async (tx) => {
         if (sectorIds) {
           await tx.userSector.deleteMany({ where: { userId: id } });
           await tx.userSector.createMany({ data: sectorIds.map((sectorId) => ({ userId: id, sectorId })) });
         }
-        const user = await tx.user.update({ where: { id }, data: { ...data, ...(data.roles ? { roles: [...new Set(data.roles)] } : {}) }, select: userSelect });
+        const user = await tx.user.update({ where: { id }, data: { ...data, ...access }, select: userSelect });
         await this.audit.log(
           {
             entity: "User",
             entityId: id,
             action: "update",
             userId: actorId,
-            before: { name: before.name, email: before.email, roles: before.roles, stages: before.stages, canSeeBilling: before.canSeeBilling, active: before.active },
-            after: { name: user.name, email: user.email, roles: user.roles, stages: user.stages, canSeeBilling: user.canSeeBilling, active: user.active, ...(sectorIds ? { sectors: sectorIds.length } : {}) },
+            before: { name: before.name, email: before.email, roles: before.roles, stages: before.stages, branch: before.branch, canSeeBilling: before.canSeeBilling, active: before.active },
+            after: { name: user.name, email: user.email, roles: user.roles, stages: user.stages, branch: user.branch, canSeeBilling: user.canSeeBilling, active: user.active, ...(sectorIds ? { sectors: sectorIds.length } : {}) },
           },
           tx,
         );
