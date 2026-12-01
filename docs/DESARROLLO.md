@@ -1757,6 +1757,12 @@ Fuente: prueba de Ezequiel en la app (1/12). Escribió "quiero hacer un pedido",
 - **Comprobante con el clip**: el clip pregunta primero "¿Qué nos mandás?": un trabajo o un comprobante. El comprobante no crea un pedido: el cliente elige de qué pedido es (si tiene uno en curso), queda en el chat y en el historial del pedido, y marca "Comprobante recibido" (D-126), que suena en verde en la campanita (D-129). La seña la sigue registrando una persona.
 - **Orden de las columnas del tablero**: cada columna tiene un menú ⋮ con "Más nuevos abajo" (orden de llegada, como estaba) o "Más nuevos arriba". Se recuerda por columna en esa compu.
 
+### D-131 · 01/12/2026 · Ezequiel · mail que habla de un archivo que no vino
+Fuente: mail real a Calandrado (1/12) que decía "es el archivo que mandé para …, el escudo que está en la carpeta .rar", sin adjunto. El sistema no tenía ningún archivo de ese cliente: el mail quedó como una conversación más y se podía pasar por alto.
+- Un mail sin adjunto ni link que habla de un archivo que mandó o adjunta ("el archivo que mandé", "te paso el diseño", "va adjunto", "la carpeta .rar") marca el chat **"Pide asesor"**, con el motivo "Habla de un archivo, pero el mail no trae ninguno…". Sigue sin crear un pedido (I-15).
+- Solo cuenta lo que escribió el cliente, no lo citado de un mail anterior (D-111).
+- No se responde solo: una persona revisa si llegó por otro lado (WhatsApp, otro mail) y, si no, le pide que lo reenvíe.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

@@ -4,7 +4,7 @@ import type { FileStorage } from "../storage";
 import { customerSearchText, detectPickupBranch, detectSubService, detectVariant, SECTOR_SHARED_INBOX, isResetCommand, RESET_REPLY } from "@viavinilo/contracts";
 import { extractContact } from "./contact";
 import { recordInboundMail } from "./conversation";
-import { asksToCancel, jobDescription } from "./intent";
+import { asksToCancel, jobDescription, mentionsFile } from "./intent";
 import { addFilesToJob, answerCancelRequest, existingJobFor, isUniqueViolation, replyInThread } from "./order-requests";
 import { parseMail, type ParsedMail } from "./parse";
 
@@ -67,6 +67,7 @@ export async function ingestMail(
 
 /** Motivo con que queda marcado el hilo cuando el cliente pide cancelar por mail (D-111). */
 export const CANCEL_REASON = "Pide por mail cancelar un pedido";
+export const MISSING_FILE_REASON = "Habla de un archivo, pero el mail no trae ninguno: revisá si llegó por otro lado y, si no, pedile que lo reenvíe";
 export const ADDED_FILE_REASON = "Sumó por mail un archivo a un pedido que ya existe: revisá si es un cambio o un comprobante";
 
 async function decide(
@@ -159,7 +160,11 @@ async function decide(
 
   if (mail.files.length === 0 && mail.links.length === 0) {
     // Sin archivo no se crea orden (I-15), pero el mail no se pierde: va a Conversaciones (D-045).
-    await toInbox(await knownCustomerId());
+    const conversationId = await toInbox(await knownCustomerId());
+    // D-131: si dice que mandó o adjunta un archivo y no vino, el chat queda marcado "Pide asesor".
+    if (conversationId && mentionsFile(mail)) {
+      await prisma.conversation.update({ where: { id: conversationId }, data: { needsHuman: true, needsHumanReason: MISSING_FILE_REASON } });
+    }
     await log(deps, sector, received, "SKIPPED_NO_FILES");
     return { ...base, result: "SKIPPED_NO_FILES" };
   }
