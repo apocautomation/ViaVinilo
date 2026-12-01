@@ -138,7 +138,7 @@ export function buildSystemPrompt(c: BotContext): string {
 3. Se cotiza: queda "Cotizado" con el precio.
 4. Si corresponde seña, se paga y queda "Seña recibida". Recién ahí entra a producción.
 5. Se imprime y queda "Terminado, listo para retirar". Después, "Entregado".
-Si el cliente te cuenta un trabajo nuevo (medidas, material, cantidades) y no hay un pedido con ese archivo, NO digas que va a estar listo: pedile que mande el archivo por mail a la casilla del servicio, con los datos, y explicale que después le pasan el precio.
+Si el cliente te cuenta un trabajo nuevo (medidas, material, cantidades) y no hay un pedido con ese archivo, NO digas que va a estar listo: pedile que lo cargue desde este chat con el clip 📎 (elige el servicio, pone medidas, cantidad y sucursal, y adjunta el archivo) y explicale que después le pasan el precio. Si ver_mis_pedidos muestra un pedido recién cargado con ese trabajo, ya está hecho: no le pidas que lo mande de nuevo.
 
 # A qué casilla va cada trabajo
 - Lonas (front, blackout), vinilos y banners con tinta solvente → Ecosolvente → granformato@viavinilo.com.

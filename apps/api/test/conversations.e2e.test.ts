@@ -357,6 +357,25 @@ describe("archivos en Conversaciones (D-062)", () => {
     await prisma.jobOrder.updateMany({ where: { id: { in: [conError.id, impreso.id] } }, data: { deletedAt: new Date() } });
   });
 
+  it("D-130: un comprobante con el clip no crea pedido: queda en el chat y en el pedido, y marca Comprobante recibido", async () => {
+    const before = await prisma.jobOrder.count();
+    const impreso = await prisma.jobOrder.create({ data: { customerId, sectorId: dtfId, status: "PRINTED", source: "COUNTER" } });
+    const res = await http().post("/app/chat/files").set("Authorization", `Bearer ${tokens.customer}`).field("kind", "receipt").field("job", String(impreso.number)).attach("file", pdf, "pago.pdf");
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ receipt: true, job: { id: impreso.id } });
+    expect(await prisma.jobOrder.count()).toBe(before + 1);
+    const msg = await prisma.message.findUniqueOrThrow({ where: { id: res.body.message.id }, include: { conversation: true } });
+    expect(msg).toMatchObject({ jobId: impreso.id, body: expect.stringMatching(/comprobante de pago del pedido VV-/) });
+    expect(msg.conversation.receiptAt).not.toBeNull();
+    const ev = await prisma.jobEvent.findFirstOrThrow({ where: { jobId: impreso.id }, orderBy: { createdAt: "desc" } });
+    expect(ev).toMatchObject({ fromStatus: "PRINTED", toStatus: "PRINTED", notifiedCustomer: true });
+    // Sin pedido elegido también va, y sin servicio no es un error.
+    const suelto = await http().post("/app/chat/files").set("Authorization", `Bearer ${tokens.customer}`).field("kind", "receipt").attach("file", pdf, "transferencia.pdf");
+    expect(suelto.status).toBe(201);
+    expect(suelto.body).toMatchObject({ receipt: true, job: null });
+    await prisma.jobOrder.update({ where: { id: impreso.id }, data: { deletedAt: new Date() } });
+  });
+
   it("D-095: la app lista los materiales activos del servicio y el pedido nace con el elegido", async () => {
     const gli = await prisma.sectorVariant.create({ data: { sectorId: dtfId, code: "C-GLI", name: "Glitter", sortOrder: 2 } });
     await prisma.sectorVariant.create({ data: { sectorId: dtfId, code: "C-NOR", name: "Normal", sortOrder: 1 } });

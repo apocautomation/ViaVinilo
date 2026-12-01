@@ -1749,6 +1749,14 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
 - Lo borrado queda en esa compu (almacenamiento del navegador): es una comodidad de cada persona, no cambia nada del sistema.
 - **Contar los avisos desde**: Ezequiel pidió ponerlo en el 1/12 (D-128).
 
+### D-130 · 01/12/2026 · Ezequiel · orden de columnas, bot que agrupa mensajes y comprobante con el clip
+Fuente: prueba de Ezequiel en la app (1/12). Escribió "quiero hacer un pedido", cargó el pedido con el clip y el bot le contestó después "¿de qué material es el trabajo?", como si no lo hubiera hecho.
+- **Por qué pasó**: la IA local tarda unos segundos. El archivo entró mientras pensaba y la respuesta salió igual, vieja. Además, el bot respondía cada mensaje suelto.
+- **Bot que agrupa**: un mensaje espera 8 s sin otro nuevo del cliente antes de responderse. La respuesta lee juntos todos los mensajes desde la última respuesta. Si mientras la IA piensa llega otro mensaje o un archivo, esa respuesta no sale.
+- **El bot toma el pedido desde el chat**: a "quiero hacer un pedido" contesta que lo cargue con el clip 📎 (servicio, medidas, retiro y archivo) y ya queda en el tablero, sin mandarlo a una casilla de mail. Si dice el material, le da el formato (D-105).
+- **Comprobante con el clip**: el clip pregunta primero "¿Qué nos mandás?": un trabajo o un comprobante. El comprobante no crea un pedido: el cliente elige de qué pedido es (si tiene uno en curso), queda en el chat y en el historial del pedido, y marca "Comprobante recibido" (D-126), que suena en verde en la campanita (D-129). La seña la sigue registrando una persona.
+- **Orden de las columnas del tablero**: cada columna tiene un menú ⋮ con "Más nuevos abajo" (orden de llegada, como estaba) o "Más nuevos arriba". Se recuerda por columna en esa compu.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

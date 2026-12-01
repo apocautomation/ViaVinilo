@@ -1,8 +1,10 @@
-import { FileText } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, FileText, MoreVertical } from "lucide-react";
 import type { BoardCard, BoardColumn, JobStatus } from "@viavinilo/contracts";
 import { dropVerdict } from "./board-rules";
 import { CardView, type CardContext } from "./board-card";
 import { groupByMaterial, type MaterialGroup } from "./material-groups";
+import { CARD_ORDER_LABELS, sortCards, type CardOrder } from "./column-order";
 
 /** Color de cada columna (punto del encabezado y borde de la tarjeta). */
 const STATUS_COLOR: Partial<Record<JobStatus, string>> = {
@@ -33,6 +35,57 @@ export interface ColumnProps {
   onDrop: () => void;
   /** Lo que cada tarjeta necesita del tablero. */
   cardContext: (card: BoardCard) => CardContext;
+  order: CardOrder;
+  onOrder: (order: CardOrder) => void;
+}
+
+/** Menú ⋮ del encabezado de la columna (D-130): cómo se ordenan sus tarjetas. */
+function ColumnMenu({ label, order, onOrder }: { label: string; order: CardOrder; onOrder: (order: CardOrder) => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  return (
+    <div ref={root} className="column-menu">
+      <button type="button" className="column-menu-btn" aria-label={`Opciones de ${label}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <MoreVertical size={16} aria-hidden />
+      </button>
+      {open && (
+        <ul role="menu" className="vv-select-list column-menu-list" aria-label={`Ordenar ${label}`}>
+          {(Object.keys(CARD_ORDER_LABELS) as CardOrder[]).map((o) => (
+            <li
+              key={o}
+              role="menuitemradio"
+              aria-checked={o === order}
+              tabIndex={0}
+              onClick={() => {
+                onOrder(o);
+                setOpen(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" && e.key !== " ") return;
+                e.preventDefault();
+                onOrder(o);
+                setOpen(false);
+              }}
+            >
+              <span>{CARD_ORDER_LABELS[o]}</span>
+              {o === order && <Check size={16} aria-hidden />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 function GroupHead({ group }: { group: MaterialGroup<BoardCard> }) {
@@ -85,10 +138,13 @@ export function Column({
   onDragOver,
   onDrop,
   cardContext,
+  order,
+  onOrder,
 }: ColumnProps) {
+  const cards = sortCards(col.cards, order);
   const groups: MaterialGroup<BoardCard>[] = grouped
-    ? groupByMaterial(col.cards)
-    : [{ key: "all", code: null, title: "", color: null, cards: col.cards }];
+    ? groupByMaterial(cards)
+    : [{ key: "all", code: null, title: "", color: null, cards }];
   return (
     <section
       className="column"
@@ -110,6 +166,7 @@ export function Column({
         <h2>{col.label}</h2>
         {step >= 0 && <span className="column-step">Paso {step + 1}</span>}
         <span className="column-count">{col.cards.length}</span>
+        <ColumnMenu label={col.label} order={order} onOrder={onOrder} />
       </div>
       <div className="cards">
         {col.cards.length === 0 && (

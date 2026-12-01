@@ -92,8 +92,12 @@ const SERVICE_BY_WORDS: { re: RegExp; id: string }[] = [
   { re: /\b(telas?|tropical|microfibra|jersey|tafeta|banderas?|dry ?fit)\b/i, id: "calandra" },
 ];
 
-/** Pregunta fija cuando no se sabe el servicio. */
-export const ASK_MATERIAL = "¡Dale! Para decirte a qué casilla mandarlo: ¿de qué material es el trabajo (lona, vinilo, tela, remeras, rígido…)?";
+/**
+ * Pregunta fija cuando no se sabe el servicio. D-130: el pedido nuevo se carga desde el chat con el clip (D-062), sin pasar por una casilla. Si dice
+ * el material, la respuesta siguiente le da el formato (D-105).
+ */
+export const ASK_MATERIAL =
+  "¡Dale! El pedido lo cargás desde acá: tocá el clip 📎 de abajo y elegí «Un trabajo». Ahí ponés el servicio, medidas y cantidad, dónde lo retirás y adjuntás el archivo. Queda cargado y te pasamos el precio. Si me decís de qué material es, te paso el formato que necesitamos.";
 
 export function serviceFor(text: string) {
   const hit = SERVICE_BY_WORDS.find((s) => s.re.test(text));

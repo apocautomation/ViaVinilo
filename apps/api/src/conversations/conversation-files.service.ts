@@ -55,11 +55,54 @@ export class ConversationFilesService {
 
   // ───────────── Cliente (app) ─────────────
 
-  async customerUpload(customerId: string, file: UploadedFileLike | undefined, input: { sector?: SectorCode; job?: number; variant?: string; note?: string; pickupBranch?: PickupBranch; widthCm?: number; heightCm?: number; copies?: number }) {
-    checkUpload(file);
+  /** Cliente que puede mandar archivos: existe y no está bloqueado. */
+  private async activeCustomer(customerId: string) {
     const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { status: true, deletedAt: true } });
     if (!customer || customer.deletedAt) throw new NotFoundException("No encontramos tu cuenta");
     if (customer.status === "BLOCKED") throw new ForbiddenException("Tu cuenta no puede enviar trabajos. Escribinos por el chat.");
+  }
+
+  /**
+   * D-130: el cliente manda un comprobante de pago con el clip, eligiendo "Un comprobante". No crea un
+   * pedido: queda en el chat (y en el pedido, si eligió uno) y marca "Comprobante recibido" (D-126), que
+   * suena en la campanita (D-129). La seña la registra una persona.
+   */
+  async customerReceipt(customerId: string, file: UploadedFileLike | undefined, jobNumber: number | undefined) {
+    checkUpload(file);
+    await this.activeCustomer(customerId);
+    const job = jobNumber ? await this.prisma.jobOrder.findFirst({ where: { number: jobNumber, customerId, deletedAt: null }, select: { id: true, number: true, status: true } }) : null;
+    if (jobNumber && !job) throw new NotFoundException("No encontramos ese pedido");
+    const conversationId = await this.conversationOf(customerId);
+    const { checksum: _checksum, ...attachment } = await storeUpload(this.storage, `app/${customerId}`, file);
+    const label = job ? formatJobNumber(job.number) : null;
+    return this.prisma.$transaction(async (tx) => {
+      if (job) {
+        await tx.jobEvent.create({
+          data: { jobId: job.id, fromStatus: job.status, toStatus: job.status, note: `El cliente mandó un comprobante de pago por la app: ${attachment.name}`, notifiedCustomer: true },
+        });
+      }
+      const msg = await tx.message.create({
+        data: {
+          conversationId,
+          direction: "IN",
+          channel: "APP",
+          body: label ? `Te mando el comprobante de pago del pedido ${label}.` : "Te mando el comprobante de pago.",
+          attachments: [attachment] as unknown as Prisma.InputJsonValue,
+          jobId: job?.id ?? null,
+        },
+        select: { id: true, direction: true, channel: true, subject: true, body: true, attachments: true, createdAt: true, fromBot: true, jobId: true },
+      });
+      await tx.conversation.update({
+        where: { id: conversationId },
+        data: { lastMessageAt: msg.createdAt, lastMessagePreview: preview(`🧾 ${attachment.name}`), staffUnread: { increment: 1 }, receiptAt: msg.createdAt },
+      });
+      return { message: msg, receipt: true, job: job && label ? { id: job.id, label } : null };
+    });
+  }
+
+  async customerUpload(customerId: string, file: UploadedFileLike | undefined, input: { sector?: SectorCode; job?: number; variant?: string; note?: string; pickupBranch?: PickupBranch; widthCm?: number; heightCm?: number; copies?: number }) {
+    checkUpload(file);
+    await this.activeCustomer(customerId);
     // D-094: el archivo puede ser para un pedido que el cliente ya tiene (corregido o que faltaba).
     const chosen = input.job
       ? await this.prisma.jobOrder.findFirst({ where: { number: input.job, customerId, deletedAt: null }, select: { id: true, number: true, status: true, requestedSpecs: true, sector: true } })

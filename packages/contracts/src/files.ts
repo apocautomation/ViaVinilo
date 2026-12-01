@@ -39,6 +39,8 @@ export function safeFileName(name: string): string {
 /** El cliente manda su archivo por el chat: elige el servicio y puede agregar medidas o aclaraciones. */
 export const appUploadSchema = z
   .object({
+  /** D-130: un trabajo (crea o suma a un pedido) o un comprobante de pago (no crea nada, avisa al equipo). */
+  kind: z.enum(["job", "receipt"]).default("job"),
   /** Servicio del trabajo nuevo. No hace falta si el archivo es para un pedido que ya existe (`job`). */
   sector: sectorCodeSchema.optional(),
   /** Material u opción de impresión elegida (D-095). */
@@ -56,7 +58,7 @@ export const appUploadSchema = z
   heightCm: z.coerce.number().positive().max(100_000).optional(),
   copies: z.coerce.number().int().min(1).max(100_000).optional(),
   })
-  .refine((v) => v.sector || v.job, { message: "Elegí un servicio o un pedido", path: ["sector"] });
+  .refine((v) => v.kind === "receipt" || v.sector || v.job, { message: "Elegí un servicio o un pedido", path: ["sector"] });
 export type AppUploadInput = z.input<typeof appUploadSchema>;
 
 /** El asesor responde con archivos (y texto opcional), por la app o por mail. */

@@ -86,7 +86,8 @@ async function main() {
     QUEUES.bot,
     async () => {
       if (!llm) return;
-      const r = await processBotReplies(prisma, llm);
+      // D-130: espera 8 s sin mensajes nuevos del cliente antes de responder.
+      const r = await processBotReplies(prisma, llm, { bufferMs: 8_000 });
       if (r.answered || r.handoffs || r.failed) {
         console.log(`[bot] ${r.answered} respuestas, ${r.handoffs} derivadas a un asesor, ${r.failed} con error`);
       }

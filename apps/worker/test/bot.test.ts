@@ -2,7 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ollamaLlm, openAiLlm, parseAnswer, type ChatTurn, type Llm } from "../src/bot/llm";
 import type { ToolKit } from "../src/bot/tools";
-import { decideAnswer, processBotReplies } from "../src/bot/reply";
+import { decideAnswer, processBotReplies, unansweredText } from "../src/bot/reply";
 import { ASK_MATERIAL } from "../src/bot/flows";
 import { startTestDb } from "./test-db";
 
@@ -497,5 +497,56 @@ describe("ajustes de la IA con herramientas (D-098)", () => {
     expect(r.reply).toBe("Mandala por mail a granformato@viavinilo.com con las medidas. Formato: PDF (fuentes a curvas), JPG o TIF. Resolución de 100 a 300 dpi. Verificá el ancho útil de la lona o el vinilo. Mínimo 50 cm.");
     const ok = fakeLlm({ reply: "Mandala a granformato@viavinilo.com en PDF, JPG o TIF.", tools: [["info_servicio", { servicio: "lona" }]] });
     expect((await decideAnswer({ ...base, text: "necesito imprimir una lona de 3x1", llm: ok.llm })).reply).toBe("Mandala a granformato@viavinilo.com en PDF, JPG o TIF.");
+  });
+});
+
+describe("el bot agrupa los mensajes seguidos (D-130)", () => {
+  it("D-130: espera unos segundos sin mensajes nuevos antes de responder", async () => {
+    await botOn();
+    await customerWrites("hola");
+    const { llm, calls } = fakeLlm({ reply: "¡Hola!" });
+    expect(await processBotReplies(prisma, llm, { bufferMs: 60_000 })).toMatchObject({ answered: 0, skipped: 0 });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("D-130: responde una vez, leyendo juntos todos los mensajes desde la última respuesta", async () => {
+    await botOn();
+    const t = Date.now() - 30_000;
+    await prisma.message.create({ data: { conversationId, direction: "OUT", channel: "APP", body: "¿Algo más?", fromBot: true, createdAt: new Date(t - 5000) } });
+    await customerWrites("hola", new Date(t));
+    await customerWrites("tengo una duda", new Date(t + 1000));
+    await customerWrites("¿hasta qué hora abren?", new Date(t + 2000));
+    const { llm } = fakeLlm({ reply: "Hasta las 19." });
+    expect(await processBotReplies(prisma, llm, { bufferMs: 8000 })).toMatchObject({ answered: 1, skipped: 2 });
+    // Una sola respuesta nueva, además del "¿Algo más?" de antes.
+    expect(await prisma.message.count({ where: { fromBot: true } })).toBe(2);
+    expect(
+      unansweredText([
+        { direction: "IN", channel: "APP", body: "c", botStatus: "PENDING" },
+        { direction: "IN", channel: "APP", body: "archivo", botStatus: null },
+        { direction: "IN", channel: "APP", body: "b", botStatus: "SKIPPED" },
+        { direction: "OUT", channel: "APP", body: "x", botStatus: null },
+        { direction: "IN", channel: "APP", body: "a", botStatus: "ANSWERED" },
+      ]),
+    ).toBe("b\nc");
+  });
+
+  it("D-130: si el cliente manda el archivo mientras la IA piensa, la respuesta vieja no sale", async () => {
+    await botOn();
+    const msg = await customerWrites("Soy nueva, les cuento que trabajo con remeras estampadas", new Date(Date.now() - 1000));
+    const r = await processBotReplies(prisma, async () => {
+      await prisma.message.create({ data: { conversationId, direction: "IN", channel: "APP", body: "Te mando el archivo para DTF.", attachments: [] } });
+      return { reply: "¿De qué material es?", handoff: false, reason: null };
+    });
+    expect(r).toMatchObject({ answered: 0, skipped: 1 });
+    expect((await prisma.message.findUniqueOrThrow({ where: { id: msg.id } })).botStatus).toBe("SKIPPED");
+    expect(await prisma.message.count({ where: { fromBot: true } })).toBe(0);
+  });
+
+  it("D-130: 'quiero hacer un pedido' en el chat explica cómo cargarlo con el clip", async () => {
+    const llm: Llm = async () => ({ reply: "Mandalo a dtf@viavinilo.com", handoff: false, reason: null });
+    const a = await decideAnswer({ text: "hola que tal quiero hacer un pedido", firstName: "Ana", alreadyTalking: false, noticesOn: false, jobs: [], turns: [], llm, now: new Date() });
+    expect(a.reply).toContain("clip");
+    expect(a.reply).not.toContain("@viavinilo.com");
   });
 });

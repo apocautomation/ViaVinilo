@@ -809,6 +809,51 @@ table.data tfoot td {
   color: var(--color-text-muted);
   font-weight: 600;
 }
+/* D-130: menú ⋮ de la columna para ordenar sus tarjetas. */
+.column-menu {
+  position: relative;
+  flex: none;
+}
+.column-menu-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.column-menu-btn:hover,
+.column-menu-btn[aria-expanded="true"] {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.column-menu-btn:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 1px;
+}
+.column-menu-list {
+  left: auto;
+  right: 0;
+  min-width: 190px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.column-menu-list li {
+  cursor: pointer;
+}
+.column-menu-list li[aria-checked="true"] {
+  background: var(--color-brand-50);
+  color: var(--color-brand-700);
+  font-weight: 600;
+}
+.column-menu-list li:hover,
+.column-menu-list li:focus-visible {
+  background: var(--color-neutral-50);
+  outline: none;
+}
 .cards {
   display: grid;
   gap: 8px;
