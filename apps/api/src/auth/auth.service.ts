@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { PrismaService } from "../prisma/prisma.service";
+import { toAuthUser } from "./decorators";
 import { verifyPassword } from "./password";
 
 /** Hash fijo para comparar cuando el email no existe y que la respuesta tarde lo mismo. */
@@ -23,7 +24,7 @@ export class AuthService {
     const accessToken = await this.jwt.signAsync({ sub: user.id });
     return {
       accessToken,
-      user: { id: user.id, email: user.email, name: user.name, roles: user.roles },
+      user: toAuthUser(user),
     };
   }
 }

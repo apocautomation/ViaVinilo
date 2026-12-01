@@ -2,7 +2,7 @@ import { Controller, Delete, Get, HttpCode, MessageEvent, Param, Patch, Post, Ss
 import { listJobsSchema, pickupBranchSchema, sectorCodeSchema, transitionSchema, type PickupBranch } from "@viavinilo/contracts";
 import { Observable, distinctUntilChanged, from, interval, map, merge, startWith, switchMap } from "rxjs";
 import { z } from "zod";
-import { CurrentUser, Roles, type AuthUser } from "../auth/decorators";
+import { BranchCanRead, CurrentUser, Roles, type AuthUser } from "../auth/decorators";
 import { ZodBody, ZodQuery } from "../common/zod";
 import { JobsService, type BoardQuery, type TransitionBody } from "./jobs.service";
 
@@ -70,11 +70,13 @@ export class JobsController {
 
   /** Trabajos por cliente (D-084): los pedidos en curso de cada cliente, de todos los sectores juntos. */
   @Get("by-customer")
+  @BranchCanRead()
   byCustomer(@ZodQuery(byCustomerSchema) query: Parameters<JobsService["byCustomer"]>[1], @CurrentUser() user: AuthUser) {
     return this.jobs.byCustomer(user, query);
   }
 
   @Get("board")
+  @BranchCanRead()
   board(@ZodQuery(boardQuerySchema) query: BoardQuery, @CurrentUser() user: AuthUser) {
     return this.jobs.board(user, query);
   }
@@ -84,6 +86,7 @@ export class JobsController {
    * se vuelve a pedir. Se usa con fetch y el token en el header (no con EventSource).
    */
   @Sse("board/stream")
+  @BranchCanRead()
   stream(@ZodQuery(streamQuerySchema) query: { sector: z.infer<typeof sectorCodeSchema> }, @CurrentUser() user: AuthUser): Observable<MessageEvent> {
     return from(this.jobs.sectorIdForStream(user, query.sector)).pipe(
       switchMap((sectorId) =>
@@ -102,6 +105,7 @@ export class JobsController {
   }
 
   @Get(":id")
+  @BranchCanRead()
   detail(@Param("id") id: string, @CurrentUser() user: AuthUser) {
     return this.jobs.detail(user, id);
   }

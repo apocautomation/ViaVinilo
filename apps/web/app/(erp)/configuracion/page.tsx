@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Plus } from "lucide-react";
-import { DEFAULT_ALERT_SETTINGS, JOB_STATUS_LABELS, ROLE_PERMISSIONS, type JobStatus, USER_ROLE_LABELS, USER_ROLES, type AlertSettings, type UserRole } from "@viavinilo/contracts";
+import { DEFAULT_ALERT_SETTINGS, PICKUP_LABELS, ROLE_PERMISSIONS, type JobStatus, type PickupBranch, USER_ROLE_LABELS, USER_ROLES, type AlertSettings, type UserRole } from "@viavinilo/contracts";
 import { api } from "../../lib/api";
 import { errorText, useIsOwner } from "../hooks";
 import { Badge, OwnerGate, PageHead, TableMessage } from "../ui";
+import { AccessFields, SectorChecks, useAccess, type SectorRef } from "./access-fields";
 import { BranchContactsPanel } from "./branch-contacts";
 
 /**
@@ -16,10 +17,6 @@ import { BranchContactsPanel } from "./branch-contacts";
 const TABS = ["Usuarios y roles", "Tableros y máquinas", "Motivos de error", "Avisos", "Datos fiscales", "Certificados ARCA"] as const;
 type Tab = (typeof TABS)[number];
 
-interface SectorRef {
-  id: string;
-  name: string;
-}
 interface StaffUser {
   id: string;
   name: string;
@@ -28,6 +25,8 @@ interface StaffUser {
   canSeeBilling: boolean;
   /** Pasos del tablero que ve (D-124). Vacío = todos. */
   stages: JobStatus[];
+  /** Sucursal del rol Sucursal (D-133). */
+  branch: PickupBranch | null;
   active: boolean;
   sectors: SectorRef[];
   /** D-114: ya tiene contraseña (entró alguna vez o se la puso el dueño). */
@@ -57,35 +56,15 @@ function generatePassword(): string {
   return `${words[r[0]! % words.length]}-${String(r[1]! % 10000).padStart(4, "0")}-${letters[r[2]! % 23]}${letters[(r[2]! >> 8) % 23]}`;
 }
 
-function SectorChecks({ sectors, value, onChange }: { sectors: SectorRef[]; value: string[]; onChange: (v: string[]) => void }) {
-  return (
-    <div className="check-grid">
-      {sectors.map((s) => (
-        <label key={s.id} className="check">
-          <input type="checkbox" checked={value.includes(s.id)} onChange={(e) => onChange(e.target.checked ? [...value, s.id] : value.filter((x) => x !== s.id))} />
-          {s.name}
-        </label>
-      ))}
-    </div>
-  );
-}
-
-/** Pasos de un tablero que se pueden dar o quitar a un usuario de producción (D-124). */
-const BOARD_STEPS: JobStatus[] = ["RECEIVED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED", "PRINTED", "CALENDERING", "READY", "DELIVERED"];
-
 function UserDialog({ user, sectors, onClose, onSaved }: { user: StaffUser | null; sectors: SectorRef[]; onClose: () => void; onSaved: (notice: string) => void }) {
   const [name, setName] = useState(user?.name ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
-  const [roles, setRoles] = useState<UserRole[]>(user?.roles ?? ["PRODUCTION"]);
-  const [sectorIds, setSectorIds] = useState<string[]>(user?.sectors.map((s) => s.id) ?? []);
-  const [canSeeBilling, setCanSeeBilling] = useState(user?.canSeeBilling ?? false);
-  const [stages, setStages] = useState<JobStatus[]>(user?.stages ?? []);
+  const a = useAccess(user);
   // D-114: lo recomendado es invitar por mail y que la persona cree su contraseña (nadie más la sabe).
   const [invite, setInvite] = useState(!user);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const onlyProduction = roles.length > 0 && roles.every((r) => r === "PRODUCTION");
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -93,11 +72,11 @@ function UserDialog({ user, sectors, onClose, onSaved }: { user: StaffUser | nul
     setError("");
     try {
       if (user) {
-        await api(`/admin/users/${user.id}`, { method: "PATCH", body: JSON.stringify({ name, email, roles, sectorIds, stages: onlyProduction ? stages : [], canSeeBilling }) });
+        await api(`/admin/users/${user.id}`, { method: "PATCH", body: JSON.stringify({ name, email, ...a.payload }) });
         if (password) await api(`/admin/users/${user.id}/password`, { method: "POST", body: JSON.stringify({ password }) });
         onSaved(password ? "Usuario guardado y contraseña cambiada. Pasásela en persona." : "Usuario guardado.");
       } else {
-        await api("/admin/users", { method: "POST", body: JSON.stringify({ name, email, roles, sectorIds, stages: onlyProduction ? stages : [], canSeeBilling, ...(invite ? {} : { password }) }) });
+        await api("/admin/users", { method: "POST", body: JSON.stringify({ name, email, ...a.payload, ...(invite ? {} : { password }) }) });
         onSaved(
           invite
             ? `Usuario creado. Le mandamos un mail a ${email} para que cree su contraseña (el link vale 72 horas).`
@@ -123,50 +102,7 @@ function UserDialog({ user, sectors, onClose, onSaved }: { user: StaffUser | nul
           Email (con este entra al sistema)
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
-        <div className="field">
-          Rol
-          <div className="check-grid">
-            {USER_ROLES.map((r) => (
-              <label key={r} className="check">
-                <input type="checkbox" checked={roles.includes(r)} onChange={(e) => setRoles(e.target.checked ? [...roles, r] : roles.filter((x) => x !== r))} />
-                {USER_ROLE_LABELS[r]}
-              </label>
-            ))}
-          </div>
-        </div>
-        <div className="field">
-          Tableros que ve
-          {onlyProduction ? (
-            <SectorChecks sectors={sectors} value={sectorIds} onChange={setSectorIds} />
-          ) : (
-            <span className="muted">Dueño y Atención ven todos los tableros.</span>
-          )}
-        </div>
-        {onlyProduction && (
-          <div className="field">
-            Pasos del tablero que ve
-            <span className="muted">Sin marcar ninguno, ve todos. En Calandrado, por ejemplo: quien imprime, de "Archivo recibido" a "Impreso"; quien calandra, "En proceso de calandra" y "Listo".</span>
-            <div className="check-grid">
-              {BOARD_STEPS.map((s) => (
-                <label key={s} className="check">
-                  <input type="checkbox" checked={stages.includes(s)} onChange={(e) => setStages(e.target.checked ? [...stages, s] : stages.filter((x) => x !== s))} />
-                  {JOB_STATUS_LABELS[s]}
-                </label>
-              ))}
-            </div>
-          </div>
-        )}
-        <div className="field">
-          Totales en pesos
-          {roles.includes("OWNER") ? (
-            <span className="muted">El dueño siempre ve los totales de Inicio.</span>
-          ) : (
-            <label className="check">
-              <input type="checkbox" checked={canSeeBilling} onChange={(e) => setCanSeeBilling(e.target.checked)} />
-              Puede ver el total entregado, cotizado y las señas en Inicio
-            </label>
-          )}
-        </div>
+        <AccessFields a={a} sectors={sectors} />
         {!user && (
           <div className="field">
             Contraseña
@@ -196,7 +132,7 @@ function UserDialog({ user, sectors, onClose, onSaved }: { user: StaffUser | nul
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             Cancelar
           </button>
-          <button className="btn btn-primary" disabled={busy || roles.length === 0}>
+          <button className="btn btn-primary" disabled={busy || !a.valid}>
             {busy ? "Guardando…" : user ? "Guardar" : "Crear usuario"}
           </button>
         </div>
@@ -317,9 +253,10 @@ export default function ConfiguracionPage() {
                       <td>{u.email}</td>
                       <td>
                         {u.roles.map((r) => USER_ROLE_LABELS[r]).join(" · ")}
+                        {u.branch && <div className="cell-sub">{PICKUP_LABELS[u.branch]}</div>}
                         {u.canSeeBilling && !u.roles.includes("OWNER") && <div className="cell-sub">Ve los totales en pesos</div>}
                       </td>
-                      <td>{u.roles.some((r) => r !== "PRODUCTION") ? "Todos" : u.sectors.map((s) => s.name).join(", ") || <span className="muted">Ninguno</span>}</td>
+                      <td>{u.branch ? `Todos, lo que retira en ${PICKUP_LABELS[u.branch]}` : u.roles.some((r) => r !== "PRODUCTION") ? "Todos" : u.sectors.map((s) => s.name).join(", ") || <span className="muted">Ninguno</span>}</td>
                       <td>
                         <Badge tone={u.active ? "ok" : "neutral"}>{u.active ? "Activo" : "Desactivado"}</Badge>
                         {u.active && !u.loginReady && (

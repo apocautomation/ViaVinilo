@@ -51,6 +51,7 @@ function MeasureField({ job, p }: { job: JobDetail; p: OrderPanelState }) {
   const save = async () => {
     if (await p.patch("measure", { measure: (draft ?? "").trim() })) setDraft(null);
   };
+  if (job.readOnly) return <>{job.measure || "No la escribió"}</>;
   if (draft === null) {
     return (
       <>
@@ -135,7 +136,7 @@ function MoneyRows({ job }: { job: JobDetail }) {
           <dd>
             {/* D-132: el cliente lo mandó por el chat o por mail; se mira en Conversaciones. */}
             <span className="chip chip-receipt">Recibido {when.format(new Date(job.receiptAt))}</span>{" "}
-            <Link href="/ventas/conversaciones">Ver en Conversaciones</Link>
+            {!job.readOnly && <Link href="/ventas/conversaciones">Ver en Conversaciones</Link>}
           </dd>
         </>
       )}
@@ -162,7 +163,7 @@ export function FilesBlock({ job, p }: { job: JobDetail; p: OrderPanelState }) {
             </span>
             {f.purgedAt ? (
               <span className="muted">Ya no está disponible</span>
-            ) : (
+            ) : job.readOnly ? null : (
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => void p.download(f)}>
                 <Download size={14} aria-hidden /> Descargar
               </button>
@@ -230,7 +231,7 @@ function PickupSetting({ job, p }: SettingProps) {
       title="Retiro"
       label="Sucursal donde retira"
       value={job.pickupBranch ?? ""}
-      disabled={p.busy}
+      disabled={p.busy || job.readOnly}
       empty="Sin definir"
       options={PICKUP_BRANCHES.map((b) => ({ value: b, text: `Retira en ${PICKUP_LABELS[b]}` }))}
       onChange={(v) => void p.patch("pickup", { branch: v || null })}
@@ -245,7 +246,7 @@ function VariantSetting({ job, p }: SettingProps) {
       title="Opción de impresión"
       label="Opción de impresión del pedido"
       value={job.variant?.id ?? ""}
-      disabled={p.busy || !isOpenJob(job)}
+      disabled={p.busy || job.readOnly || !isOpenJob(job)}
       empty="Sin definir"
       options={job.variants.map((v) => ({ value: v.id, text: `${v.code} · ${v.name}` }))}
       onChange={(v) => void p.patch("variant", { variantId: v || null })}
@@ -282,14 +283,18 @@ function MachineSetting({ job, p, machines }: SettingProps & { machines: readonl
   );
 }
 
-/** Retiro, opción de impresión, servicio y máquina: cada uno se guarda al elegirlo. */
+/** Retiro, opción de impresión, servicio y máquina: cada uno se guarda al elegirlo. La sucursal ve el retiro y la opción (D-133). */
 export function SettingsBlocks({ job, p, machines }: SettingProps & { machines: readonly MachineRef[] }) {
   return (
     <>
       <PickupSetting job={job} p={p} />
       <VariantSetting job={job} p={p} />
-      <ServiceSetting job={job} p={p} />
-      <MachineSetting job={job} p={p} machines={machines} />
+      {!job.readOnly && (
+        <>
+          <ServiceSetting job={job} p={p} />
+          <MachineSetting job={job} p={p} machines={machines} />
+        </>
+      )}
     </>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { ApiError, browserStorage, createApiClient } from "@viavinilo/api-client";
-import type { SessionUser } from "@viavinilo/contracts";
+import { isBranchUser, type SessionUser } from "@viavinilo/contracts";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
@@ -9,9 +9,10 @@ export type { SessionUser };
 
 const USER_KEY = "vv.user";
 
-/** Producción entra directo a su tablero; dueño y atención, al inicio. */
+/** Producción entra directo a su tablero; dueño y atención, al inicio; la sucursal, a trabajos por cliente (D-133). */
 export function homeFor(user: SessionUser): string {
-  return user.roles.includes("OWNER") || user.roles.includes("ATTENTION") ? "/inicio" : "/produccion";
+  if (user.roles.includes("OWNER") || user.roles.includes("ATTENTION")) return "/inicio";
+  return isBranchUser(user) ? "/produccion/por-cliente" : "/produccion";
 }
 
 /** Cliente de la API para el backoffice. El token del personal vive en localStorage. */

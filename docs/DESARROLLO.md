@@ -1770,6 +1770,19 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - Se apaga solo: cuando se registra la seña, el pedido deja de tener algo por cobrar. Y cuando el equipo responde el chat, se limpia la marca del chat (D-126).
 - La marca es del chat, no de un pedido: si el cliente tiene varios pedidos con la seña pendiente, aparece en todos. Revisar el comprobante dice de cuál es.
 
+### D-133 · 01/12/2026 · Ricardo (hoja de operadores) + Ezequiel · usuario de sucursal, solo para consultar
+- **Pedido**: la hoja de operadores pide para "Chile" y "San Juan" el permiso "visualizar trabajos para informar al cliente". Ezequiel: "que los de una sucursal solo vean lo de su sucursal; solo los administradores, ambas".
+- **Qué se hizo**:
+  - Rol nuevo **Sucursal**, con la sucursal elegida (Av. Chile o San Juan). Va solo: no se combina con otros roles, porque con otro vería y cambiaría más.
+  - Ve todos los tableros y "Trabajos por cliente", pero solo los pedidos que se retiran en su sucursal. Si el cliente no eligió, cuenta la sucursal donde se produce el servicio (DTF Textil, DTF UV y TPU en San Juan; el resto en Av. Chile), igual que el aviso de "listo para retirar" (D-083).
+  - Solo consulta: ve el estado, el precio, la seña y la fecha de retiro. No mueve ni cambia pedidos, no descarga archivos (tampoco ve los links de WeTransfer o Drive del cliente) y no entra a Inicio, Conversaciones, Clientes, Pedidos, la campanita ni Configuración. Entra directo a "Trabajos por cliente" y tiene el desplegable de tableros en Producción. Un pedido de la otra sucursal no aparece ni se abre por link.
+  - Si el dueño le cambia el rol o la sucursal a alguien, el ERP lo toma al recargar, sin volver a iniciar sesión.
+  - La API lo frena por defecto: la sucursal solo entra a las rutas marcadas para consultar. Lo que se agregue después queda cerrado para ella sin hacer nada.
+  - El dueño ve las dos sucursales, como hasta ahora. Atención y Producción no cambian.
+  - En "Trabajos por cliente", el número del pedido ahora abre el pedido en su tablero (antes abría solo el tablero), para todos.
+- **Usuarios**: Chile y San Juan se crearon el 01/12 con rol Atención (era lo más parecido) y pasan a Sucursal con su sucursal cuando sale esto.
+- **Impacto**: migración `20261201190000_branch_role` (valor `BRANCH` en `UserRole` y `User.branch`). `POST`/`PATCH /admin/users` aceptan `branch`; `/auth/login` y `/auth/me` la devuelven.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

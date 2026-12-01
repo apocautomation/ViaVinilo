@@ -129,6 +129,27 @@ describe("Configuración: usuarios, roles y tableros (D-067)", () => {
   });
 });
 
+describe("Configuración: usuario de sucursal (D-133)", () => {
+  it("D-133: el rol Sucursal va solo y con la sucursal; al pasar a otro rol se borra; queda auditado", async () => {
+    const base = { name: "Sucursal Chile", email: "chile@viavinilo.test", password: "sucursal-chile-2026" };
+    expect((await as("owner").post("/admin/users", { ...base, roles: ["BRANCH"] })).status).toBe(422);
+    expect((await as("owner").post("/admin/users", { ...base, roles: ["BRANCH", "ATTENTION"], branch: "chile" })).status).toBe(422);
+    expect((await as("owner").post("/admin/users", { ...base, roles: ["BRANCH"], branch: "tucuman" })).status).toBe(400);
+    const res = await as("owner").post("/admin/users", { ...base, roles: ["BRANCH"], branch: "chile" });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ roles: ["BRANCH"], branch: "chile" });
+    expect(await prisma.user.findUniqueOrThrow({ where: { email: base.email } })).toMatchObject({ roles: ["BRANCH"], branch: "chile" });
+
+    const moved = await as("owner").patch(`/admin/users/${res.body.id}`, { branch: "san-juan" });
+    expect(moved.body.branch).toBe("san-juan");
+    expect((await as("owner").patch(`/admin/users/${res.body.id}`, { branch: null })).status).toBe(422);
+    // Al pasar a otro rol, la sucursal se borra.
+    expect((await as("owner").patch(`/admin/users/${res.body.id}`, { roles: ["ATTENTION"] })).body).toMatchObject({ roles: ["ATTENTION"], branch: null });
+    const audit = await prisma.auditLog.findFirst({ where: { entityId: res.body.id, action: "update" }, orderBy: { createdAt: "asc" } });
+    expect(audit?.after).toMatchObject({ branch: "san-juan" });
+  });
+});
+
 describe("Configuración: permiso para ver los totales (D-089)", () => {
   it("D-089: el dueño le da o le quita a un usuario el permiso de ver los totales en pesos; queda auditado", async () => {
     const created = await as("owner").post("/admin/users", { name: "Caja", email: "caja@viavinilo.test", roles: ["ATTENTION"], password: "caja-clave-2026" });

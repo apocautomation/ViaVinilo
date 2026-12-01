@@ -4,7 +4,7 @@ import { loginSchema, staffActivateSchema } from "@viavinilo/contracts";
 import { ZodBody } from "../common/zod";
 import { AuthService } from "./auth.service";
 import { StaffActivationService } from "./staff-activation.service";
-import { CurrentUser, Public, type AuthUser } from "./decorators";
+import { BranchCanRead, CurrentUser, Public, type AuthUser } from "./decorators";
 
 @Controller("auth")
 export class AuthController {
@@ -35,6 +35,7 @@ export class AuthController {
   }
 
   @Get("me")
+  @BranchCanRead()
   me(@CurrentUser() user: AuthUser) {
     return user;
   }

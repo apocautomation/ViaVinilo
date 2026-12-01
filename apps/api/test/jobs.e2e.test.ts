@@ -10,7 +10,7 @@ let app: INestApplication;
 let prisma: PrismaClient;
 let stopDb: () => Promise<void>;
 let baseUrl: string;
-const tokens = { owner: "", attention: "", production: "", latex: "", granFormato: "" };
+const tokens = { owner: "", attention: "", production: "", latex: "", granFormato: "", chile: "", sanJuan: "" };
 const sectors: Record<string, Sector> = {};
 let customerId: string;
 let reasonId: string;
@@ -86,7 +86,11 @@ beforeAll(async () => {
   const granFormato = await prisma.user.create({
     data: { email: "gf@vv.test", name: "Encargado Gran Formato", roles: ["PRODUCTION"], sectors: { create: { sectorId: sectors.GRAN_FORMATO!.id } } },
   });
+  const chile = await prisma.user.create({ data: { email: "chile@vv.test", name: "Sucursal Chile", roles: ["BRANCH"], branch: "chile" } });
+  const sanJuan = await prisma.user.create({ data: { email: "sanjuan@vv.test", name: "Sucursal San Juan", roles: ["BRANCH"], branch: "san-juan" } });
   const jwt = app.get(JwtService);
+  tokens.chile = await jwt.signAsync({ sub: chile.id });
+  tokens.sanJuan = await jwt.signAsync({ sub: sanJuan.id });
   tokens.latex = await jwt.signAsync({ sub: latex.id });
   tokens.granFormato = await jwt.signAsync({ sub: granFormato.id });
   tokens.owner = await jwt.signAsync({ sub: owner.id });
@@ -251,6 +255,75 @@ describe("sucursal de retiro (D-083)", () => {
     expect(audit?.after).toEqual({ pickupBranch: "chile" });
     expect((await http("production").patch(`/jobs/${job.id}/pickup`, { branch: "tucuman" })).status).toBe(400);
     expect((await http("production").patch(`/jobs/${job.id}/pickup`, { branch: null })).body.pickupBranch).toBeNull();
+  });
+});
+
+describe("usuario de sucursal (D-133)", () => {
+  type Card = { id: string; next: string | null; other: string[] };
+  const cardsOf = (body: { columns: { cards: Card[] }[] }) => body.columns.flatMap((c) => c.cards);
+
+  async function branchJobs() {
+    const c = await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Lucía", lastName: "Sucursal", searchText: "lucia sucursal" } });
+    const mk = (sector: string, pickupBranch: string | null) =>
+      prisma.jobOrder.create({ data: { customerId: c.id, sectorId: sectors[sector]!.id, status: "RECEIVED", source: "EMAIL", sourceMessageId: `<br-${++seq}@test>`, pickupBranch, externalLinks: ["https://wetransfer.test/x"] } });
+    return { customerId: c.id, dtfRaro: await mk("DTF", "otra"), dtfSinElegir: await mk("DTF", null), dtfEnChile: await mk("DTF", "chile"), latexEnSanJuan: await mk("LATEX", "san-juan"), latexSinElegir: await mk("LATEX", null) };
+  }
+
+  it("D-133: cada sucursal ve en los tableros solo los pedidos que se retiran ahí; sin elección, donde se produce", async () => {
+    const j = await branchJobs();
+    const sanJuanDtf = cardsOf((await http("sanJuan").get("/jobs/board?sector=DTF")).body).map((c) => c.id);
+    expect(sanJuanDtf).toContain(j.dtfSinElegir.id);
+    expect(sanJuanDtf).not.toContain(j.dtfEnChile.id);
+    const chileDtf = cardsOf((await http("chile").get("/jobs/board?sector=DTF")).body).map((c) => c.id);
+    expect(chileDtf).toContain(j.dtfEnChile.id);
+    expect(chileDtf).not.toContain(j.dtfSinElegir.id);
+    // Una sucursal que no existe cuenta como sin elegir: DTF es de San Juan.
+    expect(sanJuanDtf).toContain(j.dtfRaro.id);
+    expect(chileDtf).not.toContain(j.dtfRaro.id);
+    const chileGf = cardsOf((await http("chile").get("/jobs/board?sector=GRAN_FORMATO")).body).map((c) => c.id);
+    expect(chileGf).toContain(j.latexSinElegir.id);
+    expect(chileGf).not.toContain(j.latexEnSanJuan.id);
+    // El dueño ve las dos.
+    const ownerDtf = cardsOf((await http("owner").get("/jobs/board?sector=DTF")).body).map((c) => c.id);
+    expect(ownerDtf).toEqual(expect.arrayContaining([j.dtfSinElegir.id, j.dtfEnChile.id]));
+  });
+
+  it("D-133: la sucursal consulta el pedido sin acciones; el de la otra sucursal no lo abre", async () => {
+    const j = await branchJobs();
+    const own = await http("chile").get(`/jobs/${j.dtfEnChile.id}`);
+    expect(own.status).toBe(200);
+    expect(own.body).toMatchObject({ next: null, other: [], externalLinks: [] });
+    expect((await http("owner").get(`/jobs/${j.dtfEnChile.id}`)).body.externalLinks).toEqual(["https://wetransfer.test/x"]);
+    expect(cardsOf((await http("chile").get("/jobs/board?sector=DTF")).body).every((c) => c.next === null && c.other.length === 0)).toBe(true);
+    // El de la otra sucursal no se encuentra, con la misma regla que el tablero.
+    expect((await http("chile").get(`/jobs/${j.dtfSinElegir.id}`)).status).toBe(404);
+    expect(own.body.readOnly).toBe(true);
+    expect((await http("chile").get("/jobs/board?sector=DTF")).body.readOnly).toBe(true);
+    expect((await http("owner").get("/jobs/board?sector=DTF")).body.readOnly).toBe(false);
+  });
+
+  it("D-133: trabajos por cliente muestra solo los de su sucursal", async () => {
+    const j = await branchJobs();
+    const res = await http("sanJuan").get("/jobs/by-customer?search=lucia sucursal");
+    const mine = res.body.customers.find((g: { customer: { id: string } }) => g.customer.id === j.customerId);
+    const ids = mine.jobs.map((x: { id: string }) => x.id);
+    expect(ids.sort()).toEqual([j.dtfRaro.id, j.dtfSinElegir.id, j.latexEnSanJuan.id].sort());
+  });
+
+  it("D-133: la sucursal no cambia nada, no descarga archivos y no entra a otras pantallas", async () => {
+    const j = await branchJobs();
+    const id = j.dtfEnChile.id;
+    expect((await http("chile").post(`/jobs/${id}/transition`, { to: "QUOTED", quotedAmount: "1000" })).status).toBe(403);
+    expect((await http("chile").patch(`/jobs/${id}/pickup`, { branch: "san-juan" })).status).toBe(403);
+    expect((await http("chile").patch(`/jobs/${id}/measure`, { measure: "1 x 1" })).status).toBe(403);
+    expect((await http("chile").get(`/jobs/${id}/files/x`)).status).toBe(403);
+    for (const url of ["/jobs/summary", "/jobs", "/conversations", "/customers", "/admin/users", "/notifications"]) {
+      expect((await http("chile").get(url)).status, url).toBe(403);
+    }
+    const me = await http("chile").get("/auth/me");
+    expect(me.body).toMatchObject({ roles: ["BRANCH"], branch: "chile" });
+    expect((await http("chile").get("/sectors")).status).toBe(200);
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id } })).status).toBe("RECEIVED");
   });
 });
 

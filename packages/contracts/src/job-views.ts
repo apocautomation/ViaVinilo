@@ -81,11 +81,15 @@ export interface Board {
   /** Materiales de los tableros que se ven (D-095). */
   variants: VariantRef[];
   columns: BoardColumn[];
+  /** La sucursal consulta sin cambiar nada (D-133): sin arrastrar, asignar máquina ni descargar. */
+  readOnly: boolean;
 }
 
 /** Pedido completo para el panel del tablero (`GET /jobs/:id`, D-079). */
 export interface JobDetail {
   id: string;
+  /** La sucursal consulta el pedido sin cambiarlo (D-133). */
+  readOnly: boolean;
   label: string;
   /** D-109: "SET-000002"; sin opción, igual al VV-. */
   code: string;

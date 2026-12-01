@@ -45,6 +45,8 @@ export interface CardContext {
   busy: boolean;
   dragging: boolean;
   isOwner: boolean;
+  /** La sucursal consulta sin cambiar nada (D-133): no arrastra, no asigna máquina ni descarga. */
+  readOnly: boolean;
   /** Pasos de la secuencia del tablero, para la barra de avance. */
   flow: readonly JobStatus[];
   machines: readonly MachineRef[];
@@ -62,6 +64,7 @@ const depositLabel = (card: BoardCard) =>
   `Esperando seña${card.depositAmount ? ` de ${depositAmount(card)}` : ""}`;
 
 function dragProps(card: BoardCard, ctx: CardContext) {
+  if (ctx.readOnly) return {};
   return {
     draggable: true,
     "aria-busy": ctx.busy,
@@ -195,11 +198,11 @@ function FullCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
       {card.description && <div className="desc">{card.description}</div>}
       <StepsBar flow={ctx.flow} step={ctx.flow.indexOf(card.status)} />
       <CardChips card={card} grouped={ctx.grouped} />
-      {active && (
+      {active && !ctx.readOnly && (
         <MachineSelect card={card} machines={ctx.machines} disabled={ctx.busy} onChange={ctx.onAssign} />
       )}
       {card.status === "RECEIVED" && <ReceivedFileCheck card={card} />}
-      {card.fileCount > 0 && DOWNLOADABLE.includes(card.status) && (
+      {card.fileCount > 0 && DOWNLOADABLE.includes(card.status) && !ctx.readOnly && (
         <button className="btn btn-ghost" onClick={ctx.onDownload}>
           <Download size={14} aria-hidden /> Descargar archivo
         </button>

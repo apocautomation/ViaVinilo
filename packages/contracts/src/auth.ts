@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { isPickupBranch, type PickupBranch } from "./pickup";
 
-/** Roles mínimos de la E1 (D-017). Coincide con el enum `UserRole` de Prisma. */
-export const USER_ROLES = ["OWNER", "PRODUCTION", "ATTENTION"] as const;
+/** Roles de la E1 (D-017, D-133). Coincide con el enum `UserRole` de Prisma. */
+export const USER_ROLES = ["OWNER", "PRODUCTION", "ATTENTION", "BRANCH"] as const;
 export const userRoleSchema = z.enum(USER_ROLES);
 export type UserRole = z.infer<typeof userRoleSchema>;
 
@@ -9,7 +10,21 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
   OWNER: "Dueño",
   PRODUCTION: "Producción",
   ATTENTION: "Atención",
+  BRANCH: "Sucursal",
 };
+
+/** D-133: usuario de una sucursal, que solo consulta pedidos. */
+export const isBranchUser = (user: { roles: readonly UserRole[] }) => user.roles.includes("BRANCH");
+
+/**
+ * D-133: el usuario de una sucursal solo consulta los pedidos que se retiran ahí, para informar al
+ * cliente. Ese rol va solo (combinado con otro vería y cambiaría más) y con la sucursal elegida.
+ */
+export function branchRoleError(roles: readonly UserRole[], branch: string | null | undefined): string | null {
+  if (!isBranchUser({ roles })) return null;
+  if (roles.length > 1) return "El rol Sucursal va solo: es para consultar y no se combina con otros";
+  return isPickupBranch(branch) ? null : "Elegí la sucursal";
+}
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("El email no es válido"),
@@ -61,4 +76,6 @@ export interface SessionUser {
   email: string;
   name: string;
   roles: UserRole[];
+  /** Sucursal del usuario con rol Sucursal (D-133); null para el resto. */
+  branch: PickupBranch | null;
 }

@@ -1,17 +1,35 @@
 import { ForbiddenException, Injectable } from "@nestjs/common";
-import type { JobStatus } from "@prisma/client";
+import type { JobStatus, Prisma } from "@prisma/client";
+import { PICKUP_BRANCHES, SAN_JUAN_SECTORS, isBranchUser } from "@viavinilo/contracts";
 import type { AuthUser } from "../auth/decorators";
 import { PrismaService } from "../prisma/prisma.service";
 
 /**
+ * D-133: pedidos que ve un usuario de sucursal: los que se retiran ahí o, sin elección, los de los
+ * servicios que se producen ahí (la misma regla que `jobBranch`). Es la única regla: tableros, trabajos por
+ * cliente y el detalle del pedido la usan. Sin sucursal cargada, ninguno. Para el resto, sin filtro ({}).
+ */
+export function branchJobsWhere(user: AuthUser): Prisma.JobOrderWhereInput {
+  if (!isBranchUser(user)) return {};
+  if (!user.branch) return { id: { in: [] } };
+  const code = user.branch === "san-juan" ? { in: [...SAN_JUAN_SECTORS] } : { notIn: [...SAN_JUAN_SECTORS] };
+  const unchosen = { OR: [{ pickupBranch: null }, { pickupBranch: { notIn: [...PICKUP_BRANCHES] } }] };
+  return { OR: [{ pickupBranch: user.branch }, { AND: [unchosen, { sector: { code } }] }] };
+}
+
+/** Dueño, atención y sucursal ven todos los tableros y todos sus pasos. */
+const seesAllBoards = (user: AuthUser) => user.roles.some((r) => r === "OWNER" || r === "ATTENTION" || r === "BRANCH");
+
+/**
  * Producción solo ve y mueve las órdenes de su(s) sector(es) (D-017). Dueño y atención ven todos.
+ * La sucursal ve todos los tableros, pero solo los pedidos que se retiran ahí (D-133).
  */
 @Injectable()
 export class SectorAccess {
   constructor(private readonly prisma: PrismaService) {}
 
   async allowedSectorIds(user: AuthUser): Promise<string[] | "all"> {
-    if (user.roles.includes("OWNER") || user.roles.includes("ATTENTION")) return "all";
+    if (seesAllBoards(user)) return "all";
     const rows = await this.prisma.userSector.findMany({ where: { userId: user.id }, select: { sectorId: true } });
     const own = rows.map((r) => r.sectorId);
     if (!own.length) return own;
@@ -25,7 +43,7 @@ export class SectorAccess {
    * (de "Archivo recibido" a "Impreso") y quien calandra. null: ve todos (dueño, atención o sin elegir).
    */
   async visibleStatuses(user: AuthUser): Promise<JobStatus[] | null> {
-    if (user.roles.includes("OWNER") || user.roles.includes("ATTENTION")) return null;
+    if (seesAllBoards(user)) return null;
     const row = await this.prisma.user.findUnique({ where: { id: user.id }, select: { stages: true } });
     return row?.stages.length ? row.stages : null;
   }

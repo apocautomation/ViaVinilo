@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { userRoleSchema, type UserRole } from "./auth";
 import { jobStatusSchema } from "./job-status";
+import { pickupBranchSchema } from "./pickup";
 
 /**
  * Configuración del ERP (D-067): usuarios con sus roles y tableros, máquinas, motivos de error y
- * avisos de la campanita. Los roles son los tres de la E1 (D-017); la matriz de permisos a medida es
+ * avisos de la campanita. Los roles son los de la E1 (D-017, D-133); la matriz de permisos a medida es
  * de la E3.
  */
 
@@ -24,6 +25,8 @@ export const createUserSchema = z.object({
   stages: z.array(jobStatusSchema).default([]),
   /** Puede ver los totales en pesos de Inicio (D-089). El dueño los ve siempre. */
   canSeeBilling: z.boolean().default(false),
+  /** Sucursal cuyos pedidos consulta (solo el rol Sucursal, D-133). */
+  branch: pickupBranchSchema.nullable().default(null),
   /**
    * D-114: sin contraseña, el sistema le manda un mail con un link para que la cree la persona (lo
    * recomendado: nadie más la conoce). Con contraseña, se la pasa el dueño en persona.
@@ -39,6 +42,7 @@ export const updateUserSchema = z
     roles: rolesSchema,
     sectorIds: sectorIdsSchema,
     stages: z.array(jobStatusSchema),
+    branch: pickupBranchSchema.nullable(),
     canSeeBilling: z.boolean(),
     active: z.boolean(),
   })
@@ -64,6 +68,11 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     "Clientes: altas, aprobar o rechazar, editar e invitar a la app",
     "Pedidos de todos los tableros: ver, cotizar y mover, con el precio de cada uno",
     "No ve los totales vendidos de Inicio, salvo que el dueño le dé ese permiso",
+  ],
+  BRANCH: [
+    "Consultar los pedidos que se retiran en su sucursal, para informar al cliente",
+    "Tableros y trabajos por cliente, con el estado, el precio y la fecha de retiro",
+    "No mueve ni cambia pedidos, no descarga archivos y no ve conversaciones ni clientes",
   ],
   PRODUCTION: ["Ver y mover los pedidos de sus tableros", "Descargar el archivo del pedido y corregir la medida", "Asignar la máquina"],
 };

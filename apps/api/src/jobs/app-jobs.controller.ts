@@ -12,11 +12,10 @@ import {
   CUSTOMER_EDITABLE,
   DEFAULT_ALERT_SETTINGS,
   DEFAULT_BRANCH_CONTACTS,
-  defaultPickupBranch,
+  jobBranch,
   formatBytes,
   formatJobNumber,
   isCustomerEditable,
-  isPickupBranch,
   jobEditSchema,
   MAX_UPLOAD_BYTES,
   PICKUP_LABELS,
@@ -89,7 +88,7 @@ export class AppJobsService {
       depositPaid: job.depositPaidAt !== null,
       readyAt: job.estimatedReadyAt,
       /** Dónde lo retira (D-083): lo que eligió o, si no eligió, la sucursal del servicio. */
-      pickup: PICKUP_LABELS[isPickupBranch(job.pickupBranch) ? job.pickupBranch : defaultPickupBranch(job.sector.code)],
+      pickup: PICKUP_LABELS[jobBranch({ pickupBranch: job.pickupBranch, sectorCode: job.sector.code })],
       canCancel: isCustomerEditable(job.status),
       /** "Modificar este pedido" (D-120): en las mismas etapas en que se puede cancelar. */
       canEdit: isCustomerEditable(job.status),

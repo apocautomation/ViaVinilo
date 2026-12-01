@@ -14,6 +14,7 @@ import {
   checkTransition,
   formatJobCode,
   formatJobNumber,
+  isBranchUser,
   normalizeSearch,
   parseJobCode,
   parseJobNumber,
@@ -24,7 +25,7 @@ import { AuditService } from "../audit/audit.service";
 import type { AuthUser } from "../auth/decorators";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../files/storage.service";
-import { SectorAccess } from "./sector-access";
+import { SectorAccess, branchJobsWhere } from "./sector-access";
 
 const BUSINESS_TZ = "America/Argentina/Salta";
 
@@ -134,8 +135,9 @@ export class JobsService {
     return sector;
   }
 
-  private toCard(row: CardRow, sequence: JobStatus[], sameMaterial: Map<string, number>) {
-    const allowed = allowedTransitions({ sequence, status: row.status, depositRequired: row.depositRequired });
+  /** `readOnly`: la sucursal consulta sin acciones (D-133). */
+  private toCard(row: CardRow, sequence: JobStatus[], sameMaterial: Map<string, number>, readOnly: boolean) {
+    const allowed = readOnly ? { next: null, other: [] } : allowedTransitions({ sequence, status: row.status, depositRequired: row.depositRequired });
     const name = [row.customer.firstName, row.customer.lastName].filter(Boolean).join(" ");
     return {
       id: row.id,
@@ -354,7 +356,7 @@ export class JobsService {
    */
   async byCustomer(user: AuthUser, q: { search?: string; pickup?: string; several?: boolean; page?: number; pageSize?: number }) {
     const allowed = await this.access.allowedSectorIds(user);
-    const where: Prisma.JobOrderWhereInput = { deletedAt: null, status: { notIn: ["DELIVERED", "CANCELLED"] } };
+    const where: Prisma.JobOrderWhereInput = { deletedAt: null, status: { notIn: ["DELIVERED", "CANCELLED"] }, AND: [branchJobsWhere(user)] };
     if (allowed !== "all") where.sectorId = { in: allowed };
     if (q.search) {
       const digits = q.search.replace(/\D/g, "");
@@ -452,6 +454,8 @@ export class JobsService {
     const only = query.service ? family.find((f) => f.code === query.service) : undefined;
     if (query.service && !only) throw new NotFoundException("Ese servicio no es de este tablero");
 
+    // D-133: la sucursal ve solo lo suyo; cada filtro que se sume va a esta lista, así no se pierde.
+    const and: Prisma.JobOrderWhereInput[] = [branchJobsWhere(user)];
     const where: Prisma.JobOrderWhereInput = {
       sectorId: only ? only.id : { in: family.map((f) => f.id) },
       deletedAt: null,
@@ -463,6 +467,7 @@ export class JobsService {
       ...(query.machineId ? { machineId: query.machineId } : {}),
       ...(query.materialId ? { materialProductId: query.materialId } : {}),
       ...(query.variant ? { variant: { code: query.variant } } : {}),
+      AND: and,
     };
     if (query.date) {
       const from = new Date(`${query.date}T00:00:00-03:00`);
@@ -472,17 +477,15 @@ export class JobsService {
       // D-109: "SET-000002" también se busca por el número.
       const n = parseJobNumber(query.q) ?? parseJobCode(query.q)?.number ?? (/^\d+$/.test(query.q.trim()) ? Number(query.q.trim()) : null);
       const terms = normalizeSearch(query.q).split(" ").filter(Boolean);
-      where.AND = [
-        {
-          OR: [
-            ...(n ? [{ number: n }, { customer: { customerNumber: n } }] : []),
-            { customer: { AND: terms.map((t) => ({ searchText: { contains: t } })) } },
-            { customer: { emails: { some: { email: { contains: query.q.trim().toLowerCase() } } } } },
-            // D-095: también por el código o el nombre del material ("SET", "glitter").
-            { variant: { OR: [{ code: query.q.trim().toUpperCase() }, { name: { contains: query.q.trim(), mode: "insensitive" } }] } },
-          ],
-        },
-      ];
+      and.push({
+        OR: [
+          ...(n ? [{ number: n }, { customer: { customerNumber: n } }] : []),
+          { customer: { AND: terms.map((t) => ({ searchText: { contains: t } })) } },
+          { customer: { emails: { some: { email: { contains: query.q.trim().toLowerCase() } } } } },
+          // D-095: también por el código o el nombre del material ("SET", "glitter").
+          { variant: { OR: [{ code: query.q.trim().toUpperCase() }, { name: { contains: query.q.trim(), mode: "insensitive" } }] } },
+        ],
+      });
     }
 
     // D-124: un usuario de producción puede ver solo algunos pasos (en Calandrado, el que imprime o el que calandra).
@@ -511,7 +514,8 @@ export class JobsService {
     const all: JobStatus[] = [...sequence];
     all.splice(1, 0, "FILE_ERROR");
     const columns = visible ? all.filter((c) => visible.includes(c)) : all;
-    const cards = rows.map((r) => this.toCard(r, sequence, sameMaterial));
+    const readOnly = isBranchUser(user);
+    const cards = rows.map((r) => this.toCard(r, sequence, sameMaterial, readOnly));
 
     return {
       sector: { id: sector.id, code: sector.code, name: sector.name },
@@ -543,6 +547,7 @@ export class JobsService {
         return [column(status, JOB_STATUS_LABELS[status], own)];
       }),
       version: await this.version(sector.id),
+      readOnly,
     };
   }
 
@@ -613,7 +618,8 @@ export class JobsService {
 
   async detail(user: AuthUser, id: string) {
     const job = await this.prisma.jobOrder.findFirst({
-      where: { id, deletedAt: null },
+      // D-133: un pedido de la otra sucursal no se encuentra.
+      where: { id, deletedAt: null, AND: [branchJobsWhere(user)] },
       include: {
         ...cardInclude,
         sector: { include: { stages: { orderBy: { position: "asc" } } } },
@@ -630,7 +636,8 @@ export class JobsService {
     const rootId = job.sector.parentId ?? job.sector.id;
     const family = await this.family(user, rootId).catch(() => []);
     return {
-      ...this.toCard(job, sequence, new Map()),
+      ...this.toCard(job, sequence, new Map(), isBranchUser(user)),
+      readOnly: isBranchUser(user),
       sector: { id: job.sector.id, code: job.sector.code, name: job.sector.name },
       /** Materiales del tablero del pedido, para elegir o corregir (D-095). */
       variants: await this.prisma.sectorVariant.findMany({
@@ -641,7 +648,8 @@ export class JobsService {
       /** Tablero y sub-servicios entre los que se puede mover el pedido (D-082). */
       services: family.length > 1 ? family.map((f) => ({ code: f.code, name: f.id === rootId ? `${f.name} (sin sub-servicio)` : f.name })) : [],
       requestedSpecs: job.requestedSpecs,
-      externalLinks: job.externalLinks,
+      // D-133: la sucursal no descarga archivos, tampoco por los links de WeTransfer o Drive del cliente.
+      externalLinks: isBranchUser(user) ? [] : job.externalLinks,
       files: job.files.map((f) => ({ ...f, sizeBytes: Number(f.sizeBytes) })),
       events: job.events.map((e) => ({
         id: e.id,

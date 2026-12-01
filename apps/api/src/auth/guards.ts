@@ -1,13 +1,15 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { JwtService } from "@nestjs/jwt";
-import type { UserRole } from "@viavinilo/contracts";
+import { isBranchUser, type UserRole } from "@viavinilo/contracts";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   CUSTOMER_TOKEN_KIND,
   IS_CUSTOMER_ROUTE,
+  BRANCH_READ,
   IS_PUBLIC,
   ROLES,
+  toAuthUser,
   type AuthCustomer,
   type AuthUser,
 } from "./decorators";
@@ -66,7 +68,7 @@ export class JwtAuthGuard implements CanActivate {
     const user = await this.prisma.user.findFirst({ where: { id: sub, active: true, deletedAt: null } });
     if (!user) throw new UnauthorizedException("Tu usuario no está activo");
 
-    req.user = { id: user.id, email: user.email, name: user.name, roles: user.roles } satisfies AuthUser;
+    req.user = toAuthUser(user);
     return true;
   }
 }
@@ -80,8 +82,14 @@ export class RolesGuard implements CanActivate {
       ctx.getHandler(),
       ctx.getClass(),
     ]);
-    if (!required?.length) return true;
     const user: AuthUser | undefined = ctx.switchToHttp().getRequest().user;
+    // D-133: la sucursal solo consulta; antes de mirar los roles pedidos, porque casi todo el ERP no los pide.
+    if (user && isBranchUser(user)) {
+      const readable = this.reflector.getAllAndOverride<boolean>(BRANCH_READ, [ctx.getHandler(), ctx.getClass()]);
+      if (readable) return true;
+      throw new ForbiddenException("Tu usuario es para consultar pedidos: no puede hacer esto");
+    }
+    if (!required?.length) return true;
     if (!user) return false;
     if (user.roles.includes("OWNER") || required.some((r) => user.roles.includes(r))) return true;
     throw new ForbiddenException("No tenés permiso para hacer esto");

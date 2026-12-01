@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isBranchUser } from "@viavinilo/contracts";
 import { api, ApiError, getUser } from "../lib/api";
 
 /** El mensaje de un error para mostrarlo en pantalla. */
@@ -42,4 +43,14 @@ export function useIsOwner(): boolean | null {
   const [isOwner, setIsOwner] = useState<boolean | null>(null);
   useEffect(() => setIsOwner(getUser()?.roles.includes("OWNER") ?? false), []);
   return isOwner;
+}
+
+/** Si quien entró es una sucursal, que solo consulta pedidos (D-133). False hasta montar. */
+export function useIsBranch(): boolean {
+  const [isBranch, setIsBranch] = useState(false);
+  useEffect(() => {
+    const user = getUser();
+    setIsBranch(user ? isBranchUser(user) : false);
+  }, []);
+  return isBranch;
 }
