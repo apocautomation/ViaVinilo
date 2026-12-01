@@ -136,6 +136,22 @@ describe("Conversaciones: chat de la app y mails en un solo hilo (D-045)", () =>
     expect((await prisma.conversation.findUniqueOrThrow({ where: { id: conv.id } })).receiptAt).toBeNull();
   });
 
+  it("D-132: con el chat en Comprobante recibido, el pedido con la seña pendiente lo muestra; desde el chat se abre el pedido", async () => {
+    const job = await prisma.jobOrder.create({ data: { customerId, sectorId: dtfId, status: "QUOTED", source: "COUNTER", quotedAmount: "200000", depositRequired: true, depositAmount: "100000" } });
+    const pago = await prisma.jobOrder.create({ data: { customerId, sectorId: dtfId, status: "QUOTED", source: "COUNTER", quotedAmount: "5000" } });
+    const before = await as("owner").get(`/jobs/${job.id}`);
+    expect(before.body.receiptAt).toBeNull();
+    await as("customer").post("/app/chat", { text: "Ya transferí la seña" });
+    expect((await as("owner").get(`/jobs/${job.id}`)).body.receiptAt).not.toBeNull();
+    // Sin seña pendiente no hay nada que revisar.
+    expect((await as("owner").get(`/jobs/${pago.id}`)).body.receiptAt).toBeNull();
+    const conv = await prisma.conversation.findFirstOrThrow({ where: { customer: { id: customerId } } });
+    const thread = await as("attention").get(`/conversations/${conv.id}`);
+    expect(thread.body.jobs.find((j: { id: string }) => j.id === job.id).sector).toEqual({ name: "DTF", boardCode: "DTF" });
+    await as("attention").post(`/conversations/${conv.id}/messages`, { text: "Gracias, ya lo registramos", channel: "APP" });
+    await prisma.jobOrder.updateMany({ where: { id: { in: [job.id, pago.id] } }, data: { deletedAt: new Date() } });
+  });
+
   it("D-045: producción no ve la bandeja y un cliente no puede entrar a la del ERP", async () => {
     expect((await as("production").get("/conversations")).status).toBe(403);
     expect((await as("customer").get("/conversations")).status).toBe(401);

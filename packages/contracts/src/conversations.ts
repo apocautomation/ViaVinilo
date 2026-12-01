@@ -94,5 +94,5 @@ export interface ConversationThread {
   contactEmail: string | null;
   contactName: string | null;
   messages: ConversationMessage[];
-  jobs: { id: string; label: string; status: JobStatus; description: string | null; quotedAmount: string | null; sector: { name: string } }[];
+  jobs: { id: string; label: string; status: JobStatus; description: string | null; quotedAmount: string | null; sector: { name: string; boardCode: string } }[];
 }

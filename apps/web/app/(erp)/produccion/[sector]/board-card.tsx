@@ -1,5 +1,5 @@
 import type { DragEvent } from "react";
-import { Clock, Download, Paperclip } from "lucide-react";
+import { Clock, Download, Paperclip, ReceiptText } from "lucide-react";
 import { Select } from "../../select";
 import {
   isPickupBranch,
@@ -125,6 +125,7 @@ function CompactCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
           <CompactMarks card={card} />
         </span>
         {card.description && <CompactDescription card={card} />}
+        {card.receiptAt && <ReceiptLine />}
       </div>
       <NextButton
         next={card.next}
@@ -133,6 +134,15 @@ function CompactCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
         onClick={() => ctx.onIntent(nextIntent(card))}
       />
     </article>
+  );
+}
+
+/** D-132: el cliente mandó un comprobante: hay que revisarlo y registrar la seña o el pago. */
+function ReceiptLine() {
+  return (
+    <span className="receipt-line" title="El cliente mandó un comprobante: revisalo en Conversaciones y registrá el pago">
+      <ReceiptText size={13} aria-hidden /> Comprobante recibido
+    </span>
   );
 }
 
@@ -249,6 +259,11 @@ function MoneyChips({ card }: { card: BoardCard }) {
     <>
       {card.quotedAmount && <span className="chip chip-brand">{ars.format(Number(card.quotedAmount))}</span>}
       {waitingDeposit(card) && <span className="chip chip-warn">{depositLabel(card)}</span>}
+      {card.receiptAt && (
+        <span className="chip chip-receipt">
+          <ReceiptText size={12} aria-hidden /> Comprobante recibido
+        </span>
+      )}
     </>
   );
 }

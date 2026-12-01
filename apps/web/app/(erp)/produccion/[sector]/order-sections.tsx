@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Link from "next/link";
 import { MailBody } from "../../mail-body";
 import { pickupDays, typedHour } from "./pickup-days";
 import { Select } from "../../select";
@@ -125,6 +126,16 @@ function MoneyRows({ job }: { job: JobDetail }) {
           <dd>
             {job.depositAmount ? `${ars.format(Number(job.depositAmount))} · ` : ""}
             {job.depositPaidAt ? "recibida" : "pendiente"}
+          </dd>
+        </>
+      )}
+      {job.receiptAt && (
+        <>
+          <dt>Comprobante</dt>
+          <dd>
+            {/* D-132: el cliente lo mandó por el chat o por mail; se mira en Conversaciones. */}
+            <span className="chip chip-receipt">Recibido {when.format(new Date(job.receiptAt))}</span>{" "}
+            <Link href="/ventas/conversaciones">Ver en Conversaciones</Link>
           </dd>
         </>
       )}

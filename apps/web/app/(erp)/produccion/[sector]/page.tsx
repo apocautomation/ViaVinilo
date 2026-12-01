@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { BoardCard, JobStatus, MachineRef, SectorRef } from "@viavinilo/contracts";
 import { Help } from "../../help";
 import { dropIntent, flowOf } from "./board-rules";
@@ -108,6 +108,12 @@ export default function BoardPage() {
   const drag = useCardDrag();
   const { dragging } = drag;
   const { orderOf, setOrder } = useColumnOrders();
+  const { setPanel } = b;
+  // D-132: "/produccion/DTF?pedido=<id>" (desde Conversaciones) abre ese pedido.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("pedido");
+    if (id) setPanel({ id, mode: "view" });
+  }, [setPanel]);
 
   const columns = b.board?.columns ?? [];
   const total = columns.reduce((n, c) => n + c.cards.length, 0);

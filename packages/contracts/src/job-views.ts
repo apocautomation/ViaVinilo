@@ -46,6 +46,8 @@ export interface BoardCard {
   depositRequired: boolean;
   depositAmount: string | null;
   depositPaidAt: string | null;
+  /** D-132: comprobante de pago para revisar (el chat del cliente está "Comprobante recibido"). */
+  receiptAt: string | null;
   estimatedReadyAt: string | null;
   /** Sucursal donde retira (D-083). */
   pickupBranch: string | null;
@@ -101,6 +103,8 @@ export interface JobDetail {
   depositRequired: boolean;
   depositAmount: string | null;
   depositPaidAt: string | null;
+  /** D-132: comprobante de pago para revisar. */
+  receiptAt: string | null;
   estimatedReadyAt: string | null;
   pickupBranch: string | null;
   fileCheck: FileCheckSummary | null;
