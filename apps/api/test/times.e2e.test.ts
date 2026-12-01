@@ -110,6 +110,13 @@ describe("panel de tiempos (SPEC E1.6, D-070)", () => {
     expect(res.totals).toMatchObject({ open: 3, delayed: 1 });
   });
 
+  it("D-134: con una sucursal, los demorados son solo los de esa sucursal", async () => {
+    // El demorado es de DTF, que se produce y se retira en San Juan.
+    expect((await get("owner", "/jobs/times?branch=san-juan")).body.delayed).toHaveLength(1);
+    expect((await get("owner", "/jobs/times?branch=chile")).body.delayed).toHaveLength(0);
+    expect((await get("owner", "/jobs/times?branch=tucuman")).status).toBe(400);
+  });
+
   it("E1.6: el límite de demora es configurable por el dueño", async () => {
     await request(app.getHttpServer())
       .put("/admin/alerts")

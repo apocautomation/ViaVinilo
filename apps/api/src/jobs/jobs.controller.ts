@@ -30,6 +30,8 @@ const summarySchema = z.object({
   to: day.optional(),
   /** Un tablero (incluye sus sub-servicios). */
   sector: sectorCodeSchema.optional(),
+  /** D-134: solo los pedidos de una sucursal. */
+  branch: pickupBranchSchema.optional(),
 });
 const byCustomerSchema = z.object({
   search: z.string().trim().max(100).optional(),
@@ -64,7 +66,7 @@ export class JobsController {
 
   /** Resumen de Inicio (D-089): números del período y foto del taller, con totales en pesos si el usuario puede verlos. */
   @Get("summary")
-  summary(@ZodQuery(summarySchema) query: { from?: string; to?: string; sector?: string }, @CurrentUser() user: AuthUser) {
+  summary(@ZodQuery(summarySchema) query: z.output<typeof summarySchema>, @CurrentUser() user: AuthUser) {
     return this.jobs.summary(user, query);
   }
 

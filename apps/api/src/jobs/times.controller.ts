@@ -1,6 +1,6 @@
 import { Controller, Get, Injectable } from "@nestjs/common";
-import type { JobStatus, Prisma } from "@prisma/client";
-import { ALERTS_SETTING_KEY, alertSettingsSchema, DEFAULT_ALERT_SETTINGS, elapsedMs, formatJobNumber, type AlertSettings } from "@viavinilo/contracts";
+import type { JobStatus } from "@prisma/client";
+import { ALERTS_SETTING_KEY, alertSettingsSchema, DEFAULT_ALERT_SETTINGS, elapsedMs, formatJobNumber, pickupBranchSchema, type AlertSettings, type PickupBranch } from "@viavinilo/contracts";
 import { z } from "zod";
 import { CurrentUser, type AuthUser } from "../auth/decorators";
 import { readSetting } from "../common/settings";
@@ -8,7 +8,11 @@ import { ZodQuery } from "../common/zod";
 import { PrismaService } from "../prisma/prisma.service";
 import { SectorAccess } from "./sector-access";
 
-const timesQuerySchema = z.object({ days: z.coerce.number().int().min(1).max(90).default(14) });
+const timesQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(90).default(14),
+  /** D-134: solo los pedidos de una sucursal (Inicio). */
+  branch: pickupBranchSchema.optional(),
+});
 
 /** Estados en los que un pedido ya no espera nada del taller. */
 const CLOSED: JobStatus[] = ["DELIVERED", "CANCELLED"];
@@ -37,9 +41,9 @@ export class TimesService {
     return readSetting(this.prisma, ALERTS_SETTING_KEY, alertSettingsSchema, DEFAULT_ALERT_SETTINGS);
   }
 
-  async panel(user: AuthUser, days: number, now = new Date()) {
+  async panel(user: AuthUser, { days, branch }: { days: number; branch?: PickupBranch }, now = new Date()) {
     const allowed = await this.access.allowedSectorIds(user);
-    const scope: Prisma.JobOrderWhereInput = { deletedAt: null, ...(allowed === "all" ? {} : { sectorId: { in: allowed } }) };
+    const scope = await this.access.jobScope(user, branch);
     const since = new Date(now.getTime() - days * 24 * HOUR);
     const { delayedHours, businessHoursOnly } = await this.settings();
 
@@ -139,8 +143,8 @@ export class TimesController {
   constructor(private readonly times: TimesService) {}
 
   @Get()
-  panel(@ZodQuery(timesQuerySchema) query: { days: number }, @CurrentUser() user: AuthUser) {
-    return this.times.panel(user, query.days);
+  panel(@ZodQuery(timesQuerySchema) query: z.output<typeof timesQuerySchema>, @CurrentUser() user: AuthUser) {
+    return this.times.panel(user, query);
   }
 
   /** Desde cuántas horas en el mismo paso un pedido cuenta como demorado (lo usa también Inicio). */

@@ -1783,6 +1783,15 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Usuarios**: Chile y San Juan se crearon el 01/12 con rol Atención (era lo más parecido) y pasan a Sucursal con su sucursal cuando sale esto.
 - **Impacto**: migración `20261201190000_branch_role` (valor `BRANCH` en `UserRole` y `User.branch`). `POST`/`PATCH /admin/users` aceptan `branch`; `/auth/login` y `/auth/me` la devuelven.
 
+### D-134 · 01/12/2026 · Ezequiel · Inicio por sucursal
+- **Pedido**: "un administrador estaría bueno que vea todo o tenga un select en Inicio que pueda poner solo los datos de una sucursal".
+- **Qué se hizo**: Inicio suma el desplegable **Las dos sucursales / Sucursal Av. Chile / Sucursal San Juan**. Con una sucursal elegida, todo cuenta solo sus pedidos: los del taller ahora, los pedidos en curso por sector, los números y los totales en pesos del período, y los demorados. La regla es la misma de D-133: donde se retira o, si no se eligió, donde se produce el servicio.
+- **Conversaciones**: no se filtran, porque un chat es del cliente y no de una sucursal.
+- **También se confirmó** (Ezequiel, mismo día):
+  - Conversaciones sigue sin asignación: Dueño y Atención ven todos los chats.
+  - "Ve totales en pesos" es solo para los totales de Inicio. Quien tiene los pasos Cotizado y Seña recibida ve y carga el precio de cada pedido de su tablero (D-114).
+- **Impacto**: `GET /jobs/summary` y `GET /jobs/times` aceptan `branch` (`chile` o `san-juan`). Sin migración.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
