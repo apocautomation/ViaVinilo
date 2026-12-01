@@ -10,6 +10,7 @@ import { Column } from "./board-column";
 import { BoardToolbar } from "./board-toolbar";
 import type { CardContext } from "./board-card";
 import { OrderPanel } from "./order-panel";
+import { useColumnOrders } from "./column-order";
 import { useBoard, type BoardState } from "./use-board";
 
 function BoardHeader({ name, live, total }: { name: string | undefined; live: boolean; total: number }) {
@@ -106,6 +107,7 @@ export default function BoardPage() {
   const b = useBoard(sector);
   const drag = useCardDrag();
   const { dragging } = drag;
+  const { orderOf, setOrder } = useColumnOrders();
 
   const columns = b.board?.columns ?? [];
   const total = columns.reduce((n, c) => n + c.cards.length, 0);
@@ -138,6 +140,8 @@ export default function BoardPage() {
               if (dragging) b.apply(dragging, dropIntent(dragging, col.status, b.isOwner));
             }}
             cardContext={cardContext}
+            order={orderOf(col.key)}
+            onOrder={(o) => setOrder(col.key, o)}
           />
         ))}
       </main>

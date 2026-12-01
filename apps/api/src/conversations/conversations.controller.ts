@@ -130,10 +130,10 @@ export class AppChatController {
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_UPLOAD_BYTES } }))
   upload(
     @UploadedFile() file: UploadedFileLike | undefined,
-    @ZodBody(appUploadSchema) body: { sector?: SectorCode; job?: number; variant?: string; note?: string; pickupBranch?: PickupBranch; widthCm?: number; heightCm?: number; copies?: number },
+    @ZodBody(appUploadSchema) body: { kind: "job" | "receipt"; sector?: SectorCode; job?: number; variant?: string; note?: string; pickupBranch?: PickupBranch; widthCm?: number; heightCm?: number; copies?: number },
     @CurrentCustomer() customer: AuthCustomer,
   ) {
-    return this.files.customerUpload(customer.id, file, body);
+    return body.kind === "receipt" ? this.files.customerReceipt(customer.id, file, body.job) : this.files.customerUpload(customer.id, file, body);
   }
 
   /** El cliente descarga un archivo del chat (los suyos o los que le mandó el equipo). */

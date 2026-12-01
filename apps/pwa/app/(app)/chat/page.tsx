@@ -9,6 +9,7 @@ import { AppBar } from "../../components";
 import { progressPercent, sectorCodeFor } from "../../upload";
 import { BranchChoices, FileDrop, ServiceChoices, UploadProgress, useExtraBoards, useUpload } from "../../upload-parts";
 import { VariantPicker, type Variant } from "../../variant-picker";
+import { AttachKindChoice, SendReceipt, type AttachKind } from "./send-receipt";
 import { api, downloadFile } from "../../session";
 
 /** Texto del mensaje con los links tocables (D-066): el bot manda mapas y la tienda. */
@@ -32,9 +33,11 @@ function Linkified({ text }: { text: string }) {
 
 /**
  * Mandar un archivo por el chat (D-062): el cliente elige el servicio, escribe medidas y cantidad, y
- * el pedido se crea solo en el tablero de ese servicio, en "Archivo recibido".
+ * el pedido se crea solo en el tablero de ese servicio, en "Archivo recibido". D-130: antes pregunta si
+ * es un trabajo o un comprobante de pago. Desde un pedido ("Mandar archivo") ya es un trabajo.
  */
-function SendFile({ onClose, onSent, initialJob }: { onClose: () => void; onSent: (label: string, added: boolean) => void; initialJob?: string | null }) {
+function SendFile({ onClose, onSent, initialJob }: { onClose: () => void; onSent: (notice: string) => void; initialJob?: string | null }) {
+  const [kind, setKind] = useState<AttachKind | null>(initialJob ? "job" : null);
   const [serviceId, setServiceId] = useState<string | null>(null);
   /** D-094: el archivo puede ser para un pedido que ya existe (corregido o que faltaba). */
   const [jobId, setJobId] = useState<string | null>(initialJob ?? null);
@@ -71,7 +74,9 @@ function SendFile({ onClose, onSent, initialJob }: { onClose: () => void; onSent
     if (note.trim()) form.append("note", note.trim());
     form.append("file", file);
     const r = await sendFile(file, form);
-    if (r) onSent(r.job.label, Boolean(r.resent || r.added));
+    if (!r) return;
+    const label = r.job.label;
+    onSent(r.resent || r.added ? `¡Listo! Sumamos el archivo al pedido ${label}. Lo revisamos y te avisamos.` : `¡Listo! Recibimos tu archivo: pedido ${label}. Lo revisamos y te pasamos el precio.`);
   }
 
   return (
@@ -83,6 +88,10 @@ function SendFile({ onClose, onSent, initialJob }: { onClose: () => void; onSent
             <X size={20} />
           </button>
         </div>
+        {kind === null && <AttachKindChoice onPick={setKind} />}
+        {kind === "receipt" && <SendReceipt onSent={onSent} />}
+        {kind === "job" && (
+          <>
         {orders.length > 0 && (
           <>
             <p className="sheet-label">¿Es un trabajo nuevo o para un pedido que ya tenés?</p>
@@ -137,6 +146,8 @@ function SendFile({ onClose, onSent, initialJob }: { onClose: () => void; onSent
         <button className="btn btn-primary btn-block" disabled={!file || (!serviceId && jobId === null) || (jobId === null && variants.length > 0 && !variant) || progress !== null}>
           {progress !== null ? `Subiendo… ${progressPercent(progress)}%` : "Mandar el archivo"}
         </button>
+          </>
+        )}
       </form>
     </div>
   );
@@ -270,9 +281,9 @@ function Chat() {
         <SendFile
           onClose={() => setSending(false)}
           initialJob={fileFor}
-          onSent={(label, added) => {
+          onSent={(text) => {
             setSending(false);
-            setNotice(added ? `¡Listo! Sumamos el archivo al pedido ${label}. Lo revisamos y te avisamos.` : `¡Listo! Recibimos tu archivo: pedido ${label}. Lo revisamos y te pasamos el precio.`);
+            setNotice(text);
             void load();
           }}
         />

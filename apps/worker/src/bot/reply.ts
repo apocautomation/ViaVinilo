@@ -155,6 +155,20 @@ export async function decideAnswer(input: {
   return { ...answer, reply, source: "ai", tools: kit.used };
 }
 
+/**
+ * D-130: lo que el cliente escribió desde la última respuesta, en orden, como un solo mensaje. `history`
+ * va del más nuevo al más viejo. Solo los mensajes escritos (los que esperan al bot), no los archivos.
+ */
+export function unansweredText(history: readonly { direction: "IN" | "OUT"; channel: string; body: string; botStatus: string | null }[]): string {
+  const run: string[] = [];
+  for (const m of history) {
+    // Un mensaje que el bot ya contestó o derivó cierra la tanda, aunque su respuesta tenga otra hora.
+    if (m.direction === "OUT" || m.botStatus === "ANSWERED" || m.botStatus === "HANDOFF") break;
+    if (m.channel === "APP" && m.botStatus) run.unshift(m.body);
+  }
+  return run.join("\n");
+}
+
 export interface BotRunResult {
   answered: number;
   handoffs: number;
@@ -168,16 +182,19 @@ export interface BotRunResult {
  * - que el bot siga prendido en ese chat (es individual, D-057) y que el chat no esté derivado a un asesor;
  * - que nadie del equipo haya respondido después;
  * - que no haya un mensaje más nuevo del cliente: se responde solo el último, con todo el hilo.
+ * D-130: el cliente suele escribir en varios mensajes seguidos. Un mensaje espera `bufferMs` sin otro
+ * nuevo antes de responderse, y la respuesta lee juntos todos los que mandó desde la última respuesta.
+ * Si mientras la IA piensa llega otro mensaje o un archivo, esa respuesta no sale: ya quedó vieja.
  */
 export async function processBotReplies(
   prisma: PrismaClient,
   llm: Llm,
-  opts: { limit?: number; now?: () => Date } = {},
+  opts: { limit?: number; now?: () => Date; bufferMs?: number } = {},
 ): Promise<BotRunResult> {
   const now = opts.now ?? (() => new Date());
   const result: BotRunResult = { answered: 0, handoffs: 0, skipped: 0, failed: 0 };
   const pending = await prisma.message.findMany({
-    where: { botStatus: "PENDING" },
+    where: { botStatus: "PENDING", ...(opts.bufferMs ? { createdAt: { lte: new Date(Date.now() - opts.bufferMs) } } : {}) },
     orderBy: { createdAt: "asc" },
     take: opts.limit ?? 5,
     select: { id: true, conversationId: true, createdAt: true },
@@ -193,18 +210,17 @@ export async function processBotReplies(
       where: { id: msg.conversationId },
       include: { customer: { select: { id: true, customerNumber: true, firstName: true, lastName: true, businessName: true, status: true } } },
     });
-    const newer = await prisma.message.count({
-      where: { conversationId: conv.id, createdAt: { gt: msg.createdAt }, OR: [{ direction: "OUT" }, { direction: "IN", channel: "APP" }] },
-    });
-    if (!conv.customer || !conv.botEnabled || conv.needsHuman || newer > 0) {
+    const newer = () =>
+      prisma.message.count({
+        where: { conversationId: conv.id, createdAt: { gt: msg.createdAt }, OR: [{ direction: "OUT" }, { direction: "IN", channel: "APP" }] },
+      });
+    if (!conv.customer || !conv.botEnabled || conv.needsHuman || (await newer()) > 0) {
       await finish("SKIPPED");
       result.skipped++;
       continue;
     }
 
     const customer = conv.customer;
-    // D-057: los casos que siempre van a un asesor no pasan por la IA.
-    const incoming = await prisma.message.findUniqueOrThrow({ where: { id: msg.id }, select: { body: true } });
     // D-064: los tableros creados desde el ERP también los conoce el bot.
     const boards: ExtraBoard[] = (
       await prisma.sector.findMany({ where: { active: true, code: { notIn: [...SECTOR_CODES] } }, select: { name: true, inboxEmail: true } })
@@ -226,8 +242,9 @@ export async function processBotReplies(
       where: { conversationId: conv.id, createdAt: { lte: msg.createdAt, ...(conv.botResetAt ? { gt: conv.botResetAt } : {}) } },
       orderBy: { createdAt: "desc" },
       take: HISTORY,
-      select: { direction: true, channel: true, body: true, fromBot: true },
+      select: { direction: true, channel: true, body: true, fromBot: true, botStatus: true },
     });
+    const text = unansweredText(history);
     const notices = await noticesOn(prisma);
     const contacts = await branchContacts(prisma);
     const alreadyTalking = history.some((m) => m.direction === "OUT");
@@ -269,7 +286,7 @@ export async function processBotReplies(
     });
     const turns: ChatTurn[] = [
       { role: "system", content: system },
-      ...history.reverse().map((m): ChatTurn => ({
+      ...[...history].reverse().map((m): ChatTurn => ({
         role: m.direction === "IN" ? "user" : "assistant",
         content: `${m.channel === "MAIL" ? "[por mail] " : ""}${m.body.slice(0, 2000)}`,
       })),
@@ -278,7 +295,7 @@ export async function processBotReplies(
     let answer: BotAnswer;
     try {
       answer = await decideAnswer({
-        text: incoming.body,
+        text,
         firstName: customer.firstName,
         alreadyTalking,
         noticesOn: notices,
@@ -293,6 +310,12 @@ export async function processBotReplies(
       console.error(`[bot] no pudo responder en la conversación ${conv.id}:`, err instanceof Error ? err.message : err);
       await finish("ERROR");
       result.failed++;
+      continue;
+    }
+
+    if ((await newer()) > 0) {
+      await finish("SKIPPED");
+      result.skipped++;
       continue;
     }
 
