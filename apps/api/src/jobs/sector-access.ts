@@ -1,20 +1,26 @@
 import { ForbiddenException, Injectable } from "@nestjs/common";
 import type { JobStatus, Prisma } from "@prisma/client";
-import { PICKUP_BRANCHES, SAN_JUAN_SECTORS, isBranchUser } from "@viavinilo/contracts";
+import { PICKUP_BRANCHES, SAN_JUAN_SECTORS, isBranchUser, type PickupBranch } from "@viavinilo/contracts";
 import type { AuthUser } from "../auth/decorators";
 import { PrismaService } from "../prisma/prisma.service";
 
 /**
- * D-133: pedidos que ve un usuario de sucursal: los que se retiran ahí o, sin elección, los de los
- * servicios que se producen ahí (la misma regla que `jobBranch`). Es la única regla: tableros, trabajos por
- * cliente y el detalle del pedido la usan. Sin sucursal cargada, ninguno. Para el resto, sin filtro ({}).
+ * Pedidos de una sucursal: los que se retiran ahí o, sin elección, los de los servicios que se producen
+ * ahí (la misma regla que `jobBranch`). Es la única regla: la usan la sucursal (D-133) e Inicio (D-134).
+ */
+export function pickupBranchWhere(branch: PickupBranch): Prisma.JobOrderWhereInput {
+  const code = branch === "san-juan" ? { in: [...SAN_JUAN_SECTORS] } : { notIn: [...SAN_JUAN_SECTORS] };
+  const unchosen = { OR: [{ pickupBranch: null }, { pickupBranch: { notIn: [...PICKUP_BRANCHES] } }] };
+  return { OR: [{ pickupBranch: branch }, { AND: [unchosen, { sector: { code } }] }] };
+}
+
+/**
+ * D-133: pedidos que ve un usuario de sucursal: los de su sucursal. Tableros, trabajos por cliente y el
+ * detalle del pedido lo usan. Sin sucursal cargada, ninguno. Para el resto, sin filtro ({}).
  */
 export function branchJobsWhere(user: AuthUser): Prisma.JobOrderWhereInput {
   if (!isBranchUser(user)) return {};
-  if (!user.branch) return { id: { in: [] } };
-  const code = user.branch === "san-juan" ? { in: [...SAN_JUAN_SECTORS] } : { notIn: [...SAN_JUAN_SECTORS] };
-  const unchosen = { OR: [{ pickupBranch: null }, { pickupBranch: { notIn: [...PICKUP_BRANCHES] } }] };
-  return { OR: [{ pickupBranch: user.branch }, { AND: [unchosen, { sector: { code } }] }] };
+  return user.branch ? pickupBranchWhere(user.branch) : { id: { in: [] } };
 }
 
 /** Dueño, atención y sucursal ven todos los tableros y todos sus pasos. */
@@ -36,6 +42,15 @@ export class SectorAccess {
     // D-082: quien tiene un tablero ve también sus sub-servicios (Gran Formato → Látex, Ecosolvente…).
     const children = await this.prisma.sector.findMany({ where: { parentId: { in: own } }, select: { id: true } });
     return [...new Set([...own, ...children.map((c) => c.id)])];
+  }
+
+  /**
+   * Pedidos que cuentan Inicio y el panel de tiempos: no borrados, de los tableros del usuario y, si se
+   * eligió, de una sucursal (D-134). Todo va dentro de `AND`, así un filtro que se agregue no pisa otro.
+   */
+  async jobScope(user: AuthUser, branch?: PickupBranch): Promise<Prisma.JobOrderWhereInput> {
+    const allowed = await this.allowedSectorIds(user);
+    return { deletedAt: null, AND: [allowed === "all" ? {} : { sectorId: { in: allowed } }, branch ? pickupBranchWhere(branch) : {}] };
   }
 
   /**

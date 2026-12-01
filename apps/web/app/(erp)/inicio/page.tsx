@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Select } from "../select";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Banknote, ClipboardList, Factory, FileWarning, HandCoins, Hourglass, PackageCheck, Receipt, Truck } from "lucide-react";
-import { JOB_STATUS_LABELS, parseSaltaDateTime, type JobStatus } from "@viavinilo/contracts";
+import { JOB_STATUS_LABELS, PICKUP_BRANCHES, PICKUP_LABELS, isPickupBranch, parseSaltaDateTime, type JobStatus, type PickupBranch } from "@viavinilo/contracts";
 import { api } from "../../lib/api";
 import { useApiQuery } from "../hooks";
 import { Badge, Kpi, PageHead, ars } from "../ui";
@@ -36,6 +36,12 @@ interface LateJob {
   sector: string;
   status: JobStatus;
   hours: number;
+}
+
+interface TimesPanel {
+  delayedHours: number;
+  totals: { delayed: number };
+  delayed: LateJob[];
 }
 
 /** Franjas del gráfico, en el orden del proceso. */
@@ -87,21 +93,23 @@ export default function InicioPage() {
   const [preset, setPreset] = useState<Preset>("today");
   const [custom, setCustom] = useState({ from: "", to: "" });
   const [sector, setSector] = useState("");
+  /** D-134: una sucursal o todas. Las conversaciones no son de una sucursal: no se filtran. */
+  const [branch, setBranch] = useState<PickupBranch | "">("");
   const [sectors, setSectors] = useState<{ code: string; name: string }[]>([]);
-  const [lateHours, setLateHours] = useState(DEFAULT_LATE_HOURS);
-  const [late, setLate] = useState<LateJob[]>([]);
-  const [lateTotal, setLateTotal] = useState(0);
 
   useEffect(() => {
     api<{ code: string; name: string }[]>("/sectors").then(setSectors).catch(() => undefined);
-    // Mismo cálculo que el Panel de tiempos: mismo límite y misma forma de contar las horas (D-073).
-    api<{ delayedHours: number; totals: { delayed: number }; delayed: LateJob[] }>("/jobs/times?days=1")
-      .then((r) => (setLateHours(r.delayedHours), setLate(r.delayed), setLateTotal(r.totals.delayed)))
-      .catch(() => undefined);
   }, []);
 
+  // Demorados: mismo cálculo que el Panel de tiempos (D-073), de la sucursal elegida (D-134).
+  const lateParams = new URLSearchParams({ days: "1", ...(branch ? { branch } : {}) });
+  const { data: times } = useApiQuery<TimesPanel>(`/jobs/times?${lateParams}`, "No pudimos cargar los demorados");
+  const lateHours = times?.delayedHours ?? DEFAULT_LATE_HOURS;
+  const late = times?.delayed ?? [];
+  const lateTotal = times?.totals.delayed ?? 0;
+
   const range = rangeOf(preset, custom);
-  const summaryParams = range ? new URLSearchParams({ from: range.from, to: range.to, ...(sector ? { sector } : {}) }) : null;
+  const summaryParams = range ? new URLSearchParams({ from: range.from, to: range.to, ...(sector ? { sector } : {}), ...(branch ? { branch } : {}) }) : null;
   const { data, error } = useApiQuery<Summary>(summaryParams && `/jobs/summary?${summaryParams}`, "No pudimos cargar el resumen");
 
   const n = (v: number | undefined) => (data ? String(v ?? 0) : "…");
@@ -114,7 +122,7 @@ export default function InicioPage() {
     <div className="page">
       <PageHead
         title="Inicio"
-        help="Arriba, cómo está el taller en este momento: cuántos pedidos hay en cada paso. Abajo, los números del período que elijas: cuántos entraron y cuántos se entregaron. Los totales en pesos los ve el dueño y quien tenga el permiso en Configuración → Usuarios."
+        help="Arriba, cómo está el taller en este momento: cuántos pedidos hay en cada paso. Abajo, los números del período que elijas: cuántos entraron y cuántos se entregaron. Con una sucursal elegida, todo cuenta solo los pedidos que se retiran ahí (sin elección, donde se produce el servicio); las conversaciones no se filtran. Los totales en pesos los ve el dueño y quien tenga el permiso en Configuración → Usuarios."
       />
 
       <div className="filters" style={{ padding: 0 }}>
@@ -132,6 +140,7 @@ export default function InicioPage() {
           </>
         )}
         <Select value={sector} onChange={setSector} ariaLabel="Sector" options={[{ value: "", label: "Todos los sectores" }, ...sectors.map((s) => ({ value: s.code, label: s.name }))]} />
+        <Select value={branch} onChange={(v) => setBranch(isPickupBranch(v) ? v : "")} ariaLabel="Sucursal" options={[{ value: "", label: "Las dos sucursales" }, ...PICKUP_BRANCHES.map((b) => ({ value: b, label: `Sucursal ${PICKUP_LABELS[b]}` }))]} />
         {preset === "custom" && !range && <span className="muted" style={{ fontSize: 13 }}>Escribí las fechas como día/mes/año.</span>}
       </div>
       {error && <p className="error">{error}</p>}

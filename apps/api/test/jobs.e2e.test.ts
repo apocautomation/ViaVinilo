@@ -470,6 +470,27 @@ describe("resumen de Inicio (D-089)", () => {
     expect((await http("owner").get("/jobs/summary?from=2026-12-01&to=2026-11-01")).status).toBe(400);
   });
 
+  it("D-134: Inicio se filtra por sucursal: los pedidos en curso, los del período y los totales en pesos", async () => {
+    const get = async (branch?: string) => (await http("owner").get(`/jobs/summary${branch ? `?branch=${branch}` : ""}`)).body;
+    const [allBefore, chileBefore, sanJuanBefore] = [await get(), await get("chile"), await get("san-juan")];
+    // DTF sin elegir es de San Juan; Calandrado retirado en San Juan también; Látex sin elegir es de Av. Chile.
+    const dtf = await newJob("DTF");
+    const calandra = await prisma.jobOrder.update({ where: { id: (await newJob("CALANDRADO")).id }, data: { pickupBranch: "san-juan" } });
+    await newJob("LATEX");
+    await http("owner").post(`/jobs/${dtf.id}/transition`, { to: "QUOTED", quotedAmount: "7.000" });
+    await http("owner").post(`/jobs/${calandra.id}/transition`, { to: "QUOTED", quotedAmount: "3.000" });
+
+    const [all, chile, sanJuan] = [await get(), await get("chile"), await get("san-juan")];
+    expect(all.period.entered - allBefore.period.entered).toBe(3);
+    expect(chile.period.entered - chileBefore.period.entered).toBe(1);
+    expect(sanJuan.period.entered - sanJuanBefore.period.entered).toBe(2);
+    expect(chile.now.toQuote - chileBefore.now.toQuote).toBe(1);
+    expect(sanJuan.now.inProduction - sanJuanBefore.now.inProduction).toBe(2);
+    expect(Number(sanJuan.amounts.quoted) - Number(sanJuanBefore.amounts.quoted)).toBe(10000);
+    expect(Number(chile.amounts.quoted) - Number(chileBefore.amounts.quoted)).toBe(0);
+    expect((await http("owner").get("/jobs/summary?branch=tucuman")).status).toBe(400);
+  });
+
   it("D-089: los totales en pesos y el total entregado solo los ve el dueño o quien tiene el permiso", async () => {
     const job = await newJob();
     await http("owner").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "50.000", depositAmount: "20.000" });

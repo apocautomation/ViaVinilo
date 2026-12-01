@@ -19,6 +19,7 @@ import {
   parseJobCode,
   parseJobNumber,
   receiptToCheck,
+  type PickupBranch,
   type SectorCode,
 } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
@@ -249,8 +250,9 @@ export class JobsService {
    * - **Período elegido**: cuántos entraron y cuántos se entregaron, y los totales en pesos.
    * Todo se calcula en la base (antes Inicio bajaba los tableros enteros y contaba en el navegador).
    * Los pesos solo viajan si el usuario es dueño o tiene el permiso `canSeeBilling`.
+   * D-134: con `branch`, todo (salvo las conversaciones, que no son de una sucursal) cuenta solo esa sucursal.
    */
-  async summary(user: AuthUser, q: { from?: string; to?: string; sector?: string }) {
+  async summary(user: AuthUser, q: { from?: string; to?: string; sector?: string; branch?: PickupBranch }) {
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_TZ }).format(new Date());
     const fromDay = q.from ?? q.to ?? today;
     const toDay = q.to ?? q.from ?? today;
@@ -259,8 +261,7 @@ export class JobsService {
     const to = new Date(new Date(`${toDay}T00:00:00-03:00`).getTime() + 864e5);
 
     const allowed = await this.access.allowedSectorIds(user);
-    const base: Prisma.JobOrderWhereInput = { deletedAt: null };
-    if (allowed !== "all") base.sectorId = { in: allowed };
+    const base = await this.access.jobScope(user, q.branch);
     if (q.sector) base.sector = { OR: [{ code: q.sector }, { parent: { code: q.sector } }] };
 
     const me = await this.prisma.user.findUnique({ where: { id: user.id }, select: { canSeeBilling: true } });
