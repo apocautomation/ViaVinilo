@@ -134,7 +134,8 @@ export function ThreadContext({ thread, onOpenRecord }: { thread: ConversationTh
         <h3>Pedidos</h3>
         {thread.jobs.length === 0 && <p className="muted">Sin pedidos todavía.</p>}
         {thread.jobs.map((j) => (
-          <div key={j.id} className="order-mini">
+          // D-132: tocar el pedido lo abre en su tablero.
+          <Link key={j.id} className="order-mini order-mini-link" href={`/produccion/${j.sector.boardCode}?pedido=${j.id}`} title="Abrir el pedido">
             <span className="mono">{j.label}</span>
             <span className="muted">
               {j.sector.name}
@@ -144,7 +145,7 @@ export function ThreadContext({ thread, onOpenRecord }: { thread: ConversationTh
               <Badge tone="info">{JOB_STATUS_LABELS[j.status]}</Badge>
               {j.quotedAmount && <span className="mono"> {ars.format(Number(j.quotedAmount))}</span>}
             </span>
-          </div>
+          </Link>
         ))}
       </div>
     </aside>

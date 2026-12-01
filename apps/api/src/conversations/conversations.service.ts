@@ -186,7 +186,7 @@ export class ConversationsService {
           where: { customerId: conv.customerId, deletedAt: null },
           orderBy: { createdAt: "desc" },
           take: 10,
-          select: { id: true, number: true, status: true, description: true, quotedAmount: true, createdAt: true, sector: { select: { name: true } } },
+          select: { id: true, number: true, status: true, description: true, quotedAmount: true, createdAt: true, sector: { select: { name: true, code: true, parent: { select: { code: true } } } } },
         })
       : [];
     // D-057: un mail que viene de una casilla nuestra (un reenvío del equipo) va del lado del equipo.
@@ -201,7 +201,13 @@ export class ConversationsService {
         ...m,
         fromStaff: m.direction === "IN" && !!m.fromEmail && ownDomains.has(m.fromEmail.split("@")[1]?.toLowerCase()),
       })),
-      jobs: jobs.map((j) => ({ ...j, label: formatJobNumber(j.number), quotedAmount: j.quotedAmount?.toString() ?? null })),
+      // D-132: el tablero donde está el pedido (el del padre, si es un sub-servicio), para abrirlo desde acá.
+      jobs: jobs.map(({ sector: { parent, ...sector }, ...j }) => ({
+        ...j,
+        label: formatJobNumber(j.number),
+        quotedAmount: j.quotedAmount?.toString() ?? null,
+        sector: { name: sector.name, boardCode: parent?.code ?? sector.code },
+      })),
     };
   }
 

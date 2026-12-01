@@ -1763,6 +1763,13 @@ Fuente: mail real a Calandrado (1/12) que decía "es el archivo que mandé para 
 - Solo cuenta lo que escribió el cliente, no lo citado de un mail anterior (D-111).
 - No se responde solo: una persona revisa si llegó por otro lado (WhatsApp, otro mail) y, si no, le pide que lo reenvíe.
 
+### D-132 · 01/12/2026 · Ezequiel · pedidos que se abren desde Conversaciones y comprobante en el tablero
+Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pero no en el tablero, que es donde se registra la seña para pasar al paso siguiente.
+- **Pedidos clickeables**: en Conversaciones, cada pedido de la columna derecha abre su tablero con ese pedido abierto (`/produccion/<tablero>?pedido=<id>`). Si es un sub-servicio, abre el tablero del padre.
+- **Comprobante en el tablero**: si el chat del cliente está "Comprobante recibido" (D-126), sus pedidos con algo por cobrar muestran en verde "Comprobante recibido", en la tarjeta y en el panel del pedido (con un link a Conversaciones). Se considera que hay algo por cobrar cuando el pedido está cotizado y tiene la seña pendiente, o cuando está terminado (el saldo).
+- Se apaga solo: cuando se registra la seña, el pedido deja de tener algo por cobrar. Y cuando el equipo responde el chat, se limpia la marca del chat (D-126).
+- La marca es del chat, no de un pedido: si el cliente tiene varios pedidos con la seña pendiente, aparece en todos. Revisar el comprobante dice de cuál es.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

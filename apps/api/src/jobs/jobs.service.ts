@@ -17,6 +17,7 @@ import {
   normalizeSearch,
   parseJobCode,
   parseJobNumber,
+  receiptToCheck,
   type SectorCode,
 } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
@@ -69,7 +70,17 @@ function startOfBusinessDay(date = new Date()): Date {
 }
 
 const cardInclude = {
-  customer: { select: { id: true, customerNumber: true, firstName: true, lastName: true, status: true } },
+  customer: {
+    select: {
+      id: true,
+      customerNumber: true,
+      firstName: true,
+      lastName: true,
+      status: true,
+      // D-132: el chat marcado "Comprobante recibido", para mostrarlo en la tarjeta.
+      conversation: { select: { receiptAt: true } },
+    },
+  },
   machine: { select: { id: true, name: true } },
   material: { select: { id: true, name: true } },
   /** Material u opción de impresión con su código (D-095). */
@@ -141,6 +152,8 @@ export class JobsService {
       depositRequired: row.depositRequired,
       depositAmount: row.depositAmount?.toString() ?? null,
       depositPaidAt: row.depositPaidAt,
+      /** D-132: cuándo llegó un comprobante que hay que revisar para este pedido, o null. */
+      receiptAt: receiptToCheck(row, row.customer.conversation?.receiptAt),
       estimatedReadyAt: row.estimatedReadyAt,
       /** Sucursal donde retira (D-083): "chile", "san-juan" o null si todavía no se sabe. */
       pickupBranch: row.pickupBranch,
