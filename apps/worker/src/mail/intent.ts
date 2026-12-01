@@ -37,6 +37,19 @@ export function asksToCancel(mail: { subject: string | null; text: string }): bo
   return CANCEL.test(words) && !PAYMENT.test(words);
 }
 
+/**
+ * D-131: habla de un archivo que mandó o que adjunta ("el archivo que mandé", "te paso el diseño",
+ * "va adjunto", "la carpeta .rar"). Si el mail no trae ninguno, se le olvidó o lo mandó por otro lado:
+ * lo tiene que ver una persona. Se prueba sin tildes.
+ */
+const MENTIONS_FILE =
+  /\b(archivos?|disenos?|logos?|imagen(es)?|carpeta)\b.{0,30}\b(mand|envi|pas[eo]|adjunt)\w*|\b(mande|mando|envie|envio|pase|paso|adjunto|adjunta|adjuntos?)\b.{0,25}\b(archivos?|disenos?|carpeta|logos?|imagen(es)?)\b|\bva adjunt\w*|\.(rar|zip|pdf|png|jpe?g|tiff?|cdr|ai|psd|eps)\b/i;
+
+export function mentionsFile(mail: { subject: string | null; text: string }): boolean {
+  const words = `${isReplySubject(mail.subject) ? "" : (mail.subject ?? "")}\n${ownText(mail.text)}`;
+  return MENTIONS_FILE.test(words.normalize("NFD").replace(/\p{Diacritic}/gu, ""));
+}
+
 /** Saludos y cierres sueltos: no sirven como descripción. */
 const FILLER = /^(hola|buenas?|buen d[ií]a|buenas (tardes|noches)|estimad[oa]s?|gracias|muchas gracias|saludos|ok|dale)[\s,.!¡]*$/i;
 const meaningful = (line: string) => /\p{L}[^\p{L}]*\p{L}[^\p{L}]*\p{L}/u.test(line) && !/^([<_*-]|https?:)/i.test(line) && !FILLER.test(line);

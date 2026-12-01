@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PrismaClient, type Sector } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { ingestMail, type IngestNotifier } from "../src/mail/ingest";
+import { ingestMail, MISSING_FILE_REASON, type IngestNotifier } from "../src/mail/ingest";
 import { pollImapSector, type ImapMailbox } from "../src/mail/sources/imap";
 import { pollMailHog } from "../src/mail/sources/mailhog";
 import { LocalDiskStorage } from "../src/storage";
@@ -383,6 +383,19 @@ describe("mails que no son pedidos", () => {
     expect(await prisma.jobOrder.count({ where: { sourceMessageId: out.messageId } })).toBe(0);
     const log = await prisma.mailIngestLog.findFirstOrThrow({ where: { messageId: out.messageId } });
     expect(log).toMatchObject({ result: "SKIPPED_NO_FILES", fromEmail: "juan@remeras.test", subject: "hola" });
+  });
+
+  it("D-131: si dice que mandó un archivo y el mail no trae ninguno, el chat queda 'Pide asesor'", async () => {
+    const raw = await buildMail({
+      from: "juan@remeras.test",
+      to: "dtf@viavinilo.test",
+      text: "Hola buenas. Es el archivo que mandé ayer, el escudo que está en la carpeta .rar",
+      messageId: nextId(),
+    });
+    const out = await ingestMail(deps(), dtf, raw);
+    expect(out.result).toBe("SKIPPED_NO_FILES");
+    const msg = await prisma.message.findFirstOrThrow({ where: { externalKey: `DTF:${out.messageId}` }, include: { conversation: true } });
+    expect(msg.conversation).toMatchObject({ needsHuman: true, needsHumanReason: MISSING_FILE_REASON });
   });
 
   it("D-112: un aviso de 'Sin entregar' sin remitente es un rebote, no un error", async () => {

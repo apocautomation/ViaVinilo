@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksToCancel, jobDescription, ownText } from "./intent";
+import { asksToCancel, jobDescription, mentionsFile, ownText } from "./intent";
 import { isBounce } from "./parse";
 
 const quoted = `Te lo vuelvo a enviar.
@@ -9,6 +9,25 @@ escribió:
 
 > La tela tropical tiene hasta 1,45 m de ancho. Tu archivo excede esas medidas.
 > ¿Podés enviarlo corregido?`;
+
+describe("habla de un archivo que no vino (D-131)", () => {
+  it("D-131: 'el archivo que mandé', 'te paso el diseño', 'va adjunto' o un .rar cuentan", () => {
+    const yes = [
+      "Hola buenas\nEs el archivo que mandé para una clienta\nEl archivo escudo que está en la carpeta .rar, va en tela tropical",
+      "Te paso el diseño para imprimir",
+      "Ya les envié los archivos ayer",
+      "Va adjunto, gracias",
+      "El logo que te mandé tiene que ir más grande",
+    ];
+    for (const text of yes) expect(mentionsFile({ subject: null, text })).toBe(true);
+  });
+
+  it("D-131: una consulta sin archivo no cuenta, tampoco lo citado de un mail anterior", () => {
+    expect(mentionsFile({ subject: "hola", text: "Hola, ¿a qué hora cierran?" })).toBe(false);
+    expect(mentionsFile({ subject: "Consulta", text: "¿Cuánto sale el metro de lona?" })).toBe(false);
+    expect(mentionsFile({ subject: "Re: Te mando el archivo", text: "Gracias, ya lo retiré.\n\nEl lun, 30 nov escribió:\n> te mando el archivo" })).toBe(false);
+  });
+});
 
 describe("intención del mail (D-111)", () => {
   it("D-111: separa lo que escribió el cliente de lo citado", () => {
