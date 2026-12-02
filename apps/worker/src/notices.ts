@@ -1,72 +1,55 @@
-import type { PrismaClient } from "@prisma/client";
-import { formatJobNumber, help, notificationPrefsSchema, type SectorCode } from "@viavinilo/contracts";
+import { Prisma, type PrismaClient } from "@prisma/client";
+import {
+  earliestFileCheckNotice,
+  FILE_CHECK_NOTICES_KEY,
+  fileCheckNoticeKind,
+  fileCheckNoticeText,
+  NOTICE_STATUSES,
+  noticeText,
+  notificationPrefsSchema,
+  parseFileCheckNoticesSetting,
+  type FileCheckNoticesSetting,
+  type NoticeStatus,
+} from "@viavinilo/contracts";
 import { NOTICES_SETTING_KEY } from "./bot/reply";
 
 /**
- * Avisos automáticos de estado al cliente (D-060): por el chat de la app y por mail.
- * Nunca por WhatsApp (R-NOT-1). Arrancan apagados; se prenden desde el ERP y solo avisan los
- * cambios que pasan desde ese momento (no se manda nada viejo de golpe).
+ * Avisos automáticos al cliente: por el chat de la app y por mail, nunca por WhatsApp (R-NOT-1).
+ * - De estado (D-060): "Archivo recibido", "Archivo con error", "Cotizado", "Listo". Arrancan apagados;
+ *   se prenden desde el ERP y solo avisan los cambios que pasan desde ese momento.
+ * - Del control del archivo (D-141): al llegar un archivo, según lo que dio el control (bien, revisar o
+ *   con un problema). Cada uno se prende solo y reemplaza el aviso de "Archivo recibido".
+ * Este es el único lugar que decide qué se le dice al cliente por cada evento: así nunca salen dos
+ * mensajes por lo mismo.
  */
-export const NOTICE_STATUSES = ["RECEIVED", "FILE_ERROR", "QUOTED", "READY"] as const;
 
-const ars = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 2 });
 const PREVIEW_CHARS = 140;
+/** Si el control del archivo no termina, "Archivo recibido" no espera más que esto (D-141). */
+const WAIT_FOR_FILE_CHECK_MS = 15 * 60_000;
 
-/** DTF Textil, DTF UV y TPU se retiran y se pagan en la sucursal Centro; el resto, en la planta de Av. Chile. */
-const isCentro = (code: SectorCode) => code === "DTF" || code === "DTF_UV" || code === "TPU";
-
-export interface NoticeJob {
-  number: number;
-  description: string | null;
-  sector: { code: SectorCode; name: string };
-  quotedAmount: string | null;
-  depositRequired: boolean;
-  depositAmount: string | null;
-  /** Sucursal elegida para retirar (D-083). Sin dato: la del servicio. */
-  pickupBranch?: string | null;
-}
-
-/** Texto del aviso. Lo mismo va por el chat y por mail. */
-export function noticeText(
-  status: (typeof NOTICE_STATUSES)[number],
-  job: NoticeJob,
-  opts: { firstName: string | null; reason?: string | null; resent?: boolean },
-): { subject: string; text: string } {
-  const label = formatJobNumber(job.number);
-  // D-091: la descripción va recortada; entera hacía los avisos larguísimos.
-  const short = (job.description ?? "").replace(/\s+/g, " ").trim();
-  const what = short ? ` (${short.length > 60 ? `${short.slice(0, 57).trimEnd()}…` : short})` : "";
-  const hi = opts.firstName ? `Hola ${opts.firstName}!` : "¡Hola!";
-  switch (status) {
-    case "RECEIVED":
-      return {
-        subject: `Recibimos tu archivo · ${label}`,
-        text: `${hi} Recibimos ${opts.resent ? "el archivo corregido" : "tu archivo"} para el pedido ${label}${what} de ${job.sector.name}. Lo revisamos y te pasamos el precio.`,
-      };
-    case "FILE_ERROR":
-      return {
-        subject: `Hay que corregir el archivo · ${label}`,
-        text: `${hi} El archivo del pedido ${label}${what} tiene un problema${opts.reason ? `: ${opts.reason.replace(/[.\s]+$/, "")}` : ""}. Mandalo corregido por el chat de la app (con el clip) o por mail a la casilla de ${job.sector.name}, y lo seguimos.`,
-      };
-    case "QUOTED": {
-      const price = job.quotedAmount ? ars.format(Number(job.quotedAmount)) : null;
-      const pay = help.PAYMENTS[isCentro(job.sector.code) ? 1 : 0]!;
-      const deposit = job.depositRequired
-        ? ` Para empezar necesitamos la seña${job.depositAmount ? ` de ${ars.format(Number(job.depositAmount))}` : " del 50%"}. Pagás por ${pay.method}: ${pay.lines.join(" · ")}. Mandanos el comprobante por el chat de la app.`
-        : " Ya entra a producción.";
-      return {
-        subject: `Tu pedido está cotizado · ${label}`,
-        text: `${hi} Tu pedido ${label}${what} está cotizado${price ? `: ${price}` : ""}.${deposit}`,
-      };
-    }
-    case "READY": {
-      // D-083: se avisa la sucursal que eligió el cliente; si no eligió, la del servicio.
-      const b = help.BRANCHES.find((x) => x.id === job.pickupBranch) ?? help.BRANCHES[isCentro(job.sector.code) ? 1 : 0]!;
-      return {
-        subject: `Tu pedido está listo para retirar · ${label}`,
-        text: `${hi} Tu pedido ${label}${what} está terminado y listo para retirar en ${b.name}, ${b.address} (${b.hours.map((h) => `${h.days} ${h.time}`).join("; ")}). Si lo retira un cadete, tiene que entrar al local.`,
-      };
-    }
+/**
+ * Manda un aviso al cliente por el chat de la app y, si los quiere, por mail.
+ */
+export async function deliverNotice(
+  tx: Prisma.TransactionClient,
+  customer: { id: string; notificationPrefs: Prisma.JsonValue; emails: { email: string }[] },
+  notice: { subject: string; text: string; jobId: string; kind: string },
+) {
+  const prefs = notificationPrefsSchema.safeParse(customer.notificationPrefs);
+  const wantsEmail = prefs.success ? prefs.data.email : true;
+  const email = customer.emails[0]?.email;
+  const conv =
+    (await tx.conversation.findUnique({ where: { customerId: customer.id }, select: { id: true } })) ??
+    (await tx.conversation.create({ data: { customerId: customer.id }, select: { id: true } }));
+  const msg = await tx.message.create({
+    data: { conversationId: conv.id, direction: "OUT", channel: "APP", subject: "Aviso automático", body: notice.text, jobId: notice.jobId },
+  });
+  await tx.conversation.update({
+    where: { id: conv.id },
+    data: { lastMessageAt: msg.createdAt, lastMessagePreview: notice.text.replace(/\s+/g, " ").slice(0, PREVIEW_CHARS), customerUnread: { increment: 1 } },
+  });
+  if (email && wantsEmail) {
+    await tx.outboundEmail.create({ data: { to: email, subject: `Via Vinilo · ${notice.subject}`, text: notice.text, kind: notice.kind, customerId: customer.id } });
   }
 }
 
@@ -77,22 +60,85 @@ async function noticesSince(prisma: PrismaClient): Promise<Date | null> {
   return typeof v.since === "string" ? new Date(v.since) : (row?.updatedAt ?? new Date());
 }
 
+/**
+ * D-141: el archivo ya se controló y, si vino por link, ya se bajó (o se sabe por qué no). Mientras tanto
+ * "Archivo recibido" espera, así el mensaje habla del archivo real.
+ */
+const FILE_READY: Prisma.JobOrderWhereInput = {
+  fileCheck: { not: Prisma.DbNull },
+  OR: [{ externalLinks: { isEmpty: true } }, { files: { some: { deletedAt: null } } }, { linksNote: { not: null } }],
+};
+
+const eventInclude = {
+  reason: { select: { label: true } },
+  job: {
+    include: {
+      sector: { select: { code: true, name: true } },
+      customer: { include: { emails: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], take: 1 } } },
+    },
+  },
+} satisfies Prisma.JobEventInclude;
+type NoticeEvent = Prisma.JobEventGetPayload<{ include: typeof eventInclude }>;
+
+interface Notice {
+  subject: string;
+  text: string;
+  kind: "status-notice" | "file-check-notice";
+  /** El pedido pasó solo a "Archivo con error" y este mensaje ya lo dice: ese aviso no se manda. */
+  coversAutoError: boolean;
+}
+
+/** Qué se le dice al cliente por este evento, o nada. */
+function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileCheckNoticesSetting): Notice | null {
+  const job = ev.job;
+  const firstName = job.customer?.firstName ?? null;
+  const resent = ev.fromStatus === "FILE_ERROR";
+  const check = job.fileCheck as { verdict?: string; detail?: string } | null;
+  if (ev.toStatus === "RECEIVED" && check?.verdict) {
+    // "Con un problema" solo si el pedido pasó a "Archivo con error": si no, el taller lo revisa.
+    const autoError = check.verdict === "error" && job.status === "FILE_ERROR";
+    const kind = autoError ? "error" : fileCheckNoticeKind(check.verdict) === "ok" ? "ok" : "review";
+    const since = fileCheck[kind];
+    if (since && ev.createdAt >= new Date(since)) {
+      return { ...fileCheckNoticeText(kind, job, { firstName, detail: check.detail, resent }), kind: "file-check-notice", coversAutoError: autoError };
+    }
+  }
+  if (!statusSince || ev.createdAt < statusSince || !(NOTICE_STATUSES as readonly string[]).includes(ev.toStatus)) return null;
+  const reason = [ev.reason?.label, ev.note?.replace(/^Control automático: /, "")].filter(Boolean).join(". ") || null;
+  const text = noticeText(
+    ev.toStatus as NoticeStatus,
+    {
+      number: job.number,
+      description: job.description,
+      sector: job.sector,
+      quotedAmount: job.quotedAmount?.toString() ?? null,
+      depositRequired: job.depositRequired,
+      depositAmount: job.depositAmount?.toString() ?? null,
+      pickupBranch: job.pickupBranch,
+    },
+    { firstName, reason, resent },
+  );
+  return { ...text, kind: "status-notice", coversAutoError: false };
+}
+
 export async function processNotices(prisma: PrismaClient, opts: { limit?: number } = {}): Promise<{ sent: number }> {
-  const since = await noticesSince(prisma);
-  if (!since) return { sent: 0 };
+  const statusSince = await noticesSince(prisma);
+  const fileCheck = parseFileCheckNoticesSetting((await prisma.appSetting.findUnique({ where: { key: FILE_CHECK_NOTICES_KEY } }))?.value);
+  const fileCheckSince = earliestFileCheckNotice(fileCheck);
+  const scopes: Prisma.JobEventWhereInput[] = [
+    ...(statusSince ? [{ createdAt: { gte: statusSince }, toStatus: { in: [...NOTICE_STATUSES] } }] : []),
+    ...(fileCheckSince ? [{ createdAt: { gte: fileCheckSince }, toStatus: "RECEIVED" as const }] : []),
+  ];
+  if (!scopes.length) return { sent: 0 };
+  // D-141: con algún mensaje del control prendido, "Archivo recibido" espera a que el archivo esté controlado.
+  const waitForCheck: Prisma.JobEventWhereInput[] = fileCheckSince
+    ? [{ OR: [{ toStatus: { not: "RECEIVED" } }, { job: FILE_READY }, { createdAt: { lt: new Date(Date.now() - WAIT_FOR_FILE_CHECK_MS) } }] }]
+    : [];
   const events = await prisma.jobEvent.findMany({
-    where: { notifiedCustomer: false, createdAt: { gte: since }, toStatus: { in: [...NOTICE_STATUSES] } },
+    where: { notifiedCustomer: false, OR: scopes, AND: waitForCheck },
     orderBy: { createdAt: "asc" },
     take: opts.limit ?? 20,
-    include: {
-      reason: { select: { label: true } },
-      job: {
-        include: {
-          sector: { select: { code: true, name: true } },
-          customer: { include: { emails: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], take: 1 } } },
-        },
-      },
-    },
+    include: eventInclude,
   });
 
   let sent = 0;
@@ -104,38 +150,13 @@ export async function processNotices(prisma: PrismaClient, opts: { limit?: numbe
     // D-088: un pedido eliminado no avisa nada.
     if (ev.job.deletedAt) continue;
     if (!customer || customer.deletedAt || customer.status === "BLOCKED") continue;
-
-    const { subject, text } = noticeText(
-      ev.toStatus as (typeof NOTICE_STATUSES)[number],
-      {
-        number: ev.job.number,
-        description: ev.job.description,
-        sector: { code: ev.job.sector.code as SectorCode, name: ev.job.sector.name },
-        quotedAmount: ev.job.quotedAmount?.toString() ?? null,
-        depositRequired: ev.job.depositRequired,
-        depositAmount: ev.job.depositAmount?.toString() ?? null,
-        pickupBranch: ev.job.pickupBranch,
-      },
-      { firstName: customer.firstName, reason: [ev.reason?.label, ev.note?.replace(/^Control automático: /, "")].filter(Boolean).join(". ") || null, resent: ev.fromStatus === "FILE_ERROR" },
-    );
-    const prefs = notificationPrefsSchema.safeParse(customer.notificationPrefs);
-    const wantsEmail = prefs.success ? prefs.data.email : true;
-    const email = customer.emails[0]?.email;
-
+    const notice = noticeFor(ev, statusSince, fileCheck);
+    if (!notice) continue;
     await prisma.$transaction(async (tx) => {
-      const conv =
-        (await tx.conversation.findUnique({ where: { customerId: customer.id }, select: { id: true } })) ??
-        (await tx.conversation.create({ data: { customerId: customer.id }, select: { id: true } }));
-      const msg = await tx.message.create({
-        data: { conversationId: conv.id, direction: "OUT", channel: "APP", subject: "Aviso automático", body: text, jobId: ev.jobId },
-      });
-      await tx.conversation.update({
-        where: { id: conv.id },
-        data: { lastMessageAt: msg.createdAt, lastMessagePreview: text.replace(/\s+/g, " ").slice(0, PREVIEW_CHARS), customerUnread: { increment: 1 } },
-      });
-      if (email && wantsEmail) {
-        await tx.outboundEmail.create({ data: { to: email, subject: `Via Vinilo · ${subject}`, text, kind: "status-notice", customerId: customer.id } });
+      if (notice.coversAutoError) {
+        await tx.jobEvent.updateMany({ where: { jobId: ev.jobId, toStatus: "FILE_ERROR", notifiedCustomer: false }, data: { notifiedCustomer: true } });
       }
+      await deliverNotice(tx, customer, { subject: notice.subject, text: notice.text, jobId: ev.jobId, kind: notice.kind });
     });
     sent++;
   }

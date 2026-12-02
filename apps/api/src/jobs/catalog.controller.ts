@@ -1,5 +1,13 @@
 import { BadRequestException, ConflictException, Controller, Get, NotFoundException, Param, Patch, Post, Put } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
+import {
+  FILE_CHECK_NOTICES_KEY,
+  fileCheckNoticesEnabled,
+  fileCheckNoticesSchema,
+  nextFileCheckNoticesSetting,
+  parseFileCheckNoticesSetting,
+  type FileCheckNotices,
+} from "@viavinilo/contracts";
 import { botToggleSchema, createSectorSchema, createVariantSchema, updateVariantSchema, JOB_STATUS_LABELS, sectorCodeFromName, sequenceForNewSector, updateSectorSchema } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
 import { BranchCanRead, CurrentUser, CustomerAuth, Roles, type AuthUser } from "../auth/decorators";
@@ -51,6 +59,31 @@ export class CatalogController {
       await this.audit.log({ entity: "AppSetting", entityId: "auto-file-error", action: "update", userId: user.id, before: { enabled: before.enabled }, after: { enabled: body.enabled } }, tx);
     });
     return this.fileCheckSetting();
+  }
+
+  /** D-141: los tres mensajes al cliente según el control del archivo, cada uno prendido o apagado. */
+  @Get("settings/file-check-notices")
+  async fileCheckNotices(): Promise<FileCheckNotices> {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: FILE_CHECK_NOTICES_KEY } });
+    return fileCheckNoticesEnabled(parseFileCheckNoticesSetting(row?.value));
+  }
+
+  /** Solo el dueño. Al prender uno, avisa los archivos que lleguen desde ese momento (no los viejos). */
+  @Put("settings/file-check-notices")
+  @Roles("OWNER")
+  async setFileCheckNotices(@ZodBody(fileCheckNoticesSchema) body: FileCheckNotices, @CurrentUser() user: AuthUser) {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: FILE_CHECK_NOTICES_KEY } });
+    const before = parseFileCheckNoticesSetting(row?.value);
+    const value = nextFileCheckNoticesSetting(before, body, new Date());
+    await this.prisma.$transaction(async (tx) => {
+      await tx.appSetting.upsert({
+        where: { key: FILE_CHECK_NOTICES_KEY },
+        create: { key: FILE_CHECK_NOTICES_KEY, value, updatedById: user.id },
+        update: { value, updatedById: user.id },
+      });
+      await this.audit.log({ entity: "AppSetting", entityId: FILE_CHECK_NOTICES_KEY, action: "update", userId: user.id, before: fileCheckNoticesEnabled(before), after: body }, tx);
+    });
+    return this.fileCheckNotices();
   }
 
   /** Todos los tableros, también los desactivados, para administrarlos (D-064). */

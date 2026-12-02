@@ -1,9 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { FILE_CHECK_NOTICES_KEY } from "@viavinilo/contracts";
+import { NOTICES_SETTING_KEY } from "../src/bot/reply";
 import { FILE_CHECK_SETTING_KEY, processFileChecks } from "../src/file-check";
+import { processNotices } from "../src/notices";
 import { ingestMail } from "../src/mail/ingest";
 import { LocalDiskStorage } from "../src/storage";
 import { buildMail } from "./mail-fixtures";
@@ -44,6 +47,7 @@ beforeEach(async () => {
   await prisma.jobFile.deleteMany();
   await prisma.jobOrder.deleteMany();
   await prisma.appSetting.deleteMany();
+  await prisma.outboundEmail.deleteMany();
 });
 afterAll(async () => {
   await prisma?.$disconnect();
@@ -144,5 +148,105 @@ describe("control automático del archivo en el pedido (D-065)", () => {
     expect(await processFileChecks(prisma, storage)).toEqual({ checked: 1, errors: 0 });
     const after = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! } });
     expect(after.fileCheck).toMatchObject({ verdict: "ok" });
+  });
+});
+
+describe("mensaje al cliente según el control del archivo (D-141)", () => {
+  const before = () => new Date(Date.now() - 60_000).toISOString();
+  const noticesOn = (kinds: Partial<Record<"ok" | "review" | "error", string>>) => prisma.appSetting.create({ data: { key: FILE_CHECK_NOTICES_KEY, value: kinds } });
+  const statusNoticesOn = () => prisma.appSetting.create({ data: { key: NOTICES_SETTING_KEY, value: { enabled: true, since: before() } } });
+  const sentTexts = async () => (await prisma.message.findMany({ where: { direction: "OUT", subject: "Aviso automático" }, orderBy: { createdAt: "asc" } })).map((m) => m.body);
+  const checkAndNotify = async () => {
+    await processFileChecks(prisma, storage);
+    await processNotices(prisma);
+  };
+
+  it("D-141: archivo bien, con el mensaje prendido: le dice que en primera revisión está bien, por el chat y por mail", async () => {
+    await noticesOn({ ok: before() });
+    await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+    // Antes del control no sale nada: el mensaje habla del archivo ya revisado.
+    await processNotices(prisma);
+    expect(await sentTexts()).toHaveLength(0);
+    await checkAndNotify();
+    const texts = await sentTexts();
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toContain("En una primera revisión está todo bien: en breve te pasamos la cotización");
+    expect(await prisma.outboundEmail.count({ where: { to: "ana@cliente.test", kind: "file-check-notice" } })).toBe(1);
+  });
+
+  it("D-141: cada mensaje se prende solo: con 'bien' prendido, un archivo dudoso no avisa; con 'revisar', sí", async () => {
+    await noticesOn({ ok: before() });
+    await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(4000, 6900)));
+    await checkAndNotify();
+    expect(await sentTexts()).toHaveLength(0);
+
+    await prisma.appSetting.update({ where: { key: FILE_CHECK_NOTICES_KEY }, data: { value: { review: before() } } });
+    await ingestMail(deps(), sector as never, await mail("va el archivo", png(100, 100)));
+    await checkAndNotify();
+    expect(await sentTexts()).toEqual([expect.stringContaining("Lo está revisando el equipo")]);
+  });
+
+  it("D-141: con error y el paso automático prendido, un solo mensaje con el problema, aunque los avisos de estado estén prendidos", async () => {
+    await autoOn();
+    await noticesOn({ error: before() });
+    await statusNoticesOn();
+    const r = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
+    await checkAndNotify();
+    await processNotices(prisma);
+    const texts = await sentTexts();
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toMatch(/Lo recibimos con un problema: .*66 dpi.*Mandalo corregido/);
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! } })).status).toBe("FILE_ERROR");
+  });
+
+  it("D-141: con error pero sin el paso automático, el pedido sigue en 'Archivo recibido': el mensaje es el de revisar", async () => {
+    await noticesOn({ error: before(), review: before() });
+    await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
+    await checkAndNotify();
+    expect(await sentTexts()).toEqual([expect.stringContaining("Lo está revisando el equipo")]);
+  });
+
+  it("D-141: con los avisos de estado prendidos, reemplaza el de 'Archivo recibido'; si ese mensaje está apagado, va el de siempre", async () => {
+    await noticesOn({ ok: before() });
+    await statusNoticesOn();
+    await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+    await processNotices(prisma);
+    await checkAndNotify();
+    await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(4000, 6900)));
+    await checkAndNotify();
+    const texts = await sentTexts();
+    expect(texts).toHaveLength(2);
+    expect(texts[0]).toContain("En una primera revisión está todo bien");
+    expect(texts[1]).toContain("Lo revisamos y te pasamos el precio");
+  });
+
+  it("D-141: un archivo se avisa una sola vez; por link, recién cuando se bajó", async () => {
+    await noticesOn({ ok: before(), review: before() });
+    const r = await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+    await checkAndNotify();
+    // El taller corrige la medida y el archivo se vuelve a controlar: no se repite el mensaje.
+    await prisma.jobOrder.update({ where: { id: r.jobId! }, data: { fileCheck: Prisma.DbNull } });
+    await checkAndNotify();
+    expect(await sentTexts()).toHaveLength(1);
+
+    const linked = await prisma.jobOrder.create({
+      data: { customerId: (await prisma.customer.findFirstOrThrow()).id, sectorId: sector.id, status: "RECEIVED", source: "EMAIL", externalLinks: ["https://wetransfer.test/x"], linksFetchedAt: new Date(), events: { create: { toStatus: "RECEIVED" } } },
+    });
+    // Se está bajando: el control ya dio "no tiene archivos", pero todavía no se avisa.
+    await checkAndNotify();
+    expect(await sentTexts()).toHaveLength(1);
+    // No se pudo bajar: ahora sí, con el aviso de que lo revisa el equipo.
+    await prisma.jobOrder.update({ where: { id: linked.id }, data: { linksNote: "El link venció", fileCheck: Prisma.DbNull } });
+    await checkAndNotify();
+    expect((await sentTexts())[1]).toContain("Lo está revisando el equipo");
+  });
+
+  it("D-141: apagados, o con archivos que llegaron antes de prenderlos, no avisa nada", async () => {
+    await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+    await checkAndNotify();
+    await noticesOn({ ok: new Date(Date.now() + 60_000).toISOString() });
+    await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+    await checkAndNotify();
+    expect(await sentTexts()).toHaveLength(0);
   });
 });

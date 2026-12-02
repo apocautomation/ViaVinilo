@@ -11,6 +11,8 @@ export * as help from "./help-content";
 export * from "./mail-body";
 export * from "./files";
 export * from "./file-check";
+export * from "./file-check-notices";
+export * from "./customer-notices";
 export * from "./admin";
 export * from "./push";
 export * from "./business-hours";
