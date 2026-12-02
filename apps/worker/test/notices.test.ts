@@ -51,7 +51,7 @@ const jobWith = (status: "QUOTED" | "READY", extra: object = {}) =>
 describe("avisos de estado al cliente (D-060)", () => {
   it("D-060: arrancan apagados: no se avisa nada", async () => {
     await jobWith("READY");
-    expect(await processNotices(prisma)).toEqual({ sent: 0 });
+    expect(await processNotices(prisma, { quietMs: 0 })).toEqual({ sent: 0 });
     expect(await prisma.message.count()).toBe(0);
   });
 
@@ -61,8 +61,8 @@ describe("avisos de estado al cliente (D-060)", () => {
     await prisma.appSetting.create({ data: { key: NOTICES_SETTING_KEY, value: { enabled: true, since: new Date(Date.now() - 60_000).toISOString() } } });
     await jobWith("READY");
 
-    expect(await processNotices(prisma)).toEqual({ sent: 1 });
-    expect(await processNotices(prisma)).toEqual({ sent: 0 });
+    expect(await processNotices(prisma, { quietMs: 0 })).toEqual({ sent: 1 });
+    expect(await processNotices(prisma, { quietMs: 0 })).toEqual({ sent: 0 });
 
     const msg = await prisma.message.findFirstOrThrow();
     expect(msg).toMatchObject({ direction: "OUT", channel: "APP", subject: "Aviso automático" });
@@ -77,7 +77,7 @@ describe("avisos de estado al cliente (D-060)", () => {
     await prisma.customer.update({ where: { id: customerId }, data: { notificationPrefs: { push: true, email: false } } });
     await prisma.appSetting.create({ data: { key: NOTICES_SETTING_KEY, value: { enabled: true, since: new Date(Date.now() - 60_000).toISOString() } } });
     await jobWith("QUOTED");
-    expect(await processNotices(prisma)).toEqual({ sent: 1 });
+    expect(await processNotices(prisma, { quietMs: 0 })).toEqual({ sent: 1 });
     expect(await prisma.outboundEmail.count()).toBe(0);
     await prisma.customer.update({ where: { id: customerId }, data: { notificationPrefs: { push: true, email: true } } });
   });

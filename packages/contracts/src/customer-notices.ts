@@ -32,9 +32,30 @@ function shortDescription(description: string | null): string {
   return short ? ` (${short.length > 60 ? `${short.slice(0, 57).trimEnd()}…` : short})` : "";
 }
 
-/** "Recibimos tu archivo para el pedido VV-000123 (58 x 100 cm) de DTF Textil." */
-const receivedLine = (job: Pick<NoticeJob, "number" | "description" | "sector">, resent: boolean) =>
-  `Recibimos ${resent ? "el archivo corregido" : "tu archivo"} para el pedido ${formatJobNumber(job.number)}${shortDescription(job.description)} de ${job.sector.name}.`;
+/** Lo que hace falta de un pedido para nombrarlo en un aviso. */
+export type NoticeJobRef = Pick<NoticeJob, "number" | "description" | "sector">;
+
+/**
+ * "el pedido VV-000123 (58 x 100 cm) de DTF Textil", "los pedidos VV-000123 y VV-000124 de Calandrado" o,
+ * de varios tableros, "los pedidos VV-000123 (DTF Textil) y VV-000124 (Calandrado)" (D-145).
+ */
+function ordersPhrase(jobs: readonly NoticeJobRef[]): string {
+  const [first] = jobs;
+  if (!first) return "tu pedido";
+  if (jobs.length === 1) return `el pedido ${formatJobNumber(first.number)}${shortDescription(first.description)} de ${first.sector.name}`;
+  const sameSector = jobs.every((j) => j.sector.name === first.sector.name);
+  const labels = jobs.map((j) => (sameSector ? formatJobNumber(j.number) : `${formatJobNumber(j.number)} (${j.sector.name})`));
+  return `los pedidos ${labels.slice(0, -1).join(", ")} y ${labels[labels.length - 1]}${sameSector ? ` de ${first.sector.name}` : ""}`;
+}
+
+/** "Recibimos tu archivo para el pedido VV-000123 (58 x 100 cm) de DTF Textil." En plural si son varios. */
+function receivedLine(jobs: readonly NoticeJobRef[], resent: boolean): string {
+  const many = jobs.length > 1;
+  const files = resent ? (many ? "los archivos corregidos" : "el archivo corregido") : many ? "tus archivos" : "tu archivo";
+  return `Recibimos ${files} para ${ordersPhrase(jobs)}.`;
+}
+
+const labelsOf = (jobs: readonly NoticeJobRef[]) => jobs.map((j) => formatJobNumber(j.number)).join(", ");
 
 const fixFile = (sectorName: string) =>
   `Mandalo corregido por el chat de la app (con el clip) o por mail a la casilla de ${sectorName}, y lo seguimos.`;
@@ -52,7 +73,7 @@ export function noticeText(
   const hi = greeting(opts.firstName);
   switch (status) {
     case "RECEIVED":
-      return { subject: `Recibimos tu archivo · ${label}`, text: `${hi} ${receivedLine(job, opts.resent ?? false)} Lo revisamos y te pasamos el precio.` };
+      return receivedNoticeText([job], opts);
     case "FILE_ERROR":
       return {
         subject: `Hay que corregir el archivo · ${label}`,
@@ -77,20 +98,43 @@ export function noticeText(
   }
 }
 
-/** D-141: mensaje apenas se controla el archivo, según lo que dio el control. */
+/** Aviso de "Archivo recibido" para uno o varios pedidos que llegaron juntos (D-060, D-145). */
+export function receivedNoticeText(jobs: readonly NoticeJobRef[], opts: { firstName: string | null; resent?: boolean }): { subject: string; text: string } {
+  const many = jobs.length > 1;
+  return {
+    subject: `${many ? "Recibimos tus archivos" : "Recibimos tu archivo"} · ${labelsOf(jobs)}`,
+    text: `${greeting(opts.firstName)} ${receivedLine(jobs, opts.resent ?? false)} ${many ? "Los revisamos" : "Lo revisamos"} y te pasamos el precio.`,
+  };
+}
+
+/**
+ * D-141: mensaje apenas se controla el archivo, según lo que dio el control. D-145: si llegaron varios
+ * pedidos juntos con el mismo resultado, va uno solo que los nombra a todos. "Con un problema" es siempre
+ * de un pedido, porque el problema de cada archivo es distinto.
+ */
 export function fileCheckNoticeText(
   kind: FileCheckNoticeKind,
-  job: Pick<NoticeJob, "number" | "description" | "sector">,
+  jobs: readonly NoticeJobRef[],
   opts: { firstName: string | null; detail?: string | null; resent?: boolean },
 ): { subject: string; text: string } {
-  const label = formatJobNumber(job.number);
-  const got = `${greeting(opts.firstName)} ${receivedLine(job, opts.resent ?? false)}`;
+  const many = jobs.length > 1;
+  const got = `${greeting(opts.firstName)} ${receivedLine(jobs, opts.resent ?? false)}`;
+  const files = many ? "Recibimos tus archivos" : "Recibimos tu archivo";
   switch (kind) {
     case "ok":
-      return { subject: `Recibimos tu archivo · ${label}`, text: `${got} En una primera revisión está todo bien: en breve te pasamos la cotización. Si encontramos algo, te avisamos.` };
+      return {
+        subject: `${files} · ${labelsOf(jobs)}`,
+        text: `${got} En una primera revisión ${many ? "están todos bien" : "está todo bien"}: en breve te pasamos la cotización. Si encontramos algo, te avisamos.`,
+      };
     case "review":
-      return { subject: `Recibimos tu archivo · ${label}`, text: `${got} Lo está revisando el equipo: te confirmamos si está todo bien junto con la cotización.` };
+      return {
+        subject: `${files} · ${labelsOf(jobs)}`,
+        text: `${got} ${many ? "Los está revisando" : "Lo está revisando"} el equipo: te confirmamos si está todo bien junto con la cotización.`,
+      };
     case "error":
-      return { subject: `Hay que corregir el archivo · ${label}`, text: `${got} Lo recibimos con un problema${withDetail(opts.detail)}. ${fixFile(job.sector.name)}` };
+      return {
+        subject: `Hay que corregir el archivo · ${labelsOf(jobs)}`,
+        text: `${got} Lo recibimos con un problema${withDetail(opts.detail)}. ${fixFile(jobs[0]?.sector.name ?? "tu servicio")}`,
+      };
   }
 }

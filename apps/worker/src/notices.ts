@@ -7,6 +7,8 @@ import {
   NOTICE_STATUSES,
   noticeText,
   notificationPrefsSchema,
+  receivedNoticeText,
+  type NoticeJobRef,
   parseFileCheckNoticesSetting,
   type FileCheckNoticesSetting,
   type NoticeStatus,
@@ -80,16 +82,19 @@ const eventInclude = {
 } satisfies Prisma.JobEventInclude;
 type NoticeEvent = Prisma.JobEventGetPayload<{ include: typeof eventInclude }>;
 
-interface Notice {
-  subject: string;
-  text: string;
+/** Lo que se le dice al cliente por un evento. Los de "Archivo recibido" se pueden juntar (D-145). */
+interface NoticePlan {
   kind: "status-notice" | "file-check-notice";
+  /** Clave para juntarlo con los de otros pedidos del mismo cliente que dicen lo mismo; null: va solo. */
+  groupKey: string | null;
+  job: NoticeJobRef;
+  render: (jobs: NoticeJobRef[]) => { subject: string; text: string };
   /** El pedido pasó solo a "Archivo con error" y este mensaje ya lo dice: ese aviso no se manda. */
   coversAutoError: boolean;
 }
 
 /** Qué se le dice al cliente por este evento, o nada. */
-function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileCheckNoticesSetting): Notice | null {
+function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileCheckNoticesSetting): NoticePlan | null {
   const job = ev.job;
   const firstName = job.customer?.firstName ?? null;
   const resent = ev.fromStatus === "FILE_ERROR";
@@ -100,10 +105,20 @@ function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileChe
     const kind = autoError ? "error" : fileCheckNoticeKind(check.verdict) === "ok" ? "ok" : "review";
     const since = fileCheck[kind];
     if (since && ev.createdAt >= new Date(since)) {
-      return { ...fileCheckNoticeText(kind, job, { firstName, detail: check.detail, resent }), kind: "file-check-notice", coversAutoError: autoError };
+      return {
+        kind: "file-check-notice",
+        // El problema de cada archivo es distinto: "con un problema" va siempre solo.
+        groupKey: kind === "error" ? null : `file-check:${kind}:${resent}`,
+        job,
+        render: (jobs) => fileCheckNoticeText(kind, jobs, { firstName, detail: check.detail, resent }),
+        coversAutoError: autoError,
+      };
     }
   }
   if (!statusSince || ev.createdAt < statusSince || !(NOTICE_STATUSES as readonly string[]).includes(ev.toStatus)) return null;
+  if (ev.toStatus === "RECEIVED") {
+    return { kind: "status-notice", groupKey: `received:${resent}`, job, render: (jobs) => receivedNoticeText(jobs, { firstName, resent }), coversAutoError: false };
+  }
   const reason = [ev.reason?.label, ev.note?.replace(/^Control automático: /, "")].filter(Boolean).join(". ") || null;
   const text = noticeText(
     ev.toStatus as NoticeStatus,
@@ -118,10 +133,16 @@ function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileChe
     },
     { firstName, reason, resent },
   );
-  return { ...text, kind: "status-notice", coversAutoError: false };
+  return { kind: "status-notice", groupKey: null, job, render: () => text, coversAutoError: false };
 }
 
-export async function processNotices(prisma: PrismaClient, opts: { limit?: number } = {}): Promise<{ sent: number }> {
+/**
+ * D-145: "Archivo recibido" espera a que el cliente deje de mandar pedidos (ningún pedido suyo recibido en
+ * los últimos minutos), así varios pedidos seguidos van en un solo mensaje. Nunca más que el tope.
+ */
+const QUIET_MS = 2 * 60_000;
+
+export async function processNotices(prisma: PrismaClient, opts: { limit?: number; quietMs?: number } = {}): Promise<{ sent: number }> {
   const statusSince = await noticesSince(prisma);
   const fileCheck = parseFileCheckNoticesSetting((await prisma.appSetting.findUnique({ where: { key: FILE_CHECK_NOTICES_KEY } }))?.value);
   const fileCheckSince = earliestFileCheckNotice(fileCheck);
@@ -130,18 +151,27 @@ export async function processNotices(prisma: PrismaClient, opts: { limit?: numbe
     ...(fileCheckSince ? [{ createdAt: { gte: fileCheckSince }, toStatus: "RECEIVED" as const }] : []),
   ];
   if (!scopes.length) return { sent: 0 };
-  // D-141: con algún mensaje del control prendido, "Archivo recibido" espera a que el archivo esté controlado.
-  const waitForCheck: Prisma.JobEventWhereInput[] = fileCheckSince
-    ? [{ OR: [{ toStatus: { not: "RECEIVED" } }, { job: FILE_READY }, { createdAt: { lt: new Date(Date.now() - WAIT_FOR_FILE_CHECK_MS) } }] }]
-    : [];
+  const now = Date.now();
+  const giveUp: Prisma.JobEventWhereInput = { createdAt: { lt: new Date(now - WAIT_FOR_FILE_CHECK_MS) } };
+  const notReceived: Prisma.JobEventWhereInput = { toStatus: { not: "RECEIVED" } };
+  const quietSince = new Date(now - (opts.quietMs ?? QUIET_MS));
+  const waits: Prisma.JobEventWhereInput[] = [
+    // D-145: que el cliente haya dejado de mandar pedidos.
+    { OR: [notReceived, { job: { customer: { jobs: { none: { events: { some: { toStatus: "RECEIVED", createdAt: { gt: quietSince } } } } } } } }, giveUp] },
+    // D-141: con algún mensaje del control prendido, que el archivo esté controlado.
+    ...(fileCheckSince ? [{ OR: [notReceived, { job: FILE_READY }, giveUp] }] : []),
+  ];
   const events = await prisma.jobEvent.findMany({
-    where: { notifiedCustomer: false, OR: scopes, AND: waitForCheck },
+    where: { notifiedCustomer: false, OR: scopes, AND: waits },
     orderBy: { createdAt: "asc" },
-    take: opts.limit ?? 20,
+    take: opts.limit ?? 50,
     include: eventInclude,
   });
 
-  let sent = 0;
+  // Se agrupan por cliente y por lo que dicen: un mensaje por grupo.
+  const groups = new Map<string, { customer: NonNullable<NoticeEvent["job"]["customer"]>; plans: NoticePlan[]; jobIds: string[] }>();
+  /** Pedidos cuyo paso automático a "Archivo con error" ya lo cuenta el mensaje del control. */
+  const coveredErrors = new Set<string>();
   for (const ev of events) {
     // Se marca primero: si dos workers lo leen a la vez, avisa uno solo.
     const { count } = await prisma.jobEvent.updateMany({ where: { id: ev.id, notifiedCustomer: false }, data: { notifiedCustomer: true } });
@@ -150,13 +180,29 @@ export async function processNotices(prisma: PrismaClient, opts: { limit?: numbe
     // D-088: un pedido eliminado no avisa nada.
     if (ev.job.deletedAt) continue;
     if (!customer || customer.deletedAt || customer.status === "BLOCKED") continue;
-    const notice = noticeFor(ev, statusSince, fileCheck);
-    if (!notice) continue;
+    if (ev.toStatus === "FILE_ERROR" && coveredErrors.has(ev.jobId)) continue;
+    const plan = noticeFor(ev, statusSince, fileCheck);
+    if (!plan) continue;
+    if (plan.coversAutoError) coveredErrors.add(ev.jobId);
+    const key = plan.groupKey ? `${customer.id}|${plan.kind}|${plan.groupKey}` : `event|${ev.id}`;
+    const group = groups.get(key) ?? { customer, plans: [], jobIds: [] };
+    if (!group.jobIds.includes(ev.jobId)) {
+      group.plans.push(plan);
+      group.jobIds.push(ev.jobId);
+    }
+    groups.set(key, group);
+  }
+
+  let sent = 0;
+  for (const { customer, plans, jobIds } of groups.values()) {
+    const first = plans[0]!;
+    const { subject, text } = first.render(plans.map((p) => p.job));
     await prisma.$transaction(async (tx) => {
-      if (notice.coversAutoError) {
-        await tx.jobEvent.updateMany({ where: { jobId: ev.jobId, toStatus: "FILE_ERROR", notifiedCustomer: false }, data: { notifiedCustomer: true } });
+      const covered = jobIds.filter((_, i) => plans[i]!.coversAutoError);
+      if (covered.length) {
+        await tx.jobEvent.updateMany({ where: { jobId: { in: covered }, toStatus: "FILE_ERROR", notifiedCustomer: false }, data: { notifiedCustomer: true } });
       }
-      await deliverNotice(tx, customer, { subject: notice.subject, text: notice.text, jobId: ev.jobId, kind: notice.kind });
+      await deliverNotice(tx, customer, { subject, text, jobId: jobIds[0]!, kind: first.kind });
     });
     sent++;
   }
