@@ -153,7 +153,6 @@ export const FILE_NAME_EXAMPLE = "Romina Méndez, DTF 58 x 36 cm x 1 u.";
 
 export const GENERAL_GUIDES = [
   { label: "Envío de archivos en general", url: `${IMG}/INSTRUCTIVOS-ENVIO-ARCHIVOS.jpg` },
-  { label: "Retiro en San Juan", url: `${IMG}/INSTRUCTIVOS-ENVIO-SAN-JUAN.jpg` },
   { label: "Límites de cada servicio", url: `${IMG}/LIMITES-DE-SERVICIO.jpg` },
 ];
 
@@ -207,8 +206,9 @@ export const FAQ = [
     a: "Apenas entra, lo ves en Pedidos como \"Archivo recibido\" y en el Chat aparece tu mail. No hace falta que nos avises por WhatsApp.",
   },
   {
+    // D-135: el plazo depende del servicio y de la fila de trabajo; el chat mira el pedido real.
     q: "¿Cuánto tarda mi pedido?",
-    a: "Entre 24 y 48 horas hábiles desde que recibimos el archivo y, si corresponde, la seña. Se hace por orden de llegada. Lo que llega el sábado a la tarde entra el lunes a la mañana. Te avisamos por la app cuando está listo.",
+    a: "Depende del servicio y del trabajo que haya en el taller. Preguntalo en el Chat: el asistente mira tu pedido y te dice cómo va. Cuando está listo te avisamos por la app.",
   },
   {
     q: "Mi archivo dice 300 dpi, ¿por qué sale pixelado?",

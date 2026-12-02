@@ -308,7 +308,10 @@ export function fixedFlow(text: string, c: FlowContext): string | null {
   }
   if (asks && TIMES.test(text)) {
     const after = c.noticesOn ? " Cuando está listo te llega un aviso por acá y por mail." : "";
-    return `Entre 24 y 48 horas hábiles desde que recibimos el archivo y, si corresponde, la seña. Va por orden de llegada; lo que entra el sábado a la tarde arranca el lunes.${after}`;
+    // D-135: con pedidos en curso, lo que sirve es cómo va cada uno. Lo del sábado no era así (Verónica).
+    const open = c.jobs.filter((j) => j.status !== "Entregado" && j.status !== "Cancelado");
+    if (open.length) return `${open.length === 1 ? "Tu pedido" : "Tus pedidos"}: ${open.slice(0, 3).map(jobLine).join("; ")}.${after}`;
+    return `Entre 24 y 48 horas hábiles desde que recibimos el archivo y, si corresponde, la seña. Va por orden de llegada.${after}`;
   }
 
   if (NEW_JOB.test(text)) {

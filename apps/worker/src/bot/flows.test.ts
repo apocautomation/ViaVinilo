@@ -158,6 +158,15 @@ describe("preguntas frecuentes con datos del sistema (D-060)", () => {
     expect(fixedFlow("¿qué formato va?", ctx)).toMatch(/Para qué servicio es/);
   });
 
+  it("D-135: '¿cuánto tarda?' con pedidos en curso dice cómo va cada uno; sin pedidos, el plazo general sin prometer lo del sábado", () => {
+    const enCurso = { label: "VV-000031", sector: "DTF Textil", status: "Impreso", description: null, quotedAmount: "1000", depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date() };
+    expect(fixedFlow("cuanto tarda mi pedido?", { ...ctx, jobs: [enCurso] })).toBe("Tu pedido: VV-000031 (DTF Textil): Impreso. Todavía no está listo para retirar.");
+    const entregado = { ...enCurso, status: "Entregado" };
+    const general = fixedFlow("cuanto tardan?", { ...ctx, jobs: [entregado] })!;
+    expect(general).toMatch(/^Entre 24 y 48 horas hábiles/);
+    expect(general).not.toMatch(/sábado|lunes/i);
+  });
+
   it("D-060: tiempos de entrega sin prometer avisos si están apagados", () => {
     expect(fixedFlow("¿cuánto tarda más o menos un trabajo?", ctx)).not.toMatch(/aviso/);
     expect(fixedFlow("¿cuánto tarda?", { ...ctx, noticesOn: true })).toMatch(/te llega un aviso/);
