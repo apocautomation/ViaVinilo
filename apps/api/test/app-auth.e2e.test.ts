@@ -392,8 +392,9 @@ describe("alta desde la app con clave temporal (D-136, D-137)", () => {
     const c = await prisma.customer.findFirstOrThrow({ where: { emails: { some: { email: "repite@remeras.test" } } }, include: { phones: true } });
     expect(c.cuit).toBeNull();
     expect(c.phones).toHaveLength(0);
-    expect(c.internalNotes).toMatch(/CUIT 20123456786 ya es de otro cliente/);
-    expect(c.internalNotes).toMatch(/teléfono \+5493874667788 ya es de otro cliente/);
+    expect(c.internalNotes).toMatch(/CUIT 20123456786 ya es del cliente N\.º \d+\./);
+    expect(c.internalNotes).toMatch(/teléfono \+5493874667788 ya es del cliente N\.º \d+\./);
+    expect(c.internalNotes).toMatch(/eliminá esta alta/);
   });
 
   it("D-137: al aprobar le llega un mail con una clave temporal; entra, la cambia y la temporal deja de servir", async () => {

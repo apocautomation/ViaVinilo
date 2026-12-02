@@ -1835,6 +1835,27 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Riesgo aceptado**: cualquiera puede pedir un alta con datos falsos; el asesor la rechaza. Límite de 5 pedidos por minuto. Abierto (I-34): si alguien pide el alta con el email de otra persona y el asesor la rechaza, ese email queda bloqueado y los pedidos por mail de su dueño real se rechazan.
 - **Impacto**: migración `20261202120000_app_password_temporary` (`Customer.appPasswordTemporary`). Endpoints nuevos `POST /app/auth/signup` y `POST /app/auth/password`. `/app/me` devuelve `mustChangePassword`.
 
+### D-138 · 02/12/2026 · Ezequiel · la Fase 2 es toda la producción
+- **Definición**: "La Fase 2 es todo lo de producción y la 3 es todo lo administrativo y de facturación. También va acá la parte de descuento de stock por trabajo". Ricardo pidió saber qué se va a hacer en la Fase 2 y qué información necesitamos.
+- **Qué cambia**: el **stock de insumos de producción con descuento automático por trabajo** pasa de la Etapa 3 a la 2. Incluye:
+  - cada opción de impresión vinculada a su insumo;
+  - el descuento al marcar "Impreso", con la medida más el excedente del material y la corrección del operador;
+  - stock por depósito o sucursal, ingresos y ajustes con auditoría;
+  - el aviso de mínimo y el consumo en el panel.
+- **Lo demás de la Etapa 2 sigue igual**: catálogo completo (I-28, I-30, I-31), máquinas reales (I-10), Ayuda editable desde el ERP, asistente con respuestas fijas y el WhatsApp único de reclamos.
+- **La Etapa 3 queda con lo administrativo**: facturación ARCA, POS, compras y proveedores, cuentas corrientes, caja y bancos, y migración desde Tango. El stock de venta (variantes, multidepósito para venta, BOM) sigue en la E3 y usa la misma base de insumos.
+- **Documento para el cliente**: `Fase_2_Via_Vinilo_APOC.pdf`, con el alcance, la información que necesitamos y el plazo estimado de 2 a 3 semanas desde que llegue la lista de insumos y el stock actual.
+- **Abierto**: es un cambio de orden dentro del contrato (cláusula 2.2: se pueden reordenar funcionalidades sin cambiar el alcance). Confirmar con el cliente por escrito al arrancar la Fase 2.
+
+### D-139 · 02/12/2026 · Ezequiel (prueba del alta desde la app) · eliminar clientes y aviso de altas de la app
+- **Pedido**: "que pueda eliminar clientes". Y al probar el alta desde la app, la campanita no avisó. Como usó su teléfono, que ya era de otro cliente, al cargarlo el ERP decía "repetido", no lo dejaba aprobar, y la terminó rechazando, con lo que su email quedó bloqueado (el caso de I-34).
+- **Qué se hizo**:
+  - **Eliminar** en la ficha del cliente (solo el dueño, D-017). La API ya hacía la baja lógica. Sus emails y teléfonos quedan libres para otra alta y en la auditoría, y sus pedidos siguen en el historial. Es la salida para un alta repetida: no bloquea el email, como sí lo hace rechazar.
+  - **Dato repetido**: al cargar un email o un teléfono que ya es de otro cliente, el ERP dice de cuál ("Ese teléfono ya es del cliente N.º 1234 (Juan Pérez). Si es la misma persona…"). La nota del alta de la app también lo dice.
+  - **Campanita**: las altas pedidas desde la app tienen su propio aviso, apenas llegan y con sonido ("alta pedida desde la app"). El aviso de "altas pendientes sin aprobar hace más de X horas" queda para las que llegan por mail.
+  - El recuadro del alta pendiente ahora dice que, si es el mismo cliente, se elimine el alta en vez de rechazarla.
+- **I-34** sigue abierto para el caso de alguien que pide el alta con un email ajeno. Ahora el dueño tiene la salida de eliminarla en vez de rechazarla.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

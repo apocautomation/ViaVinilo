@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, ChevronLeft, Plus, X } from "lucide-react";
 import { CUSTOMER_STATUS_LABELS, formatPhone, type CustomerDetail } from "@viavinilo/contracts";
 import { api } from "../../../lib/api";
-import { errorText } from "../../hooks";
+import { errorText, useIsOwner } from "../../hooks";
 import { Badge, Loading, PageHead } from "../../ui";
 import { fullName, STATUS_TONE } from "./customer";
 import { CustomerForm, generateAppPassword, initialValues, toPayload } from "./customer-form";
@@ -248,6 +249,46 @@ function BlockDialog({
 }
 
 /**
+ * D-139: eliminar el cliente (solo el dueño). Libera su email y su teléfono para otra alta; sus pedidos
+ * quedan en el historial. Para un alta repetida es mejor que rechazarla, que bloquea el email.
+ */
+function DeleteDialog({ number, onClose, onConfirm }: { number: number; onClose: () => void; onConfirm: () => Promise<void> }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="backdrop" onClick={onClose}>
+      <div className="dialog" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+        <h3>Eliminar el cliente N.º {number}</h3>
+        <p className="muted">
+          Deja de aparecer en Clientes y ya no puede entrar a la app. Su email y su teléfono quedan libres para otra alta, y sus
+          pedidos siguen en el historial. Queda registrado en la auditoría.
+        </p>
+        {error && <p className="error">{error}</p>}
+        <div className="form-actions">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              onConfirm().catch((err: unknown) => {
+                setError(errorText(err));
+                setBusy(false);
+              });
+            }}
+          >
+            {busy ? "Eliminando…" : "Eliminar cliente"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Ficha del cliente: la página de Clientes y el panel de Conversaciones usan la misma (D-058).
  * `embedded`: sin "volver a Clientes" y avisa con `onChanged` cuando se guarda algo.
  */
@@ -269,6 +310,9 @@ export function CustomerRecord({
   const [blocking, setBlocking] = useState<false | "block" | "reject">(false);
   const [matches, setMatches] = useState<Match[]>([]);
   const [settingPassword, setSettingPassword] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const isOwner = useIsOwner();
+  const router = useRouter();
 
   const load = useCallback(async () => {
     try {
@@ -366,6 +410,11 @@ export function CustomerRecord({
                 Desbloquear
               </button>
             )}
+            {isOwner && (
+              <button className="btn btn-danger" onClick={() => setDeleting(true)}>
+                Eliminar
+              </button>
+            )}
           </>
         }
       />
@@ -381,8 +430,8 @@ export function CustomerRecord({
         <section className="pending-box">
           <strong>Alta pendiente de aprobación</strong>
           <p>
-            Se creó sola con los datos de su mail. Sus pedidos ya entran al tablero: aprobar es solo verificar. Revisá nombre y
-            teléfono, cargá el DNI y aprobá. Si los datos son falsos, rechazala.
+            Llegó por mail o la pidió desde la app. Sus pedidos ya entran al tablero: aprobar es solo verificar. Revisá nombre y
+            teléfono, cargá el DNI o el CUIT y aprobá. Si los datos son falsos, rechazala.
           </p>
           {matches.length > 0 && (
             <>
@@ -400,7 +449,8 @@ export function CustomerRecord({
                 ))}
               </ul>
               <p className="muted">
-                Si es el mismo, sumale este email a esa ficha y rechazá esta alta con el motivo "duplicado".
+                Si es el mismo, sumale este email a esa ficha y eliminá esta alta (lo hace el dueño). No la rechaces: rechazar
+                bloquea el email y sus próximos mails no crearían pedidos.
               </p>
             </>
           )}
@@ -447,6 +497,21 @@ export function CustomerRecord({
           onConfirm={async (password) => {
             await action("app-password", { password }, "Contraseña guardada. Pasásela al cliente; sus sesiones anteriores se cerraron.");
             setSettingPassword(false);
+          }}
+        />
+      )}
+
+      {deleting && (
+        <DeleteDialog
+          number={customer.customerNumber}
+          onClose={() => setDeleting(false)}
+          onConfirm={async () => {
+            await api(`/customers/${customer.id}`, { method: "DELETE" });
+            onChanged?.();
+            if (embedded) {
+              setDeleting(false);
+              setNotice("Cliente eliminado.");
+            } else router.push("/ventas/clientes");
           }}
         />
       )}

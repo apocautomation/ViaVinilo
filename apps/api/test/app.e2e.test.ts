@@ -288,6 +288,16 @@ describe("clientes", () => {
       expect(res.status).toBe(422);
     });
 
+    it("D-139: si el teléfono o el email ya son de otro cliente, dice de cuál, para unirlos o eliminar el duplicado", async () => {
+      const dup = await prisma.customer.create({ data: { status: "PENDING", firstName: "Juan", lastName: "Repetido" } });
+      const phone = await api("attention").post(`/customers/${dup.id}/phones`, { phone: "0387 15 466-9901" });
+      expect(phone.status).toBe(409);
+      expect(phone.body.message).toMatch(/^Ese teléfono ya es del cliente N\.º \d+ \(Juan Pérez 1\)\./);
+      const email = await api("attention").post(`/customers/${dup.id}/emails`, { email: "JUAN1@example.com" });
+      expect(email.status).toBe(409);
+      expect(email.body.message).toMatch(/^Ese email ya es del cliente N\.º \d+ \(Juan Pérez 1\)\./);
+    });
+
     it("D-017: producción no puede aprobar altas", async () => {
       const res = await api("production").post(`/customers/${pendingId}/approve`);
       expect(res.status).toBe(403);
