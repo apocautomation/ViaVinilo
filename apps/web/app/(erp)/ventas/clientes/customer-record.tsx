@@ -433,6 +433,12 @@ export function CustomerRecord({
             Llegó por mail o la pidió desde la app. Sus pedidos ya entran al tablero: aprobar es solo verificar. Revisá nombre y
             teléfono, cargá el DNI o el CUIT y aprobá. Si los datos son falsos, rechazala.
           </p>
+          {/* D-140: lo que avisó el sistema al crearla (por ejemplo, un teléfono que ya es de otro cliente). */}
+          {customer.internalNotes && (
+            <p>
+              <b>Nota:</b> {customer.internalNotes}
+            </p>
+          )}
           {matches.length > 0 && (
             <>
               <p>
