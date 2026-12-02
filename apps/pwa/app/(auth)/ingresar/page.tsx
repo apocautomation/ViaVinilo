@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { LogIn } from "lucide-react";
+import type { AppCustomer } from "@viavinilo/contracts";
 import { api, getToken, saveToken, SUPPORT_WHATSAPP_URL } from "../../session";
 import { AuthShell, PasswordInput, useAuthSubmit } from "../auth-parts";
 
@@ -37,12 +38,13 @@ export default function IngresarPage() {
   function submit(e: FormEvent) {
     e.preventDefault();
     void run(async () => {
-      const { accessToken } = await api<{ accessToken: string }>("/app/auth/login", {
+      const { accessToken, customer } = await api<{ accessToken: string; customer: AppCustomer }>("/app/auth/login", {
         method: "POST",
         body: JSON.stringify({ user, password }),
       });
       saveToken(accessToken);
-      router.replace("/");
+      // D-137: con la clave temporal del mail, primero crea la suya.
+      router.replace(customer.mustChangePassword ? "/clave" : "/");
     }, "No pudimos iniciar sesión.");
   }
 
@@ -76,9 +78,12 @@ export default function IngresarPage() {
       <Link href="/activar" className="btn btn-ghost btn-block">
         ¿Primera vez o te olvidaste la contraseña? Creala acá
       </Link>
+      {/* D-137: el alta se pide desde la app. */}
+      <Link href="/alta" className="btn btn-ghost btn-block">
+        ¿Todavía no sos cliente? Pedí tu alta
+      </Link>
       <p className="auth-foot">
-        ¿Todavía no sos cliente o no tenés email cargado? <WhatsApp>Escribinos por WhatsApp</WhatsApp> y un asesor
-        te ayuda.
+        ¿Ya sos cliente pero no tenés email cargado? <WhatsApp>Escribinos por WhatsApp</WhatsApp> y un asesor te ayuda.
       </p>
     </AuthShell>
   );

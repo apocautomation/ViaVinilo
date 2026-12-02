@@ -31,3 +31,11 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const actual = await derive(password, Buffer.from(salt, "base64"), Number(n), Number(r), Number(p));
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
+
+/**
+ * Contraseña de la app de un cliente (D-039, D-137): hash, fecha de cambio (corta las sesiones anteriores)
+ * y si es la temporal del mail de aprobación. Cambian siempre juntos: todos los que la guardan pasan por acá.
+ */
+export async function appPasswordData(password: string, temporary = false) {
+  return { appPasswordHash: await hashPassword(password), appPasswordSetAt: new Date(), appPasswordTemporary: temporary };
+}

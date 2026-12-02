@@ -38,7 +38,11 @@ export function SessionGate({ children }: { children: ReactNode }) {
     }
     setFailed("");
     api<AppCustomer>("/app/me")
-      .then(setMe)
+      .then((data) => {
+        // D-137: con la clave temporal del mail, primero crea la suya.
+        if (data.mustChangePassword) router.replace("/clave");
+        else setMe(data);
+      })
       .catch((e: unknown) => {
         if (e instanceof ApiError && e.status === 401) {
           clearToken();

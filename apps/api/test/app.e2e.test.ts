@@ -268,7 +268,7 @@ describe("clientes", () => {
     it("actualización §2.1: no se aprueba sin los datos mínimos y dice qué falta", async () => {
       const res = await api("attention").post(`/customers/${pendingId}/approve`);
       expect(res.status).toBe(422);
-      expect(res.body.missing).toEqual(["nombre", "apellido", "DNI", "teléfono"]);
+      expect(res.body.missing).toEqual(["nombre", "apellido", "DNI o CUIT", "teléfono"]);
     });
 
     it("con los datos completos, el asesor lo aprueba y queda registrado quién", async () => {

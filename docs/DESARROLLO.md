@@ -140,6 +140,7 @@ Mientras un punto esté **Abierto**, no se implementa por suposición: se deja `
 | I-31 | UV rígidos y Cortes (D-118) | El Excel de UV rígido vino sin SKU de Tango; los códigos cortos (`CORR22`, `AI15`, `PVC10`…) los propuse yo y pasé las placas de mm a cm (610x1220 → 61x122). El Excel de Cortes vino sin materiales, solo con dos medidas de cobro ("0,6 lineal" y "metro 2"): no cargué opciones. | E1 | Abierto. Pedirle a Ricardo los SKU, confirmar los códigos y preguntarle si Cortes necesita opciones o si esas medidas son para el precio. |
 | I-32 | WhatsApp y teléfono de cada sucursal (D-119) | Hacen falta para decirle al cliente a quién recurrir cuando ya no puede cancelar. Por ahora hay números inventados (387 000-0001 y 387 000-0002), por pedido de Ezequiel. | E1 | Abierto. El dueño carga los reales en Configuración → Avisos. Hasta entonces, el cliente ve números que no existen. |
 | I-33 | Instructivos con foto en baja resolución (D-135) | Las fotos de la web de Via Vinilo se ven a 534 × 700 px. Las de condiciones y requisitos se rehicieron en alta resolución; quedan las que tienen dibujos o ejemplos (DTF Textil, DTF UV, área útil, Látex, troquelado, cortes y envío en general). | E1 | Abierto. Pedirle a Verónica los originales de esas, y que revise las fichas nuevas. |
+| I-34 | Alta desde la app con un email ajeno (D-137) | La pantalla "Pedí tu alta" no confirma que el email sea de quien lo escribe. Si alguien pide el alta con el email de otra persona y el asesor la rechaza, ese email queda **bloqueado** (D-054): los pedidos por mail de su dueño real se rechazan. También puede ocupar un CUIT. | E1 | Abierto. Opciones: confirmar el email con un link antes de crear el alta, o que rechazar un alta pedida desde la app la borre en vez de bloquear el email. Decidir con Ezequiel. |
 | I-29 | Numeración del código por tela (D-109, D-110) | En la imagen de Ricardo SET-0003 y COOL-0003 tienen el mismo número: parece una numeración aparte por tela, de 4 dígitos. Hoy el código usa el número del pedido (SET-000002 = VV-000002). | E1 | Abierto. Confirmar con Ricardo antes de cambiarlo. |
 
 ## 4. Bitácora de decisiones
@@ -1809,6 +1810,30 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - En lugar del aviso por WhatsApp, dicen que la sucursal de retiro se elige al mandar el pedido desde la app.
   - En la Ayuda también quedaron como texto dos indicaciones: si hay que repetir, traer el papel o la tela con la falla, y que en Calandra las máquinas no reconocen Pantone.
 - **Pendiente (I-33)**: quedan en baja resolución las fotos con dibujos o ejemplos (DTF Textil, DTF UV, área útil, Látex, troquelado, cortes y envío en general). Para esas hacen falta los originales.
+
+### D-136 · 02/12/2026 · Ricardo + Ezequiel · el cliente pide el alta desde la app
+- **Pedido**: Ricardo probó darse de alta desde la app y quedó "a la espera de un mail". El botón "¿Primera vez o te olvidaste la contraseña?" solo le manda el link a un cliente ya aprobado; con otro email no pasaba nada y nadie del equipo se enteraba. Ezequiel: que el pedido de alta llegue al equipo (D-137 define cómo).
+
+### D-137 · 02/12/2026 · Ezequiel · alta desde la app con sus datos y clave temporal al aprobar
+- **Definición**: "cuando el cliente se da de alta, que tenga que llenar mail, nombre, empresa, CUIT de la empresa y número de teléfono. Así cuando le llega al administrador y aprueba, queda listo para usar y puede ingresar a la app. Cuando se apruebe, que le llegue un mail […] con la clave temporal".
+- **Qué se hizo**:
+  - **Pedí tu alta** (`/alta` en la app, con link desde Ingresar y desde Crear contraseña). Pide nombre, apellido, empresa, CUIT, teléfono y email, y valida el CUIT y el teléfono. Crea un **alta pendiente** con todo cargado y una nota "Pidió el alta desde la app"; queda en la auditoría (`signup_request`).
+    - Aparece en Ventas → Clientes y, pasado el tiempo configurado, en la campanita.
+    - Si el email ya es de un cliente, no se crea nada. La respuesta es la misma, así nadie averigua quién es cliente.
+    - Si el CUIT o el teléfono ya son de otro cliente, el alta se crea sin ese dato y la nota lo avisa, para que el asesor revise si es la misma persona.
+  - **Aprobar con CUIT**: aprobar un alta pide nombre, apellido, **DNI o CUIT**, email y teléfono. Antes pedía el DNI siempre (actualización §2.1). Así un alta de la app se aprueba sin pedir más datos.
+  - **Mail al aprobar**: si el cliente tiene email y todavía no tiene contraseña de la app, le llega un mail desde la casilla de avisos (`MAIL_SENDER_ADDRESS`) con su usuario y una **clave temporal**.
+    - Vale para cualquier alta, también las que llegan por mail. Queda en la auditoría (`temporary_password`).
+    - La clave no queda guardada: el worker la reemplaza por "[enviada]" apenas sale el mail, o por "[no enviada]" si el mail se da por fallido.
+    - Dos aprobaciones seguidas (doble clic) mandan una sola clave.
+    - El ERP avisa al aprobar si se mandó la clave.
+  - **Primera entrada**: con la clave temporal, la app le pide crear su propia contraseña antes de seguir. La temporal deja de servir y la sesión se renueva.
+  - **Vencimiento**: la clave temporal vale **7 días**. Después, el ingreso le dice que use "¿Primera vez o te olvidaste la contraseña?", que le manda el link de siempre. Si el mail no le llegó, el asesor lo invita desde la ficha ("Invitar a la app").
+  - **Cambiar la contraseña desde la sesión** sirve solo para dejar la clave temporal: para cambiar una contraseña propia sigue el link de "¿Te olvidaste?", así una sesión robada no alcanza. Crear la contraseña por link o que la ponga un asesor también saca la marca de temporal.
+  - Los clientes con la clave temporal cuentan como "sin contraseña" en Clientes y en "Invitar a todos los pendientes".
+  - "¿Primera vez?" sigue igual: con un email que no es de un cliente aprobado, no manda nada.
+- **Riesgo aceptado**: cualquiera puede pedir un alta con datos falsos; el asesor la rechaza. Límite de 5 pedidos por minuto. Abierto (I-34): si alguien pide el alta con el email de otra persona y el asesor la rechaza, ese email queda bloqueado y los pedidos por mail de su dueño real se rechazan.
+- **Impacto**: migración `20261202120000_app_password_temporary` (`Customer.appPasswordTemporary`). Endpoints nuevos `POST /app/auth/signup` y `POST /app/auth/password`. `/app/me` devuelve `mustChangePassword`.
 
 ## 5. Pendientes del cliente para arrancar la E1
 

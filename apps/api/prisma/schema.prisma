@@ -101,6 +101,8 @@ model Customer {
   appPasswordHash    String?
   /// Último cambio de contraseña: los tokens emitidos antes ya no sirven (D-039).
   appPasswordSetAt   DateTime?
+  /// La contraseña es la temporal del mail de aprobación (D-137): al entrar tiene que crear la suya.
+  appPasswordTemporary Boolean @default(false)
   /// Última invitación a la app enviada desde el ERP (D-049).
   appInvitedAt       DateTime?
   /// De dónde vino el cliente si se importó (ej. "runamatic"). Null = alta en el ERP (D-049).

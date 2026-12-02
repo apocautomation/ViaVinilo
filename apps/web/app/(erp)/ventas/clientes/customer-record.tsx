@@ -10,6 +10,9 @@ import { Badge, Loading, PageHead } from "../../ui";
 import { fullName, STATUS_TONE } from "./customer";
 import { CustomerForm, generateAppPassword, initialValues, toPayload } from "./customer-form";
 
+/** Respuesta de las acciones de la ficha. Aprobar dice además si se mandó la clave temporal (D-137). */
+type ActionResult = CustomerDetail & { temporaryPasswordSent?: boolean };
+
 interface Match {
   id: string;
   customerNumber: number;
@@ -281,11 +284,13 @@ export function CustomerRecord({
     api<Match[]>(`/customers/${customer.id}/matches`).then(setMatches).catch(() => setMatches([]));
   }, [customer?.id, customer?.status]);
 
-  async function action(path: string, body?: object, done?: string) {
+  /** `done`: el aviso, o cómo armarlo con la respuesta (D-137: si se mandó la clave temporal). */
+  async function action(path: string, body?: object, done?: string | ((res: ActionResult) => string)) {
     setError("");
     try {
-      setCustomer(await api<CustomerDetail>(`/customers/${id}/${path}`, { method: "POST", body: body ? JSON.stringify(body) : undefined }));
-      if (done) setNotice(done);
+      const res = await api<ActionResult>(`/customers/${id}/${path}`, { method: "POST", body: body ? JSON.stringify(body) : undefined });
+      setCustomer(res);
+      if (done) setNotice(typeof done === "string" ? done : done(res));
       onChanged?.();
     } catch (e) {
       setError(errorText(e));
@@ -337,7 +342,11 @@ export function CustomerRecord({
             {customer.status === "PENDING" && (
               <button
                 className="btn btn-primary"
-                onClick={() => void action("approve", undefined, "Alta aprobada: sus trabajos pendientes pasaron al tablero.").catch(() => {})}
+                onClick={() => void action("approve", undefined, (r) =>
+                    r.temporaryPasswordSent
+                      ? "Alta aprobada: sus trabajos pendientes pasaron al tablero y le mandamos por mail su usuario y una clave temporal para la app."
+                      : "Alta aprobada: sus trabajos pendientes pasaron al tablero.",
+                  ).catch(() => {})}
               >
                 Aprobar alta
               </button>

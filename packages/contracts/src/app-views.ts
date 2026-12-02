@@ -58,4 +58,6 @@ export interface AppCustomer {
   emails: { email: string; isPrimary: boolean }[];
   phones: { phone: string; isPrimary: boolean }[];
   notificationPrefs: NotificationPrefs;
+  /** D-137: entró con la clave temporal del mail de aprobación; tiene que crear la suya antes de seguir. */
+  mustChangePassword: boolean;
 }

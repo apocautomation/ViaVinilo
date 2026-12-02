@@ -221,6 +221,7 @@ describe("ingreso con celular, activación por link e invitaciones (D-049)", () 
     const res = await http().post("/app/auth/activation/request").send({ email: "nadie@cliente.test" });
     expect(res.body).toEqual({ sent: true });
     expect(await prisma.outboundEmail.count({ where: { to: "nadie@cliente.test" } })).toBe(0);
+    expect(await prisma.customerEmail.count({ where: { email: "nadie@cliente.test" } })).toBe(0);
   });
 
   it("D-049: un link vencido no sirve", async () => {
@@ -358,5 +359,96 @@ describe("notificaciones push de la app (D-068)", () => {
     process.env.VAPID_PUBLIC_KEY = "clave-publica-de-prueba";
     expect((await c.get("/app/push/key")).body).toEqual({ publicKey: "clave-publica-de-prueba" });
     delete process.env.VAPID_PUBLIC_KEY;
+  });
+});
+
+describe("alta desde la app con clave temporal (D-136, D-137)", () => {
+  const form = { firstName: "Lucía", lastName: "Ramos", businessName: "Remeras del Norte", cuit: "20-12345678-6", phone: "387 466-7788", email: "Lucia@Remeras.test" };
+  const signup = (body: object) => http().post("/app/auth/signup").send(body);
+
+  it("D-137: el cliente pide el alta con sus datos; queda pendiente con todo cargado y en la auditoría", async () => {
+    const res = await signup(form);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ sent: true });
+    const c = await prisma.customer.findFirstOrThrow({ where: { emails: { some: { email: "lucia@remeras.test" } } }, include: { phones: true } });
+    expect(c).toMatchObject({ status: "PENDING", firstName: "Lucía", lastName: "Ramos", businessName: "Remeras del Norte", cuit: "20123456786", searchText: "lucia ramos" });
+    expect(c.phones.map((p) => p.phone)).toEqual(["+5493874667788"]);
+    expect(await prisma.auditLog.count({ where: { entityId: c.id, action: "signup_request" } })).toBe(1);
+    // Pedirlo de nuevo no crea otra; un CUIT mal escrito se rechaza.
+    await signup(form);
+    expect(await prisma.customerEmail.count({ where: { email: "lucia@remeras.test" } })).toBe(1);
+    expect((await signup({ ...form, email: "otra@remeras.test", cuit: "20-12345678-0" })).status).toBe(400);
+  });
+
+  it("D-137: con el email de un cliente que ya existe responde lo mismo y no crea nada", async () => {
+    const before = await prisma.customer.count();
+    const res = await signup({ ...form, email: "ana1@cliente.test", cuit: "27-12345678-0", phone: "387 466-0000" });
+    expect(res.body).toEqual({ sent: true });
+    expect(await prisma.customer.count()).toBe(before);
+  });
+
+  it("D-137: si el CUIT o el teléfono ya son de otro cliente, el alta queda igual y la nota lo avisa", async () => {
+    await signup({ ...form, email: "repite@remeras.test" });
+    const c = await prisma.customer.findFirstOrThrow({ where: { emails: { some: { email: "repite@remeras.test" } } }, include: { phones: true } });
+    expect(c.cuit).toBeNull();
+    expect(c.phones).toHaveLength(0);
+    expect(c.internalNotes).toMatch(/CUIT 20123456786 ya es de otro cliente/);
+    expect(c.internalNotes).toMatch(/teléfono \+5493874667788 ya es de otro cliente/);
+  });
+
+  it("D-137: al aprobar le llega un mail con una clave temporal; entra, la cambia y la temporal deja de servir", async () => {
+    const c = await prisma.customer.findFirstOrThrow({ where: { emails: { some: { email: "lucia@remeras.test" } } } });
+    const approved = await staff().post(`/customers/${c.id}/approve`);
+    expect(approved.status).toBeLessThan(300);
+    const mail = await prisma.outboundEmail.findFirstOrThrow({ where: { to: "lucia@remeras.test", kind: "approval-password" } });
+    const temp = /Clave temporal: (\S+)/.exec(mail.text)?.[1] ?? "";
+    expect(temp.length).toBeGreaterThanOrEqual(10);
+    expect(mail.text).toContain("lucia@remeras.test");
+
+    const first = await login("lucia@remeras.test", temp);
+    expect(first.status).toBe(200);
+    expect(first.body.customer.mustChangePassword).toBe(true);
+    const changed = await http().post("/app/auth/password").set("Authorization", `Bearer ${first.body.accessToken}`).send({ password: "mi-clave-nueva-1" });
+    expect(changed.status).toBe(200);
+    expect(changed.body.customer.mustChangePassword).toBe(false);
+    expect((await login("lucia@remeras.test", temp)).status).toBe(401);
+    expect((await login("lucia@remeras.test", "mi-clave-nueva-1")).status).toBe(200);
+    // Ya tiene contraseña: aprobar otra vez no aplica y no se manda otra clave.
+    expect(await prisma.outboundEmail.count({ where: { to: "lucia@remeras.test", kind: "approval-password" } })).toBe(1);
+  });
+
+  it("D-137: crear la contraseña por link o desde el ERP saca la clave temporal; con contraseña propia no se usa /auth/password", async () => {
+    const porLink = await prisma.customer.create({ data: { firstName: "Link", lastName: "Temp", dni: "41000001", status: "PENDING", emails: { create: { email: "link@temp.test", isPrimary: true } }, phones: { create: { phone: "+5493874669901", isPrimary: true } } } });
+    await staff().post(`/customers/${porLink.id}/approve`);
+    await http().post("/app/auth/activation/request").send({ email: "link@temp.test" });
+    const mail = await prisma.outboundEmail.findFirstOrThrow({ where: { to: "link@temp.test", kind: "activation-self" } });
+    const token = /\/activar\/([A-Za-z0-9_-]+)/.exec(mail.text)?.[1] ?? "";
+    const done = await http().post("/app/auth/activation/complete").send({ token, password: "por-link-1234" });
+    expect(done.body.customer.mustChangePassword).toBe(false);
+    // Ya tiene su contraseña: este endpoint es solo para dejar la temporal.
+    expect((await http().post("/app/auth/password").set("Authorization", `Bearer ${done.body.accessToken}`).send({ password: "otra-mas-1234" })).status).toBe(409);
+
+    const porErp = await prisma.customer.create({ data: { firstName: "Erp", lastName: "Temp", dni: "41000002", status: "PENDING", emails: { create: { email: "erp@temp.test", isPrimary: true } }, phones: { create: { phone: "+5493874669902", isPrimary: true } } } });
+    await staff().post(`/customers/${porErp.id}/approve`);
+    await staff().post(`/customers/${porErp.id}/app-password`, { password: "puesta-por-asesor" });
+    expect((await login("erp@temp.test", "puesta-por-asesor")).body.customer.mustChangePassword).toBe(false);
+  });
+
+  it("D-137: la clave temporal vence a los 7 días; dos aprobaciones seguidas no mandan dos claves", async () => {
+    const c = await prisma.customer.create({ data: { firstName: "Vence", lastName: "Temp", dni: "41000003", status: "PENDING", emails: { create: { email: "vence@temp.test", isPrimary: true } }, phones: { create: { phone: "+5493874669903", isPrimary: true } } } });
+    await Promise.all([staff().post(`/customers/${c.id}/approve`), staff().post(`/customers/${c.id}/approve`)]);
+    const mails = await prisma.outboundEmail.findMany({ where: { to: "vence@temp.test", kind: "approval-password" } });
+    expect(mails).toHaveLength(1);
+    const temp = /Clave temporal: (\S+)/.exec(mails[0]!.text)?.[1] ?? "";
+    await prisma.customer.update({ where: { id: c.id }, data: { appPasswordSetAt: new Date(Date.now() - 8 * 24 * 3_600_000) } });
+    const res = await login("vence@temp.test", temp);
+    expect(res.status).toBe(401);
+    expect(res.body.message).toMatch(/clave temporal venció/);
+  });
+
+  it("D-137: un cliente que ya tenía contraseña no recibe clave temporal al aprobarse", async () => {
+    const c = await createCustomer(7, { status: "PENDING" });
+    await staff().post(`/customers/${c.id}/approve`);
+    expect(await prisma.outboundEmail.count({ where: { customerId: c.id, kind: "approval-password" } })).toBe(0);
   });
 });

@@ -62,7 +62,7 @@ export default function ActivarPage() {
             </button>
           </form>
           <p className="auth-foot">
-            ¿Ya tenés contraseña? <Link href="/ingresar">Ingresá</Link>
+            ¿Todavía no sos cliente? <Link href="/alta">Pedí tu alta</Link> · ¿Ya tenés contraseña? <Link href="/ingresar">Ingresá</Link>
           </p>
         </>
       )}
