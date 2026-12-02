@@ -27,6 +27,10 @@ const TABS: { label: string; status?: CustomerStatus }[] = [
 export default function CustomersPage() {
   const router = useRouter();
   const [tab, setTab] = useState(0);
+  // D-139: los avisos de altas pendientes abren esta pestaña ("?tab=pendientes").
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "pendientes") setTab(TABS.findIndex((t) => t.status === "PENDING"));
+  }, []);
   const [gap, setGap] = useState<CustomerGap | "">("");
   const [inviting, setInviting] = useState(false);
   const [notice, setNotice] = useState("");

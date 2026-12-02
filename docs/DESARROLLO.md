@@ -1853,6 +1853,7 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - **Eliminar** en la ficha del cliente (solo el dueño, D-017). La API ya hacía la baja lógica. Sus emails y teléfonos quedan libres para otra alta y en la auditoría, y sus pedidos siguen en el historial. Es la salida para un alta repetida: no bloquea el email, como sí lo hace rechazar.
   - **Dato repetido**: al cargar un email o un teléfono que ya es de otro cliente, el ERP dice de cuál ("Ese teléfono ya es del cliente N.º 1234 (Juan Pérez). Si es la misma persona…"). La nota del alta de la app también lo dice.
   - **Campanita**: las altas pedidas desde la app tienen su propio aviso, apenas llegan y con sonido ("alta pedida desde la app"). El aviso de "altas pendientes sin aprobar hace más de X horas" queda para las que llegan por mail.
+  - Con una sola alta de la app, el aviso abre directo su ficha; con varias, la pestaña "Altas pendientes" de Clientes. Antes llevaba a Clientes en "Todos" y, si la lista ya estaba abierta, no se recargaba (Ezequiel: "la alerta salió pero acá no está").
   - El recuadro del alta pendiente ahora dice que, si es el mismo cliente, se elimine el alta en vez de rechazarla.
 - **I-34** sigue abierto para el caso de alguien que pide el alta con un email ajeno. Ahora el dueño tiene la salida de eliminarla en vez de rechazarla.
 
