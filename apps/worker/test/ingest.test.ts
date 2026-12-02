@@ -386,6 +386,8 @@ describe("mails que no son pedidos", () => {
   });
 
   it("D-131: si dice que mandó un archivo y el mail no trae ninguno, el chat queda 'Pide asesor'", async () => {
+    // Sin pedidos suyos en la última media hora: no hay a cuál sumarle la indicación (D-145).
+    await prisma.jobOrder.updateMany({ where: { customer: { emails: { some: { email: "juan@remeras.test" } } } }, data: { createdAt: new Date(Date.now() - 2 * 3_600_000) } });
     const raw = await buildMail({
       from: "juan@remeras.test",
       to: "dtf@viavinilo.test",
@@ -874,5 +876,59 @@ describe("comprobante de pago por mail (D-126)", () => {
     await ingestMail(deps(), dtf, raw);
     const conv = await prisma.conversation.findFirstOrThrow({ where: { customer: { emails: { some: { email: "juan@remeras.test" } } } } });
     expect(conv.receiptAt).not.toBeNull();
+  });
+});
+
+describe("indicación en otro mail (D-145)", () => {
+  let calandra: Awaited<ReturnType<typeof prisma.sector.create>>;
+  let seq = 0;
+  const from = "jose@calandra.test";
+  const fileMail = async (name: string) =>
+    buildMail({ from, to: "calandra@viavinilo.test", subject: "", messageId: `<fu-${++seq}@calandra.test>`, text: "", attachments: [fakePdf(name)] });
+  const noteMail = async (text: string) => buildMail({ from, to: "calandra@viavinilo.test", subject: "", messageId: `<fu-${++seq}@calandra.test>`, text });
+  const jobsOf = () => prisma.jobOrder.findMany({ where: { customer: { emails: { some: { email: from } } } }, orderBy: { createdAt: "asc" }, include: { variant: true } });
+  const conv = () => prisma.conversation.findFirstOrThrow({ where: { customer: { emails: { some: { email: from } } } } });
+
+  beforeAll(async () => {
+    calandra = await prisma.sector.create({ data: { code: "CALANDRADO", name: "Calandrado", inboxEmail: "calandra@viavinilo.test" } });
+    await prisma.sectorVariant.create({ data: { sectorId: calandra.id, code: "SET", name: "Jersey Set" } });
+    await prisma.customer.create({ data: { status: "ACTIVE", firstName: "José", emails: { create: { email: from, isPrimary: true } } } });
+  });
+  beforeEach(async () => {
+    await prisma.jobOrder.deleteMany({ where: { sectorId: calandra.id } });
+    await prisma.message.deleteMany({ where: { sectorId: calandra.id } });
+    await prisma.conversation.updateMany({ where: { customer: { emails: { some: { email: from } } } }, data: { needsHuman: false, needsHumanReason: null } });
+  });
+
+  it("D-145: la indicación que llega después de los archivos se suma a esos pedidos, con el material", async () => {
+    for (const n of [1, 2, 3]) await ingestMail(deps(), calandra, await fileMail(`GALLINATO ${n}.pdf`));
+    const out = await ingestMail(deps(), calandra, await noteMail("HOLA TE PASO 3 ARCHIVOS GALLINATO PARA CALANDRA EN TELA JERSEY SET PREMIUM GRACIAS"));
+    expect(out.result).toBe("SKIPPED_NO_FILES");
+    const jobs = await jobsOf();
+    expect(jobs).toHaveLength(3);
+    for (const j of jobs) {
+      expect((j.requestedSpecs as { body: string }).body).toMatch(/Indicación en otro mail \(\d\d:\d\d\): HOLA TE PASO 3 ARCHIVOS GALLINATO/);
+      expect(j.variant?.code).toBe("SET");
+      expect(j.description).toContain("TELA JERSEY SET PREMIUM");
+    }
+    // Ya está en los pedidos: no queda como "Pide asesor".
+    expect((await conv()).needsHuman).toBe(false);
+  });
+
+  it("D-145: la indicación que llega antes se suma a los pedidos que entran después, y deja de pedir asesor", async () => {
+    await ingestMail(deps(), calandra, await noteMail("Te paso los archivos para calandra en jersey set, medida 150 x 100 cm"));
+    expect((await conv()).needsHuman).toBe(true);
+    for (const n of [1, 2]) await ingestMail(deps(), calandra, await fileMail(`remera ${n}.pdf`));
+    const jobs = await jobsOf();
+    expect(jobs.map((j) => j.variant?.code)).toEqual(["SET", "SET"]);
+    expect((jobs[0]!.requestedSpecs as { measures: unknown[] }).measures.length).toBeGreaterThan(0);
+    expect((await conv()).needsHuman).toBe(false);
+  });
+
+  it("D-145: una consulta que no habla de archivos ni medidas no se mete en los pedidos", async () => {
+    await ingestMail(deps(), calandra, await fileMail("logo.pdf"));
+    await ingestMail(deps(), calandra, await noteMail("¿A qué hora cierran hoy?"));
+    const [job] = await jobsOf();
+    expect((job!.requestedSpecs as { body: string }).body).not.toContain("Indicación en otro mail");
   });
 });

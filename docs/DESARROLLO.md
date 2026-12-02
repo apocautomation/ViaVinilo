@@ -1905,6 +1905,12 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Control**: en los últimos 5 días entraron 6 pedidos por la app (más 1117 por mail). Cada mensaje con archivo creó su pedido, con el archivo guardado. Los que mandaron dos seguidos quedaron como dos pedidos distintos. No se perdió ninguno.
 - **Qué se hizo**: en el chat de la app, el mensaje del pedido muestra el texto arriba, el archivo en su propia línea y abajo "Quedó en tu pedido VV-002666 · verlo en Pedidos", con link al pedido. El chat de la app (`GET /app/chat`) trae el número del pedido de cada mensaje.
 
+### D-145 · 02/12/2026 · Ezequiel · un solo aviso por tanda de pedidos, y la indicación de otro mail queda en el pedido
+- **Pedido**: "agrupalo... así mandás un solo mensaje" (un cliente que manda 3 archivos recibía 3 avisos) y "cuando la persona manda un mensaje y después el pedido no toma la indicación". Caso real: un cliente de calandra mandó 3 mails con archivos y, un minuto después, otro sin archivo con el material ("para calandra en tela jersey set premium"). Ese mail quedó como "Pide asesor" y los pedidos nacieron sin material.
+- **Avisos agrupados**: el worker espera 2 minutos sin pedidos nuevos del mismo cliente antes de avisar "Recibimos tu archivo" o el resultado del control. Los pedidos de esa tanda con el mismo aviso van en un solo mensaje, en plural ("para los pedidos VV-002673, VV-002674 y VV-002675 de Calandrado"). Si los resultados son distintos (uno bien, otro con error), van por separado. Los demás avisos de estado no cambian.
+- **Indicación en otro mail**: un mail sin archivo que habla de archivos o trae medidas se suma a los pedidos abiertos del mismo cliente y la misma casilla de los últimos 30 minutos, antes o después de los archivos. Queda en el pedido como "Indicación en otro mail (HH:MM): …" y completa lo que faltaba: material del tablero, medidas, descripción y sucursal. Si se suma, el chat deja de figurar "Pide asesor". Un mail que no habla de archivos ni medidas ("¿a qué hora cierran?") no se toca.
+- **Porqué 2 y 30 minutos**: los clientes mandan la tanda en uno o dos minutos; el aviso sale un poco más tarde pero una sola vez. La indicación suele llegar enseguida; 30 minutos cubre el caso sin mezclar con un pedido de otro día.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

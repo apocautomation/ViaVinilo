@@ -57,7 +57,7 @@ export function FileCheckNoticesPanel() {
               <b>{FILE_CHECK_NOTICE_INFO[kind].label}</b>
             </label>
             <p className="muted">{FILE_CHECK_NOTICE_INFO[kind].when}</p>
-            <blockquote className="notice-sample">{fileCheckNoticeText(kind, SAMPLE, { firstName: "Ana", detail: SAMPLE_DETAIL }).text}</blockquote>
+            <blockquote className="notice-sample">{fileCheckNoticeText(kind, [SAMPLE], { firstName: "Ana", detail: SAMPLE_DETAIL }).text}</blockquote>
           </div>
         ))}
       </div>

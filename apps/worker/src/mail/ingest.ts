@@ -3,6 +3,7 @@ import { Prisma, type MailIngestResult, type PrismaClient, type Sector } from "@
 import type { FileStorage } from "../storage";
 import { customerSearchText, detectPickupBranch, detectSubService, detectVariant, SECTOR_SHARED_INBOX, isResetCommand, RESET_REPLY } from "@viavinilo/contracts";
 import { extractContact } from "./contact";
+import { addInstructionToJob, addInstructionToRecentJobs, instructionBefore } from "./follow-up";
 import { recordInboundMail } from "./conversation";
 import { asksToCancel, jobDescription, mentionsFile } from "./intent";
 import { addFilesToJob, answerCancelRequest, existingJobFor, isUniqueViolation, replyInThread } from "./order-requests";
@@ -160,9 +161,12 @@ async function decide(
 
   if (mail.files.length === 0 && mail.links.length === 0) {
     // Sin archivo no se crea orden (I-15), pero el mail no se pierde: va a Conversaciones (D-045).
-    const conversationId = await toInbox(await knownCustomerId());
+    const customerId = await knownCustomerId();
+    // D-145: si es la indicación de los pedidos que mandó recién ("van en tela Jersey Set"), se les suma.
+    const linked = customerId ? await addInstructionToRecentJobs(prisma, { customerId, familyIds, mail, at: (deps.now ?? (() => new Date()))() }) : [];
+    const conversationId = await toInbox(customerId, linked[0]);
     // D-131: si dice que mandó o adjunta un archivo y no vino, el chat queda marcado "Pide asesor".
-    if (conversationId && mentionsFile(mail)) {
+    if (conversationId && !linked.length && mentionsFile(mail)) {
       await prisma.conversation.update({ where: { id: conversationId }, data: { needsHuman: true, needsHumanReason: MISSING_FILE_REASON } });
     }
     await log(deps, sector, received, "SKIPPED_NO_FILES");
@@ -306,8 +310,16 @@ async function decide(
     return { ...base, result: "DUPLICATE", jobId: dup.id };
   }
 
+  // D-145: si un rato antes mandó la indicación en otro mail sin archivo, se le suma a este pedido.
+  const instruction = await instructionBefore(prisma, { customerId: customer.id, familyIds, at: mail.sentAt ?? (deps.now ?? (() => new Date()))() });
+  if (instruction) await addInstructionToJob(prisma, jobId, instruction);
+
   const result: MailIngestResult = pendingSignup ? "PENDING_SIGNUP" : "CREATED";
   const conversationId = await toInbox(customer.id, jobId);
+  // Esa indicación había quedado como "Pide asesor" porque hablaba de archivos que no venían: ya llegaron.
+  if (instruction && conversationId) {
+    await prisma.conversation.updateMany({ where: { id: conversationId, needsHumanReason: MISSING_FILE_REASON }, data: { needsHuman: false, needsHumanReason: null } });
+  }
   await flagCancel(conversationId);
   if (lateFile && conversationId) await prisma.conversation.update({ where: { id: conversationId }, data: { needsHuman: true, needsHumanReason: lateFile } });
   await log(deps, sector, received, result, { jobId, fileCount: files.length });

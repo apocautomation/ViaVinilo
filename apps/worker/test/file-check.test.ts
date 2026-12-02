@@ -158,14 +158,14 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
   const sentTexts = async () => (await prisma.message.findMany({ where: { direction: "OUT", subject: "Aviso automático" }, orderBy: { createdAt: "asc" } })).map((m) => m.body);
   const checkAndNotify = async () => {
     await processFileChecks(prisma, storage);
-    await processNotices(prisma);
+    await processNotices(prisma, { quietMs: 0 });
   };
 
   it("D-141: archivo bien, con el mensaje prendido: le dice que en primera revisión está bien, por el chat y por mail", async () => {
     await noticesOn({ ok: before() });
     await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
     // Antes del control no sale nada: el mensaje habla del archivo ya revisado.
-    await processNotices(prisma);
+    await processNotices(prisma, { quietMs: 0 });
     expect(await sentTexts()).toHaveLength(0);
     await checkAndNotify();
     const texts = await sentTexts();
@@ -192,7 +192,7 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
     await statusNoticesOn();
     const r = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
     await checkAndNotify();
-    await processNotices(prisma);
+    await processNotices(prisma, { quietMs: 0 });
     const texts = await sentTexts();
     expect(texts).toHaveLength(1);
     expect(texts[0]).toMatch(/Lo recibimos con un problema: .*66 dpi.*Mandalo corregido/);
@@ -210,7 +210,7 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
     await noticesOn({ ok: before() });
     await statusNoticesOn();
     await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
-    await processNotices(prisma);
+    await processNotices(prisma, { quietMs: 0 });
     await checkAndNotify();
     await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(4000, 6900)));
     await checkAndNotify();
@@ -239,6 +239,34 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
     await prisma.jobOrder.update({ where: { id: linked.id }, data: { linksNote: "El link venció", fileCheck: Prisma.DbNull } });
     await checkAndNotify();
     expect((await sentTexts())[1]).toContain("Lo está revisando el equipo");
+  });
+
+  it("D-145: varios pedidos seguidos del mismo cliente van en un solo mensaje, cuando deja de mandar", async () => {
+    await noticesOn({ review: before() });
+    for (const size of ["58 x 100 cm", "58 x 120 cm", "58 x 140 cm"]) await ingestMail(deps(), sector as never, await mail(size, png(4000, 6900)));
+    await processFileChecks(prisma, storage);
+    // Recién llegados: espera por si manda más.
+    await processNotices(prisma);
+    expect(await sentTexts()).toHaveLength(0);
+    // Pasado el rato sin pedidos nuevos, sale uno solo que nombra a los tres.
+    await processNotices(prisma, { quietMs: 0 });
+    const texts = await sentTexts();
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toMatch(/^¡Hola Ana! Recibimos tus archivos para los pedidos VV-\d+, VV-\d+ y VV-\d+ de DTF\. Los está revisando el equipo/);
+    expect(await prisma.jobEvent.count({ where: { toStatus: "RECEIVED", notifiedCustomer: false } })).toBe(0);
+  });
+
+  it("D-145: con resultados distintos van separados; el de 'con un problema', siempre solo", async () => {
+    await autoOn();
+    await noticesOn({ ok: before(), review: before(), error: before() });
+    for (const [text, file] of [["58 x 100 cm", png(6850, 11811)], ["58 x 100 cm", png(6850, 11811)], ["Medida: 58 x 100 cm", png(1500, 2586)], ["Medida: 58 x 100 cm", png(1500, 2586)]] as const) {
+      await ingestMail(deps(), sector as never, await mail(text, file));
+    }
+    await checkAndNotify();
+    const texts = await sentTexts();
+    expect(texts.filter((t) => t.includes("están todos bien"))).toHaveLength(1);
+    expect(texts.filter((t) => t.includes("Lo recibimos con un problema"))).toHaveLength(2);
+    expect(texts).toHaveLength(3);
   });
 
   it("D-141: apagados, o con archivos que llegaron antes de prenderlos, no avisa nada", async () => {
