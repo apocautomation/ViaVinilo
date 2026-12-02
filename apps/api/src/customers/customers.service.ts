@@ -408,7 +408,7 @@ export class CustomersService {
         await this.audit.log({ entity: "Customer", entityId: id, action: "add_email", userId, after: { email } }, tx);
       });
     } catch (err) {
-      uniqueConflict(err);
+      await this.takenBy(err, "email", { emails: { some: { email } } });
     }
     return this.get(id);
   }
@@ -446,9 +446,23 @@ export class CustomersService {
         );
       });
     } catch (err) {
-      uniqueConflict(err);
+      await this.takenBy(err, "teléfono", { phones: { some: { phone: normalized } } });
     }
     return this.get(id);
+  }
+
+  /**
+   * D-139: el email o el teléfono ya es de otro cliente. Dice de cuál, para que el asesor decida: si es la
+   * misma persona, agrega el dato que falta en esa ficha y elimina el alta repetida.
+   */
+  private async takenBy(err: unknown, what: "email" | "teléfono", where: Prisma.CustomerWhereInput): Promise<never> {
+    if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) throw err;
+    const owner = await this.prisma.customer.findFirst({ where, select: { customerNumber: true, firstName: true, lastName: true, businessName: true } });
+    if (!owner) uniqueConflict(err);
+    const name = [owner.firstName, owner.lastName].filter(Boolean).join(" ") || owner.businessName || "sin nombre";
+    throw new ConflictException(
+      `Ese ${what} ya es del cliente N.º ${owner.customerNumber} (${name}). Si es la misma persona, agregale lo que falte en su ficha y eliminá esta alta.`,
+    );
   }
 
   async removePhone(id: string, phoneId: string, userId: string) {

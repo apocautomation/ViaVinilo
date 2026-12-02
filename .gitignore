@@ -25,3 +25,6 @@ Thumbs.db
 
 # Reportes de crapper, dryer y mutator
 .metrics/
+
+# Documentos para el cliente (PDF): se mandan, no van al repo
+/*.pdf

@@ -4,7 +4,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { AdminService } from "./admin.service";
 
 export interface Notice {
-  kind: "needs_human" | "receipt" | "unattended" | "unread" | "file_problem" | "unquoted" | "pending_signup";
+  kind: "needs_human" | "receipt" | "unattended" | "unread" | "file_problem" | "unquoted" | "pending_signup" | "app_signup";
   /** urgent: hay que atenderlo ya · normal: para tener en cuenta */
   level: "urgent" | "normal";
   title: string;
@@ -41,12 +41,15 @@ export class NotificationsService {
     const recent = since ? { gte: since } : undefined;
 
     if (seesAll) {
-      const [needsHuman, receipts, unattended, unread, pendingSignups] = await Promise.all([
+      // D-139: las altas pedidas desde la app avisan enseguida, en su propio aviso.
+      const appSignupIds = (await this.prisma.auditLog.findMany({ where: { entity: "Customer", action: "signup_request", createdAt: recent }, select: { entityId: true } })).map((a) => a.entityId);
+      const [needsHuman, receipts, unattended, unread, pendingSignups, appSignups] = await Promise.all([
         this.prisma.conversation.count({ where: { needsHuman: true, lastMessageAt: recent } }),
         this.prisma.conversation.count({ where: { receiptAt: since ? { gte: since } : { not: null } } }),
         this.prisma.conversation.count({ where: { staffUnread: { gt: 0 }, lastMessageAt: after(settings.unansweredMinutes * 60_000) } }),
         this.prisma.conversation.count({ where: { staffUnread: { gt: 0 }, lastMessageAt: recent } }),
-        this.prisma.customer.count({ where: { status: "PENDING", deletedAt: null, createdAt: after(settings.pendingSignupHours * 3_600_000) } }),
+        this.prisma.customer.count({ where: { status: "PENDING", deletedAt: null, id: { notIn: appSignupIds }, createdAt: after(settings.pendingSignupHours * 3_600_000) } }),
+        this.prisma.customer.count({ where: { status: "PENDING", deletedAt: null, id: { in: appSignupIds } } }),
       ]);
       if (needsHuman) {
         items.push({ kind: "needs_human", level: "urgent", loud: true, title: plural(needsHuman, "chat pide un asesor", "chats piden un asesor"), detail: "El bot los derivó o el cliente pidió hablar con una persona.", href: "/ventas/conversaciones", count: needsHuman });
@@ -59,6 +62,9 @@ export class NotificationsService {
       }
       if (unread - unattended > 0) {
         items.push({ kind: "unread", level: "normal", loud: true, title: plural(unread - unattended, "chat con mensajes nuevos", "chats con mensajes nuevos"), detail: "Mensajes de clientes sin leer.", href: "/ventas/conversaciones", count: unread - unattended });
+      }
+      if (appSignups) {
+        items.push({ kind: "app_signup", level: "normal", loud: true, title: plural(appSignups, "alta pedida desde la app", "altas pedidas desde la app"), detail: "Revisá los datos y aprobala en Clientes: al aprobarla le llega la clave temporal.", href: "/ventas/clientes", count: appSignups });
       }
       if (pendingSignups) {
         items.push({ kind: "pending_signup", level: "normal", loud: false, title: plural(pendingSignups, "alta pendiente", "altas pendientes"), detail: `Sin aprobar hace más de ${settings.pendingSignupHours} horas.`, href: "/ventas/clientes", count: pendingSignups });

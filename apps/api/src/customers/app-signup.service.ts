@@ -16,11 +16,15 @@ export class AppSignupService {
   async request(data: SignupRequest): Promise<{ sent: true }> {
     if (await this.prisma.customerEmail.findUnique({ where: { email: data.email }, select: { id: true } })) return { sent: true };
     const [cuitTaken, phoneTaken] = await Promise.all([
-      this.prisma.customer.findUnique({ where: { cuit: data.cuit }, select: { id: true } }),
-      this.prisma.customerPhone.findUnique({ where: { phone: data.phone }, select: { id: true } }),
+      this.prisma.customer.findUnique({ where: { cuit: data.cuit }, select: { customerNumber: true } }),
+      this.prisma.customerPhone.findUnique({ where: { phone: data.phone }, select: { customer: { select: { customerNumber: true } } } }),
     ]);
-    const taken = ([["CUIT", cuitTaken, data.cuit], ["teléfono", phoneTaken, data.phone]] as const).filter(([, row]) => row);
-    const notes = ["Pidió el alta desde la app.", ...taken.map(([what, , value]) => `El ${what} ${value} ya es de otro cliente: revisá si es el mismo.`)];
+    // D-139: dice de qué cliente es, para que el asesor los una o elimine esta alta.
+    const taken = [
+      ...(cuitTaken ? [`El CUIT ${data.cuit} ya es del cliente N.º ${cuitTaken.customerNumber}.`] : []),
+      ...(phoneTaken ? [`El teléfono ${data.phone} ya es del cliente N.º ${phoneTaken.customer.customerNumber}.`] : []),
+    ];
+    const notes = ["Pidió el alta desde la app.", ...taken, ...(taken.length ? ["Si es la misma persona, agregale este email en su ficha y eliminá esta alta."] : [])];
     try {
       await this.prisma.$transaction(async (tx) => {
         const customer = await tx.customer.create({

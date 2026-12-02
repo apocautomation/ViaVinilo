@@ -244,6 +244,20 @@ describe("campanita: avisos reales y tiempos configurables (D-067)", () => {
     expect(res.body.items[0].level).toBe("urgent");
   });
 
+  it("D-139: un alta pedida desde la app avisa enseguida y hace ruido; no se cuenta dos veces", async () => {
+    const before = (await as("attention").get("/notifications")).body.items.find((i: { kind: string }) => i.kind === "pending_signup")?.count ?? 0;
+    // Pedida hace 30 h: igual va en su propio aviso, no en "sin aprobar hace más de X horas".
+    const old = await prisma.customer.create({ data: { status: "PENDING", firstName: "Desde", lastName: "App", createdAt: new Date(Date.now() - 30 * 3_600_000) } });
+    const fresh = await prisma.customer.create({ data: { status: "PENDING", firstName: "Recien", lastName: "App" } });
+    for (const c of [old, fresh]) await prisma.auditLog.create({ data: { entity: "Customer", entityId: c.id, action: "signup_request" } });
+    const items: { kind: string; count: number; loud: boolean }[] = (await as("attention").get("/notifications")).body.items;
+    expect(items.find((i) => i.kind === "app_signup")).toMatchObject({ count: 2, loud: true });
+    expect(items.find((i) => i.kind === "pending_signup")?.count ?? 0).toBe(before);
+    await prisma.customer.update({ where: { id: fresh.id }, data: { status: "ACTIVE" } });
+    expect((await as("attention").get("/notifications")).body.items.find((i: { kind: string }) => i.kind === "app_signup")?.count).toBe(1);
+    await prisma.customer.update({ where: { id: old.id }, data: { deletedAt: new Date() } });
+  });
+
   it("D-119: el dueño carga el WhatsApp y el teléfono de cada sucursal; hasta entonces van los provisorios", async () => {
     expect((await as("owner").get("/admin/branch-contacts")).body).toEqual(DEFAULT_BRANCH_CONTACTS);
     const contacts = { chile: { whatsapp: "387 466-9944", phone: "0387 431-0000" }, "san-juan": { whatsapp: "387 466-9945", phone: "0387 421-0000" } };
