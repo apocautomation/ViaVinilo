@@ -199,7 +199,8 @@ export function CustomerForm({
 
   return (
     <form className="customer-form" onSubmit={submit}>
-      <Section title="Datos personales" help="Nombre, apellido y DNI son obligatorios. El DNI identifica al cliente.">
+      {/* D-140: empresa y CUIT van con el nombre, que es lo que carga el cliente al pedir el alta desde la app. */}
+      <Section title="Datos del cliente" help="Nombre, apellido y el DNI o el CUIT son obligatorios: con eso se identifica al cliente (D-137).">
         <Field label="Nombre">
           <input value={v.firstName} onChange={(e) => set("firstName", e.target.value)} required autoComplete="off" />
         </Field>
@@ -210,9 +211,20 @@ export function CustomerForm({
           <input
             value={v.dni}
             onChange={(e) => set("dni", maskDni(e.target.value))}
-            required={!pendingSignup}
+            required={mode === "create" || (!pendingSignup && !v.cuit)}
             inputMode="numeric"
             placeholder="30.111.222"
+          />
+        </Field>
+        <Field label="Empresa o marca">
+          <input value={v.businessName} onChange={(e) => set("businessName", e.target.value)} placeholder="Opcional" />
+        </Field>
+        <Field label="CUIT">
+          <input
+            value={v.cuit}
+            onChange={(e) => set("cuit", maskCuit(e.target.value))}
+            inputMode="numeric"
+            placeholder="30-12345678-9"
           />
         </Field>
       </Section>
@@ -254,20 +266,9 @@ export function CustomerForm({
       )}
 
       <Section
-        title="Empresa y facturación"
+        title="Facturación"
         help="Datos para facturar con ARCA. Son opcionales por ahora: si el cliente no los tiene a mano, se completan después."
       >
-        <Field label="Empresa o marca">
-          <input value={v.businessName} onChange={(e) => set("businessName", e.target.value)} placeholder="Opcional" />
-        </Field>
-        <Field label="CUIT">
-          <input
-            value={v.cuit}
-            onChange={(e) => set("cuit", maskCuit(e.target.value))}
-            inputMode="numeric"
-            placeholder="30-12345678-9"
-          />
-        </Field>
         <Field label="Condición frente al IVA">
           <Select value={v.taxCondition} onChange={(t) => set("taxCondition", t as TaxCondition | "")} ariaLabel="Condición frente al IVA" options={[{ value: "", label: "Sin definir" }, ...TAX_CONDITIONS.map((t) => ({ value: t, label: TAX_CONDITION_LABELS[t] }))]} />
         </Field>

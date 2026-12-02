@@ -1857,6 +1857,14 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - El recuadro del alta pendiente ahora dice que, si es el mismo cliente, se elimine el alta en vez de rechazarla.
 - **I-34** sigue abierto para el caso de alguien que pide el alta con un email ajeno. Ahora el dueño tiene la salida de eliminarla en vez de rechazarla.
 
+### D-140 · 02/12/2026 · Ezequiel · la ficha muestra arriba lo que cargó el cliente
+- **Pedido**: "cuando se da de alta un cliente pone el CUIT de la empresa, pero no aparece cargado cuando entrás a la ficha. Que todos esos datos que llenó el cliente aparezcan ahí".
+- **Causa**: sí se guardaban, pero la empresa y el CUIT estaban abajo de todo, en "Empresa y facturación".
+- **Qué se hizo**:
+  - La primera sección de la ficha pasa a ser "Datos del cliente": nombre, apellido, DNI, empresa y CUIT, que es lo que carga el cliente en "Pedí tu alta". Abajo queda "Facturación" con el resto de los datos de ARCA.
+  - Al editar, el DNI deja de ser obligatorio si hay CUIT (D-137). Para un alta nueva desde el ERP sigue pidiéndose.
+  - El recuadro del alta pendiente muestra la nota del sistema, por ejemplo cuando el teléfono que puso ya era de otro cliente y por eso no quedó cargado.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
