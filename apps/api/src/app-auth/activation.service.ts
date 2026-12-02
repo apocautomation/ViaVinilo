@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Injectable, UnauthorizedException } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { hashPassword } from "../auth/password";
+import { appPasswordData } from "../auth/password";
+import { TEMPORARY_PASSWORD_DAYS, temporaryPassword } from "./temporary-password";
 
 /** Reglas del link para crear la contraseña de la app (D-049). */
 export const ACTIVATION = {
@@ -35,6 +35,25 @@ function emailText(kind: Kind, name: string | null, link: string) {
     "Después entrás a https://viavinilo.tech con tu email o tu celular y esa contraseña.",
     "",
     "Si no lo pediste vos, ignorá este mail.",
+    "",
+    "Via Vinilo · Mayorista gráfico",
+  ].join("\n");
+}
+
+/** D-137: mail de aprobación con la clave temporal. El worker la reemplaza por "[enviada]" apenas sale. */
+function approvalEmailText(name: string | null, email: string, password: string) {
+  return [
+    name ? `¡Hola ${name}!` : "¡Hola!",
+    "",
+    "Tu cuenta de Via Vinilo está aprobada. Ya podés mandar tus pedidos y seguirlos desde la app: estado, precio y cuándo podés retirar cada uno.",
+    "",
+    `Entrá a ${appUrl()} con estos datos:`,
+    `Usuario: ${email}`,
+    `Clave temporal: ${password}`,
+    "",
+    `La primera vez que entres te vamos a pedir que crees tu propia contraseña. La clave temporal vale ${TEMPORARY_PASSWORD_DAYS} días.`,
+    "",
+    "Si no pediste el alta, ignorá este mail.",
     "",
     "Via Vinilo · Mayorista gráfico",
   ].join("\n");
@@ -84,10 +103,6 @@ export class ActivationService {
       select: { customer: { select: { id: true, firstName: true, status: true, deletedAt: true } } },
     });
     const customer = contact?.customer;
-    if (!contact) {
-      await this.requestSignup(email);
-      return { sent: true };
-    }
     if (!customer || customer.status !== "ACTIVE" || customer.deletedAt) return { sent: true };
 
     const since = new Date(Date.now() - 24 * 60 * 60_000);
@@ -105,27 +120,24 @@ export class ActivationService {
   }
 
   /**
-   * D-136: alguien pidió crear su contraseña con un email que no es de ningún cliente. Queda como alta
-   * pendiente con ese email (en Clientes y en la campanita) para que un asesor la complete, la apruebe y
-   * lo invite. La respuesta es la misma que con un cliente, así no se puede averiguar quién es cliente.
+   * D-137: al aprobar el alta, si el cliente tiene email y todavía no tiene contraseña, le llega por mail
+   * una clave temporal. Al entrar con ella, la app le pide crear la suya. Devuelve si se mandó.
    */
-  private async requestSignup(email: string) {
-    try {
-      await this.prisma.$transaction(async (tx) => {
-        const customer = await tx.customer.create({
-          data: {
-            status: "PENDING",
-            internalNotes: "Pidió el alta desde la app (\"¿Primera vez?\"). Si ya es cliente con otro email, agregale este en su ficha y rechazá esta alta.",
-            emails: { create: { email, isPrimary: true } },
-          },
-          select: { id: true },
-        });
-        await tx.auditLog.create({ data: { entity: "Customer", entityId: customer.id, action: "signup_request", after: { email, source: "app" } } });
+  async sendTemporaryPassword(customer: { id: string; firstName: string | null; emails: { email: string }[] }, userId: string) {
+    const email = customer.emails[0]?.email;
+    if (!email) return false;
+    const password = temporaryPassword();
+    const data = await appPasswordData(password, true);
+    return this.prisma.$transaction(async (tx) => {
+      // Solo si todavía no tiene contraseña; en la misma operación, así dos aprobaciones no mandan dos claves.
+      const { count } = await tx.customer.updateMany({ where: { id: customer.id, appPasswordHash: null }, data: { ...data, appInvitedAt: data.appPasswordSetAt } });
+      if (count === 0) return false;
+      await tx.outboundEmail.create({
+        data: { to: email, subject: "Via Vinilo · Tu cuenta está aprobada", text: approvalEmailText(customer.firstName, email, password), kind: "approval-password", customerId: customer.id },
       });
-    } catch (err) {
-      // Dos pedidos al mismo tiempo con el mismo email: el otro ya la creó.
-      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) throw err;
-    }
+      await tx.auditLog.create({ data: { entity: "Customer", entityId: customer.id, action: "temporary_password", userId, after: { email } } });
+      return true;
+    });
   }
 
   /** El cliente crea su contraseña. El link sirve una sola vez y vence a las 48 h. */
@@ -140,7 +152,7 @@ export class ActivationService {
     });
     if (!customer) throw new UnauthorizedException("Tu cuenta no está activa. Escribinos por WhatsApp");
 
-    const appPasswordHash = await hashPassword(password);
+    const data = await appPasswordData(password);
     const used = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.appActivation.updateMany({
         where: { id: entry.id, usedAt: null },
@@ -149,7 +161,7 @@ export class ActivationService {
       if (count === 0) return false;
       await tx.customer.update({
         where: { id: customer.id },
-        data: { appPasswordHash, appPasswordSetAt: new Date() },
+        data,
       });
       await tx.auditLog.create({
         data: { entity: "Customer", entityId: customer.id, action: "app_password_by_link", after: { kind: entry.kind } },

@@ -8,7 +8,7 @@ describe("búsqueda", () => {
     expect(customerSearchText({ firstName: null, lastName: null })).toBe("");
   });
 });
-import { createCustomerSchema, missingFieldsForApproval } from "./customers";
+import { createCustomerSchema, missingFieldsForApproval, signupRequestSchema } from "./customers";
 
 describe("normalización de contacto", () => {
   it("el email se guarda en minúsculas y sin espacios", () => {
@@ -63,11 +63,24 @@ describe("alta de cliente", () => {
 
   it("actualización §2.1: indica qué falta para aprobar un alta pendiente", () => {
     expect(
-      missingFieldsForApproval({ firstName: null, lastName: "Pérez", dni: null, emailCount: 1, phoneCount: 0 }),
-    ).toEqual(["nombre", "DNI", "teléfono"]);
+      missingFieldsForApproval({ firstName: null, lastName: "Pérez", dni: null, cuit: null, emailCount: 1, phoneCount: 0 }),
+    ).toEqual(["nombre", "DNI o CUIT", "teléfono"]);
     expect(
-      missingFieldsForApproval({ firstName: "Juan", lastName: "Pérez", dni: "30123456", emailCount: 1, phoneCount: 1 }),
+      missingFieldsForApproval({ firstName: "Juan", lastName: "Pérez", dni: "30123456", cuit: null, emailCount: 1, phoneCount: 1 }),
     ).toEqual([]);
+  });
+
+  it("D-137: un alta pedida desde la app se aprueba con el CUIT de la empresa, sin DNI", () => {
+    expect(missingFieldsForApproval({ firstName: "Juan", lastName: "Pérez", dni: null, cuit: "20123456786", emailCount: 1, phoneCount: 1 })).toEqual([]);
+  });
+
+  it("D-137: el alta desde la app pide nombre, apellido, empresa, CUIT, teléfono y email válidos", () => {
+    const valid = { firstName: "Juan", lastName: "Pérez", businessName: "Remeras Salta", cuit: "20-12345678-6", phone: "387 412-3456", email: "Juan@Remeras.test" };
+    const ok = signupRequestSchema.safeParse(valid);
+    expect(ok.success && ok.data).toMatchObject({ cuit: "20123456786", phone: "+5493874123456", email: "juan@remeras.test" });
+    for (const bad of [{ cuit: "20-12345678-0" }, { phone: "12" }, { email: "no-es-mail" }, { businessName: " " }, { lastName: "" }]) {
+      expect(signupRequestSchema.safeParse({ ...valid, ...bad }).success, JSON.stringify(bad)).toBe(false);
+    }
   });
 });
 

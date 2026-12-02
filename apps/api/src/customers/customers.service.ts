@@ -18,13 +18,16 @@ import {
 } from "@viavinilo/contracts";
 import { ActivationService } from "../app-auth/activation.service";
 import { AuditService } from "../audit/audit.service";
-import { hashPassword } from "../auth/password";
+import { appPasswordData } from "../auth/password";
 import { PrismaService } from "../prisma/prisma.service";
 
 const include = {
   emails: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] },
   phones: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] },
 } satisfies Prisma.CustomerInclude;
+
+/** Sin contraseña propia de la app: nunca la creó o sigue con la clave temporal del mail (D-049, D-137). */
+const NO_OWN_PASSWORD = { OR: [{ appPasswordSetAt: null }, { appPasswordTemporary: true }] } satisfies Prisma.CustomerWhereInput;
 
 export type CustomerWithContacts = Prisma.CustomerGetPayload<{ include: typeof include }>;
 
@@ -100,7 +103,7 @@ export class CustomersService {
     const customers = await this.prisma.customer.findMany({
       where: {
         deletedAt: null,
-        ...(input.allPending ? { appPasswordSetAt: null, status: "ACTIVE" } : { id: { in: input.customerIds ?? [] } }),
+        ...(input.allPending ? { ...NO_OWN_PASSWORD, status: "ACTIVE" } : { id: { in: input.customerIds ?? [] } }),
       },
       select: {
         id: true,
@@ -136,7 +139,7 @@ export class CustomersService {
     // D-049: clientes con datos a completar.
     if (gap === "NO_EMAIL") where.emails = { none: {} };
     if (gap === "NO_DNI") where.dni = null;
-    if (gap === "NO_APP_PASSWORD") where.appPasswordSetAt = null;
+    if (gap === "NO_APP_PASSWORD") where.AND = [NO_OWN_PASSWORD];
 
     if (search) {
       // Nombre y apellido: cada palabra tiene que aparecer, sin importar tildes ni el orden.
@@ -176,7 +179,7 @@ export class CustomersService {
 
   /** Alta desde el backoffice: la hace un asesor, así que el cliente queda activo y aprobado por él. */
   async create({ appPassword, ...input }: CreateInput, userId: string) {
-    const appPasswordHash = appPassword ? await hashPassword(appPassword) : undefined;
+    const password = appPassword ? await appPasswordData(appPassword) : {};
     try {
       return await this.prisma.$transaction(async (tx) => {
         const created = await tx.customer.create({
@@ -196,8 +199,7 @@ export class CustomersService {
             province: input.province,
             creditEnabled: input.creditEnabled ?? false,
             notificationPrefs: input.notificationPrefs,
-            appPasswordHash,
-            appPasswordSetAt: appPasswordHash ? new Date() : undefined,
+            ...password,
             status: "ACTIVE",
             approvedAt: new Date(),
             approvedById: userId,
@@ -247,9 +249,9 @@ export class CustomersService {
    */
   async setAppPassword(id: string, password: string, userId: string) {
     const customer = await this.get(id);
-    const appPasswordHash = await hashPassword(password);
+    const data = await appPasswordData(password);
     await this.prisma.$transaction(async (tx) => {
-      await tx.customer.update({ where: { id }, data: { appPasswordHash, appPasswordSetAt: new Date() } });
+      await tx.customer.update({ where: { id }, data });
       await this.audit.log(
         { entity: "Customer", entityId: id, action: "set_app_password", userId, after: { hadPassword: customer.appPasswordSetAt !== null } },
         tx,
@@ -268,6 +270,7 @@ export class CustomersService {
       firstName: customer.firstName,
       lastName: customer.lastName,
       dni: customer.dni,
+      cuit: customer.cuit,
       emailCount: customer.emails.length,
       phoneCount: customer.phones.length,
     });
@@ -282,7 +285,10 @@ export class CustomersService {
       approvedById: userId,
     });
     await this.releasePendingJobs(customer.id, userId);
-    return approved;
+    // D-137: con email y sin contraseña, le llega por mail una clave temporal para entrar a la app. Si
+    // fallara, el asesor lo invita desde la ficha ("Invitar a la app").
+    const temporaryPasswordSent = await this.activation.sendTemporaryPassword(customer, userId);
+    return { ...approved, temporaryPasswordSent };
   }
 
   /**

@@ -35,8 +35,6 @@ export default function ActivarPage() {
             Si <strong>{email.trim().toLowerCase()}</strong> está en tu ficha de cliente, en unos minutos te llega un mail con
             un link para crear tu contraseña. Vale 48 horas. Revisá también spam.
           </p>
-          {/* D-136: con un email que no es de ningún cliente, queda pedida el alta. */}
-          <p className="lead">Si todavía no sos cliente, ya nos llegó tu pedido: un asesor te va a contactar para darte de alta.</p>
           <Link href="/ingresar" className="btn btn-primary btn-block">
             Ir a ingresar
           </Link>
@@ -44,7 +42,7 @@ export default function ActivarPage() {
       ) : (
         <>
           <h1>Creá tu contraseña</h1>
-          <p className="lead">Poné el email con el que trabajás con Via Vinilo y te mandamos un link. Si todavía no sos cliente, dejá tu email y te damos de alta.</p>
+          <p className="lead">Poné el email con el que trabajás con Via Vinilo y te mandamos un link.</p>
           <form onSubmit={submit}>
             <label className="field">
               Tu email
@@ -64,7 +62,7 @@ export default function ActivarPage() {
             </button>
           </form>
           <p className="auth-foot">
-            ¿Ya tenés contraseña? <Link href="/ingresar">Ingresá</Link>
+            ¿Todavía no sos cliente? <Link href="/alta">Pedí tu alta</Link> · ¿Ya tenés contraseña? <Link href="/ingresar">Ingresá</Link>
           </p>
         </>
       )}

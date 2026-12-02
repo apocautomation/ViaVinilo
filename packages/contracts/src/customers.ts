@@ -164,13 +164,15 @@ export function missingFieldsForApproval(c: {
   firstName: string | null;
   lastName: string | null;
   dni: string | null;
+  /** D-137: el alta pedida desde la app trae el CUIT de la empresa en vez del DNI. */
+  cuit: string | null;
   emailCount: number;
   phoneCount: number;
 }): string[] {
   const missing: string[] = [];
   if (!c.firstName) missing.push("nombre");
   if (!c.lastName) missing.push("apellido");
-  if (!c.dni) missing.push("DNI");
+  if (!c.dni && !c.cuit) missing.push("DNI o CUIT");
   if (c.emailCount < 1) missing.push("email");
   if (c.phoneCount < 1) missing.push("teléfono");
   return missing;
@@ -212,3 +214,19 @@ export interface CustomerListPage {
   pageSize: number;
   items: CustomerDetail[];
 }
+
+/**
+ * D-137: el cliente pide el alta desde la app con sus datos. Queda pendiente hasta que un asesor la
+ * aprueba; al aprobarla le llega por mail una clave temporal.
+ */
+export const signupRequestSchema = z.object({
+  firstName: nameSchema,
+  lastName: nameSchema,
+  businessName: z.string().trim().min(2, "Poné el nombre de tu empresa").max(120),
+  cuit: cuitSchema,
+  phone: phoneSchema,
+  email: emailSchema,
+});
+export type SignupRequest = z.output<typeof signupRequestSchema>;
+/** Lo que escribe el cliente en el formulario, antes de normalizarlo. */
+export type SignupForm = Record<keyof z.input<typeof signupRequestSchema>, string>;

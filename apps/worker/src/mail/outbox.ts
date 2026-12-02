@@ -26,6 +26,8 @@ export type MailSender = (mail: OutgoingMail) => Promise<void>;
 export const OUTBOX = { perRun: 10, gapMs: 3000, maxAttempts: 5 } as const;
 
 const LINK = /https?:\/\/\S+\/activar\/\S+/g;
+/** D-137: la clave temporal del mail de aprobación tampoco queda guardada. */
+const TEMPORARY_PASSWORD = /(Clave temporal: )\S+/g;
 
 /**
  * Envío con la API de mail de Hostinger. Sale desde la casilla del mail (respuestas desde el sector,
@@ -114,7 +116,7 @@ export async function sendOutbox(
       });
       await prisma.outboundEmail.update({
         where: { id: mail.id },
-        data: { status: "SENT", sentAt: new Date(), text: mail.text.replace(LINK, "[link enviado]"), lastError: null },
+        data: { status: "SENT", sentAt: new Date(), text: mail.text.replace(LINK, "[link enviado]").replace(TEMPORARY_PASSWORD, "$1[enviada]"), lastError: null },
       });
       sent++;
     } catch (err) {
@@ -122,7 +124,11 @@ export async function sendOutbox(
       const attempts = mail.attempts + 1;
       await prisma.outboundEmail.update({
         where: { id: mail.id },
-        data: { attempts, lastError: message, status: attempts >= OUTBOX.maxAttempts ? "FAILED" : "PENDING" },
+        // D-137: si se da por fallido, la clave temporal tampoco queda guardada.
+        data:
+          attempts >= OUTBOX.maxAttempts
+            ? { attempts, lastError: message, status: "FAILED", text: mail.text.replace(LINK, "[link no enviado]").replace(TEMPORARY_PASSWORD, "$1[no enviada]") }
+            : { attempts, lastError: message, status: "PENDING" },
       });
       failed++;
       // Si Hostinger frena por cantidad de envíos, se corta la vuelta y se sigue en la próxima.

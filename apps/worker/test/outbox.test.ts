@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { hostingerSender, sendOutbox, type OutgoingMail } from "../src/mail/outbox";
+import { hostingerSender, OUTBOX, sendOutbox, type OutgoingMail } from "../src/mail/outbox";
 import { HostingerMailError } from "../src/mail/sources/hostinger-api";
 import { startTestDb } from "./test-db";
 
@@ -44,6 +44,22 @@ describe("cola de mails a clientes (D-049)", () => {
     expect(done).toHaveLength(2);
     expect(done.every((m) => !m.text.includes("/activar/") && m.text.includes("[link enviado]"))).toBe(true);
     expect(await prisma.outboundEmail.count({ where: { status: "PENDING" } })).toBe(1);
+  });
+
+  it("D-137: la clave temporal del mail de aprobación sale en el mail y no queda guardada", async () => {
+    await prisma.outboundEmail.create({ data: { to: "temp@cliente.test", subject: "Aprobada", text: "Usuario: temp@cliente.test\nClave temporal: k7mp-3tqa-9wxe\nSaludos", kind: "approval-password" } });
+    const sent: OutgoingMail[] = [];
+    await sendOutbox(prisma, async (m) => void sent.push(m), { sleep: noSleep });
+    expect(sent.find((m) => m.to === "temp@cliente.test")!.text).toContain("Clave temporal: k7mp-3tqa-9wxe");
+    const saved = await prisma.outboundEmail.findFirstOrThrow({ where: { to: "temp@cliente.test" } });
+    expect(saved.text).toBe("Usuario: temp@cliente.test\nClave temporal: [enviada]\nSaludos");
+  });
+
+  it("D-137: si el mail con la clave temporal se da por fallido, la clave tampoco queda guardada", async () => {
+    await prisma.outboundEmail.create({ data: { to: "falla@cliente.test", subject: "Aprobada", text: "Clave temporal: k7mp-3tqa-9wxe", kind: "approval-password", attempts: OUTBOX.maxAttempts - 1 } });
+    await sendOutbox(prisma, async (m) => { if (m.to === "falla@cliente.test") throw new Error("SMTP caído"); }, { sleep: noSleep });
+    const saved = await prisma.outboundEmail.findFirstOrThrow({ where: { to: "falla@cliente.test" } });
+    expect(saved).toMatchObject({ status: "FAILED", text: "Clave temporal: [no enviada]" });
   });
 
   it("D-049: si Hostinger frena por cantidad (429) corta la vuelta y reintenta después; a los 5 errores lo da por fallido", async () => {

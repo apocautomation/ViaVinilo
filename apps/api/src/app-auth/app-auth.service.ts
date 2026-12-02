@@ -1,8 +1,9 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { DEFAULT_NOTIFICATION_PREFS, normalizePhone, notificationPrefsSchema } from "@viavinilo/contracts";
 import { CUSTOMER_TOKEN_KIND } from "../auth/decorators";
-import { verifyPassword } from "../auth/password";
+import { temporaryPasswordExpired } from "./temporary-password";
+import { appPasswordData, verifyPassword } from "../auth/password";
 import { PrismaService } from "../prisma/prisma.service";
 
 /** Sesión del cliente en la app (D-038). */
@@ -26,9 +27,11 @@ export class AppAuthService {
    * la ficha. Dato inexistente, contraseña mal, cliente no activo o sin contraseña responden lo mismo.
    */
   async login(user: string, password: string) {
-    const select = { customer: { select: { id: true, status: true, deletedAt: true, appPasswordHash: true } } };
+    const select = { customer: { select: { id: true, status: true, deletedAt: true, appPasswordHash: true, appPasswordTemporary: true, appPasswordSetAt: true } } };
     const value = user.trim();
-    let contact: { customer: { id: string; status: string; deletedAt: Date | null; appPasswordHash: string | null } } | null = null;
+    let contact: {
+      customer: { id: string; status: string; deletedAt: Date | null; appPasswordHash: string | null; appPasswordTemporary: boolean; appPasswordSetAt: Date | null };
+    } | null = null;
     if (value.includes("@")) {
       contact = await this.prisma.customerEmail.findUnique({ where: { email: value.toLowerCase() }, select });
     } else {
@@ -39,6 +42,10 @@ export class AppAuthService {
     const ok = await verifyPassword(password, customer?.appPasswordHash ?? DUMMY_HASH);
     if (!customer || !customer.appPasswordHash || !ok || customer.status !== "ACTIVE" || customer.deletedAt) {
       throw new UnauthorizedException(INVALID);
+    }
+    // D-137: la clave temporal del mail de aprobación vence; con el link de "¿Primera vez?" crea la suya.
+    if (customer.appPasswordTemporary && temporaryPasswordExpired(customer.appPasswordSetAt)) {
+      throw new UnauthorizedException("La clave temporal venció. Tocá «¿Primera vez o te olvidaste la contraseña?» y creá la tuya");
     }
     return this.sessionFor(customer.id);
   }
@@ -70,6 +77,23 @@ export class AppAuthService {
       emails: c.emails,
       phones: c.phones,
       notificationPrefs: prefs.success ? prefs.data : DEFAULT_NOTIFICATION_PREFS,
+      mustChangePassword: c.appPasswordTemporary,
     };
+  }
+
+  /**
+   * D-137: el cliente deja la clave temporal del mail y crea la suya. Solo con la temporal: para cambiar
+   * una contraseña propia está el link de "¿Te olvidaste?" (D-049), así una sesión robada no alcanza. Las
+   * sesiones anteriores dejan de servir (D-039), así que devuelve una nueva.
+   */
+  async changePassword(customerId: string, password: string) {
+    const data = await appPasswordData(password);
+    const changed = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.customer.updateMany({ where: { id: customerId, appPasswordTemporary: true }, data });
+      if (count) await tx.auditLog.create({ data: { entity: "Customer", entityId: customerId, action: "app_password_change" } });
+      return count > 0;
+    });
+    if (!changed) throw new ConflictException("Ya tenés tu contraseña. Para cambiarla, usá «¿Te olvidaste la contraseña?» al ingresar");
+    return this.sessionFor(customerId);
   }
 }

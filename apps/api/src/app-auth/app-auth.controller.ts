@@ -1,17 +1,23 @@
 import { Controller, Get, HttpCode, Post, UseGuards } from "@nestjs/common";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
-import { completeActivationSchema, customerLoginSchema, requestActivationSchema } from "@viavinilo/contracts";
+import { completeActivationSchema, customerLoginSchema, requestActivationSchema, setAppPasswordSchema, signupRequestSchema, type SignupRequest } from "@viavinilo/contracts";
+import type { z } from "zod";
 import { CurrentCustomer, CustomerAuth, Public, type AuthCustomer } from "../auth/decorators";
 import { ZodBody } from "../common/zod";
 import { ActivationService } from "./activation.service";
 import { AppAuthService } from "./app-auth.service";
+import { AppSignupService } from "../customers/app-signup.service";
 
-/** Ingreso de los clientes a la app con email y contraseña (D-039). No hay autoalta (D-038). */
+/**
+ * Ingreso de los clientes a la app con email y contraseña (D-039). No hay autoalta (D-038): el cliente
+ * pide el alta y un asesor la aprueba (D-137).
+ */
 @Controller("app")
 export class AppAuthController {
   constructor(
     private readonly auth: AppAuthService,
     private readonly activation: ActivationService,
+    private readonly signups: AppSignupService,
   ) {}
 
   /** Máximo 5 intentos por minuto desde la misma IP. */
@@ -32,6 +38,24 @@ export class AppAuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   requestActivation(@ZodBody(requestActivationSchema) body: { email: string }) {
     return this.activation.request(body.email);
+  }
+
+  /** D-137: el cliente pide el alta con sus datos. Siempre responde lo mismo. */
+  @Public()
+  @Post("auth/signup")
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  signup(@ZodBody(signupRequestSchema) body: SignupRequest) {
+    return this.signups.request(body);
+  }
+
+  /** D-137: con la clave temporal del mail de aprobación, el cliente crea la suya. Solo sirve para eso. */
+  @CustomerAuth()
+  @Post("auth/password")
+  @HttpCode(200)
+  changePassword(@ZodBody(setAppPasswordSchema) body: z.output<typeof setAppPasswordSchema>, @CurrentCustomer() customer: AuthCustomer) {
+    return this.auth.changePassword(customer.id, body.password);
   }
 
   /** El cliente crea su contraseña con el link y queda con la sesión iniciada. */
