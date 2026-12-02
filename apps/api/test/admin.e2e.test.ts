@@ -259,6 +259,21 @@ describe("campanita: avisos reales y tiempos configurables (D-067)", () => {
     await prisma.customer.update({ where: { id: old.id }, data: { deletedAt: new Date() } });
   });
 
+  it("D-141: el dueño prende o apaga cada mensaje del control del archivo; al prenderlo cuenta desde ese momento", async () => {
+    expect((await as("owner").get("/settings/file-check-notices")).body).toEqual({ ok: false, review: false, error: false });
+    expect((await as("attention").put("/settings/file-check-notices", { ok: true, review: false, error: false })).status).toBe(403);
+    const on = await as("owner").put("/settings/file-check-notices", { ok: true, review: false, error: true });
+    expect(on.body).toEqual({ ok: true, review: false, error: true });
+    const saved = (await prisma.appSetting.findUniqueOrThrow({ where: { key: "file-check-notices" } })).value as Record<string, string | null>;
+    expect(saved.review).toBeNull();
+    expect(Date.now() - Date.parse(saved.ok!)).toBeLessThan(60_000);
+    // Volver a guardar con el mismo prendido no cambia desde cuándo cuenta.
+    await as("owner").put("/settings/file-check-notices", { ok: true, review: true, error: false });
+    const again = (await prisma.appSetting.findUniqueOrThrow({ where: { key: "file-check-notices" } })).value as Record<string, string | null>;
+    expect(again).toMatchObject({ ok: saved.ok, error: null });
+    expect(await prisma.auditLog.count({ where: { entityId: "file-check-notices" } })).toBe(2);
+  });
+
   it("D-119: el dueño carga el WhatsApp y el teléfono de cada sucursal; hasta entonces van los provisorios", async () => {
     expect((await as("owner").get("/admin/branch-contacts")).body).toEqual(DEFAULT_BRANCH_CONTACTS);
     const contacts = { chile: { whatsapp: "387 466-9944", phone: "0387 431-0000" }, "san-juan": { whatsapp: "387 466-9945", phone: "0387 421-0000" } };

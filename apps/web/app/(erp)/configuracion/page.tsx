@@ -9,6 +9,7 @@ import { errorText, useIsOwner } from "../hooks";
 import { Badge, OwnerGate, PageHead, TableMessage } from "../ui";
 import { AccessFields, SectorChecks, useAccess, type SectorRef } from "./access-fields";
 import { BranchContactsPanel } from "./branch-contacts";
+import { FileCheckNoticesPanel } from "./file-check-notices";
 
 /**
  * Configuración del ERP (D-067): usuarios con sus roles y tableros, máquinas, motivos de error y
@@ -457,7 +458,12 @@ export default function ConfiguracionPage() {
           </form>
         </Panel>
       )}
-      {tab === "Avisos" && <BranchContactsPanel />}
+      {tab === "Avisos" && (
+        <>
+          <FileCheckNoticesPanel />
+          <BranchContactsPanel />
+        </>
+      )}
 
       {(tab === "Datos fiscales" || tab === "Certificados ARCA") && (
         <div className="empty" style={{ padding: 48 }}>

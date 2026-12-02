@@ -1,7 +1,8 @@
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { NOTICES_SETTING_KEY } from "../src/bot/reply";
-import { noticeText, processNotices } from "../src/notices";
+import { noticeText } from "@viavinilo/contracts";
+import { processNotices } from "../src/notices";
 import { startTestDb } from "./test-db";
 
 let prisma: PrismaClient;

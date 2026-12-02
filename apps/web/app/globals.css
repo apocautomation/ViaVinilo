@@ -2921,3 +2921,21 @@ table.data tfoot td {
   background: var(--color-success-bg);
   color: var(--color-success);
 }
+
+/* D-141: mensajes al recibir el archivo (Configuración → Avisos). */
+.notice-option {
+  border-top: 1px solid var(--color-border);
+  padding: 12px 0;
+}
+.notice-option .muted {
+  margin: 4px 0 8px 26px;
+}
+.notice-sample {
+  margin: 0 0 0 26px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--color-brand-400);
+  background: var(--color-neutral-50);
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+}

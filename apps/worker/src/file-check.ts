@@ -89,12 +89,13 @@ export async function processFileChecks(
     }
     // D-077: si un link no se pudo bajar, el operador lo tiene que ver aunque el pedido tenga otro archivo.
     if (job.linksNote) check = { ...check, linkNote: job.linksNote };
-    await prisma.jobOrder.update({ where: { id: job.id }, data: { fileCheck: check as unknown as Prisma.InputJsonValue } });
-
     // Paso automático: solo si está prendido, el caso es claro y el archivo llegó después de prenderlo.
-    if (check.verdict !== "error" || !since || !file || file.createdAt < since) continue;
-    const reason = await prisma.fileErrorReason.findUnique({ where: { code: check.reasonCode ?? "LOW_RESOLUTION" } });
+    const autoError = check.verdict === "error" && since !== null && file !== undefined && file.createdAt >= since;
+    const reason = autoError ? await prisma.fileErrorReason.findUnique({ where: { code: check.reasonCode ?? "LOW_RESOLUTION" } }) : null;
+    // D-141: el resultado y el paso se guardan juntos, así el aviso al cliente nunca ve uno sin el otro.
     await prisma.$transaction(async (tx) => {
+      await tx.jobOrder.update({ where: { id: job.id }, data: { fileCheck: check as unknown as Prisma.InputJsonValue } });
+      if (!autoError) return;
       const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: "RECEIVED" }, data: { status: "FILE_ERROR" } });
       if (count === 0) return;
       await tx.jobEvent.create({

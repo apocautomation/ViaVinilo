@@ -1865,6 +1865,24 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - Al editar, el DNI deja de ser obligatorio si hay CUIT (D-137). Para un alta nueva desde el ERP sigue pidiéndose.
   - El recuadro del alta pendiente muestra la nota del sistema, por ejemplo cuando el teléfono que puso ya era de otro cliente y por eso no quedó cargado.
 
+### D-141 · 02/12/2026 · Ezequiel · mensaje al cliente según el control del archivo
+- **Pedido**: "que se mande un mensaje automático cuando se recibe el archivo. Si está todo OK, que diga que en primera instancia parece estar correcto y que a la brevedad le pasamos la cotización; si algo está mal, que le vamos a avisar. Si está dudoso, que le vamos a confirmar si está todo OK y la cotización. Y si está con error, que lo recibimos con error. Que sean 3 automatizaciones y que se puedan apagar y prender desde Configuración".
+- **Qué se hizo**: apenas el control automático revisa el archivo (D-065), el cliente recibe uno de tres mensajes por el chat de la app y por mail (nunca WhatsApp, R-NOT-1):
+  - **Bien** (`ok`): "En una primera revisión está todo bien: en breve te pasamos la cotización. Si encontramos algo, te avisamos."
+  - **Hay que revisarlo** (dudoso, o un archivo que no se puede controlar solo): "Lo está revisando el equipo: te confirmamos si está todo bien junto con la cotización."
+  - **Con un problema** (`error`): "Lo recibimos con un problema: <detalle>. Mandalo corregido…". Solo si el pedido pasó solo a "Archivo con error" (el paso automático está prendido). Si no, el pedido sigue en "Archivo recibido" y va el de revisarlo, para que el cliente no mande el corregido a un pedido que no lo espera.
+- **Interruptores**: cada mensaje se prende o apaga solo, en **Configuración → Avisos** (solo el dueño), donde se ve un ejemplo de cada uno. Arrancan apagados.
+  - Al prender uno, vale para los archivos que lleguen desde ese momento.
+  - Funcionan aunque los avisos de estado (D-060) estén apagados, que es como están hoy en producción.
+- **Sin mensajes repetidos**:
+  - Un solo proceso (el de los avisos) decide qué se le dice por cada evento.
+  - El aviso de "Archivo recibido" espera a que el archivo esté controlado (hasta 15 minutos) y, si el mensaje que corresponde está prendido, lo reemplaza. Si el pedido pasó solo a "Archivo con error", reemplaza también ese aviso.
+  - El resultado del control y el paso automático se guardan juntos.
+  - Cada archivo se avisa una vez: si el taller corrige la medida y se vuelve a controlar, no se repite.
+  - Un archivo que llega por link se avisa cuando se bajó (o se sabe por qué no) y se controló.
+- **Textos**: los avisos de estado y estos mensajes están en un solo módulo (`customer-notices.ts`) y usan el mismo saludo ("¡Hola Ana!").
+- **Impacto**: ajuste `file-check-notices` (desde cuándo está prendido cada mensaje). `GET`/`PUT /settings/file-check-notices`. Los mails salen como `file-check-notice`.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
