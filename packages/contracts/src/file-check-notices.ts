@@ -23,18 +23,36 @@ export const FILE_CHECK_NOTICE_INFO: Record<FileCheckNoticeKind, { label: string
   },
 };
 
-/** Qué mensajes están prendidos. */
-export const fileCheckNoticesSchema = z.object({ ok: z.boolean(), review: z.boolean(), error: z.boolean() });
+/** D-146: por dónde va cada mensaje. Hasta que se elija otra cosa, solo por la app. */
+export const NOTICE_CHANNELS = ["app", "mail", "both"] as const;
+export type NoticeChannel = (typeof NOTICE_CHANNELS)[number];
+export const NOTICE_CHANNEL_LABELS: Record<NoticeChannel, string> = { app: "Por la app", mail: "Por mail", both: "Por la app y por mail" };
+const channelSchema = z.enum(NOTICE_CHANNELS).catch("app");
+const APP_ONLY = { ok: "app", review: "app", error: "app" } as const;
+const channelsSchema = z.object({ ok: channelSchema, review: channelSchema, error: channelSchema }).catch(APP_ONLY);
+
+export function noticeChannels(channel: NoticeChannel): { app: boolean; mail: boolean } {
+  return { app: channel !== "mail", mail: channel !== "app" };
+}
+
+/** Qué mensajes están prendidos y por dónde va cada uno. */
+export const fileCheckNoticesSchema = z.object({
+  ok: z.boolean(),
+  review: z.boolean(),
+  error: z.boolean(),
+  channels: z.object({ ok: z.enum(NOTICE_CHANNELS), review: z.enum(NOTICE_CHANNELS), error: z.enum(NOTICE_CHANNELS) }),
+});
 export type FileCheckNotices = z.infer<typeof fileCheckNoticesSchema>;
 
-/** Lo guardado: desde cuándo está prendido cada uno (solo avisa los archivos que llegan desde ahí). Null = apagado. */
+/** Lo guardado: desde cuándo está prendido cada uno (solo avisa los archivos que llegan desde ahí; null = apagado) y por dónde va. */
 const settingSchema = z.object({
   ok: z.string().nullable().catch(null),
   review: z.string().nullable().catch(null),
   error: z.string().nullable().catch(null),
+  channels: channelsSchema,
 });
 export type FileCheckNoticesSetting = z.infer<typeof settingSchema>;
-const OFF: FileCheckNoticesSetting = { ok: null, review: null, error: null };
+const OFF: FileCheckNoticesSetting = { ok: null, review: null, error: null, channels: APP_ONLY };
 
 export function parseFileCheckNoticesSetting(value: unknown): FileCheckNoticesSetting {
   const parsed = settingSchema.safeParse(value ?? {});
@@ -42,13 +60,13 @@ export function parseFileCheckNoticesSetting(value: unknown): FileCheckNoticesSe
 }
 
 export function fileCheckNoticesEnabled(setting: FileCheckNoticesSetting): FileCheckNotices {
-  return { ok: setting.ok !== null, review: setting.review !== null, error: setting.error !== null };
+  return { ok: setting.ok !== null, review: setting.review !== null, error: setting.error !== null, channels: setting.channels };
 }
 
 /** Al prender uno cuenta desde ahora; si ya estaba prendido, conserva desde cuándo. */
 export function nextFileCheckNoticesSetting(before: FileCheckNoticesSetting, wanted: FileCheckNotices, now: Date): FileCheckNoticesSetting {
   const next = (k: FileCheckNoticeKind) => (wanted[k] ? (before[k] ?? now.toISOString()) : null);
-  return { ok: next("ok"), review: next("review"), error: next("error") };
+  return { ok: next("ok"), review: next("review"), error: next("error"), channels: wanted.channels };
 }
 
 /** El más viejo de los que están prendidos: desde ahí hay eventos que pueden necesitar un mensaje. */

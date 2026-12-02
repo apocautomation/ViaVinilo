@@ -6,6 +6,7 @@ import {
   fileCheckNoticeText,
   NOTICE_STATUSES,
   noticeText,
+  noticeChannels,
   notificationPrefsSchema,
   receivedNoticeText,
   type NoticeJobRef,
@@ -29,26 +30,32 @@ const PREVIEW_CHARS = 140;
 /** Si el control del archivo no termina, "Archivo recibido" no espera más que esto (D-141). */
 const WAIT_FOR_FILE_CHECK_MS = 15 * 60_000;
 
+/** Por dónde va un aviso. Los de estado van por los dos; los del control, por donde se eligió (D-146). */
+type Channels = { app: boolean; mail: boolean };
+const BOTH: Channels = { app: true, mail: true };
+
 /**
- * Manda un aviso al cliente por el chat de la app y, si los quiere, por mail.
+ * Manda un aviso al cliente por el chat de la app y, si los quiere, por mail. Siempre queda en su chat,
+ * así el equipo lo ve; si no va por la app, queda como mail y no le llega push ni suma un no leído.
  */
 export async function deliverNotice(
   tx: Prisma.TransactionClient,
   customer: { id: string; notificationPrefs: Prisma.JsonValue; emails: { email: string }[] },
   notice: { subject: string; text: string; jobId: string; kind: string },
+  channels: Channels = BOTH,
 ) {
   const prefs = notificationPrefsSchema.safeParse(customer.notificationPrefs);
-  const wantsEmail = prefs.success ? prefs.data.email : true;
+  const wantsEmail = channels.mail && (prefs.success ? prefs.data.email : true);
   const email = customer.emails[0]?.email;
   const conv =
     (await tx.conversation.findUnique({ where: { customerId: customer.id }, select: { id: true } })) ??
     (await tx.conversation.create({ data: { customerId: customer.id }, select: { id: true } }));
   const msg = await tx.message.create({
-    data: { conversationId: conv.id, direction: "OUT", channel: "APP", subject: "Aviso automático", body: notice.text, jobId: notice.jobId },
+    data: { conversationId: conv.id, direction: "OUT", channel: channels.app ? "APP" : "MAIL", subject: "Aviso automático", body: notice.text, jobId: notice.jobId },
   });
   await tx.conversation.update({
     where: { id: conv.id },
-    data: { lastMessageAt: msg.createdAt, lastMessagePreview: notice.text.replace(/\s+/g, " ").slice(0, PREVIEW_CHARS), customerUnread: { increment: 1 } },
+    data: { lastMessageAt: msg.createdAt, lastMessagePreview: notice.text.replace(/\s+/g, " ").slice(0, PREVIEW_CHARS), ...(channels.app ? { customerUnread: { increment: 1 } } : {}) },
   });
   if (email && wantsEmail) {
     await tx.outboundEmail.create({ data: { to: email, subject: `Via Vinilo · ${notice.subject}`, text: notice.text, kind: notice.kind, customerId: customer.id } });
@@ -91,6 +98,7 @@ interface NoticePlan {
   render: (jobs: NoticeJobRef[]) => { subject: string; text: string };
   /** El pedido pasó solo a "Archivo con error" y este mensaje ya lo dice: ese aviso no se manda. */
   coversAutoError: boolean;
+  channels: Channels;
 }
 
 /** Qué se le dice al cliente por este evento, o nada. */
@@ -112,12 +120,13 @@ function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileChe
         job,
         render: (jobs) => fileCheckNoticeText(kind, jobs, { firstName, detail: check.detail, resent }),
         coversAutoError: autoError,
+        channels: noticeChannels(fileCheck.channels[kind]),
       };
     }
   }
   if (!statusSince || ev.createdAt < statusSince || !(NOTICE_STATUSES as readonly string[]).includes(ev.toStatus)) return null;
   if (ev.toStatus === "RECEIVED") {
-    return { kind: "status-notice", groupKey: `received:${resent}`, job, render: (jobs) => receivedNoticeText(jobs, { firstName, resent }), coversAutoError: false };
+    return { kind: "status-notice", groupKey: `received:${resent}`, job, render: (jobs) => receivedNoticeText(jobs, { firstName, resent }), coversAutoError: false, channels: BOTH };
   }
   const reason = [ev.reason?.label, ev.note?.replace(/^Control automático: /, "")].filter(Boolean).join(". ") || null;
   const text = noticeText(
@@ -133,7 +142,7 @@ function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileChe
     },
     { firstName, reason, resent },
   );
-  return { kind: "status-notice", groupKey: null, job, render: () => text, coversAutoError: false };
+  return { kind: "status-notice", groupKey: null, job, render: () => text, coversAutoError: false, channels: BOTH };
 }
 
 /**
@@ -202,7 +211,7 @@ export async function processNotices(prisma: PrismaClient, opts: { limit?: numbe
       if (covered.length) {
         await tx.jobEvent.updateMany({ where: { jobId: { in: covered }, toStatus: "FILE_ERROR", notifiedCustomer: false }, data: { notifiedCustomer: true } });
       }
-      await deliverNotice(tx, customer, { subject, text, jobId: jobIds[0]!, kind: first.kind });
+      await deliverNotice(tx, customer, { subject, text, jobId: jobIds[0]!, kind: first.kind }, first.channels);
     });
     sent++;
   }

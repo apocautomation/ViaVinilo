@@ -153,7 +153,7 @@ describe("control automático del archivo en el pedido (D-065)", () => {
 
 describe("mensaje al cliente según el control del archivo (D-141)", () => {
   const before = () => new Date(Date.now() - 60_000).toISOString();
-  const noticesOn = (kinds: Partial<Record<"ok" | "review" | "error", string>>) => prisma.appSetting.create({ data: { key: FILE_CHECK_NOTICES_KEY, value: kinds } });
+  const noticesOn = (kinds: Partial<Record<"ok" | "review" | "error", string>> & { channels?: Record<"ok" | "review" | "error", string> }) => prisma.appSetting.create({ data: { key: FILE_CHECK_NOTICES_KEY, value: kinds } });
   const statusNoticesOn = () => prisma.appSetting.create({ data: { key: NOTICES_SETTING_KEY, value: { enabled: true, since: before() } } });
   const sentTexts = async () => (await prisma.message.findMany({ where: { direction: "OUT", subject: "Aviso automático" }, orderBy: { createdAt: "asc" } })).map((m) => m.body);
   const checkAndNotify = async () => {
@@ -162,7 +162,7 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
   };
 
   it("D-141: archivo bien, con el mensaje prendido: le dice que en primera revisión está bien, por el chat y por mail", async () => {
-    await noticesOn({ ok: before() });
+    await noticesOn({ ok: before(), channels: { ok: "both", review: "app", error: "app" } });
     await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
     // Antes del control no sale nada: el mensaje habla del archivo ya revisado.
     await processNotices(prisma, { quietMs: 0 });
@@ -267,6 +267,23 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
     expect(texts.filter((t) => t.includes("están todos bien"))).toHaveLength(1);
     expect(texts.filter((t) => t.includes("Lo recibimos con un problema"))).toHaveLength(2);
     expect(texts).toHaveLength(3);
+  });
+
+  it("D-146: 'por la app' no manda mail; 'por mail' manda el mail y no suma un no leído en la app", async () => {
+    await noticesOn({ ok: before(), review: before(), channels: { ok: "app", review: "mail", error: "app" } });
+    await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+    await checkAndNotify();
+    const appOnly = await prisma.message.findFirstOrThrow({ where: { direction: "OUT", subject: "Aviso automático" } });
+    expect(appOnly.channel).toBe("APP");
+    expect(await prisma.outboundEmail.count({ where: { kind: "file-check-notice" } })).toBe(0);
+    const unreadBefore = (await prisma.conversation.findFirstOrThrow({ where: { id: appOnly.conversationId } })).customerUnread;
+
+    await ingestMail(deps(), sector as never, await mail("va el archivo", png(100, 100)));
+    await checkAndNotify();
+    const byMail = await prisma.message.findFirstOrThrow({ where: { direction: "OUT", subject: "Aviso automático", body: { contains: "Lo está revisando" } } });
+    expect(byMail.channel).toBe("MAIL");
+    expect(await prisma.outboundEmail.count({ where: { kind: "file-check-notice" } })).toBe(1);
+    expect((await prisma.conversation.findFirstOrThrow({ where: { id: appOnly.conversationId } })).customerUnread).toBe(unreadBefore);
   });
 
   it("D-141: apagados, o con archivos que llegaron antes de prenderlos, no avisa nada", async () => {
