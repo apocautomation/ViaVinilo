@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { hashPassword } from "../auth/password";
 
@@ -83,6 +84,10 @@ export class ActivationService {
       select: { customer: { select: { id: true, firstName: true, status: true, deletedAt: true } } },
     });
     const customer = contact?.customer;
+    if (!contact) {
+      await this.requestSignup(email);
+      return { sent: true };
+    }
     if (!customer || customer.status !== "ACTIVE" || customer.deletedAt) return { sent: true };
 
     const since = new Date(Date.now() - 24 * 60 * 60_000);
@@ -97,6 +102,30 @@ export class ActivationService {
     }
     await this.createAndQueue(customer, email, "self");
     return { sent: true };
+  }
+
+  /**
+   * D-136: alguien pidió crear su contraseña con un email que no es de ningún cliente. Queda como alta
+   * pendiente con ese email (en Clientes y en la campanita) para que un asesor la complete, la apruebe y
+   * lo invite. La respuesta es la misma que con un cliente, así no se puede averiguar quién es cliente.
+   */
+  private async requestSignup(email: string) {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const customer = await tx.customer.create({
+          data: {
+            status: "PENDING",
+            internalNotes: "Pidió el alta desde la app (\"¿Primera vez?\"). Si ya es cliente con otro email, agregale este en su ficha y rechazá esta alta.",
+            emails: { create: { email, isPrimary: true } },
+          },
+          select: { id: true },
+        });
+        await tx.auditLog.create({ data: { entity: "Customer", entityId: customer.id, action: "signup_request", after: { email, source: "app" } } });
+      });
+    } catch (err) {
+      // Dos pedidos al mismo tiempo con el mismo email: el otro ya la creó.
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) throw err;
+    }
   }
 
   /** El cliente crea su contraseña. El link sirve una sola vez y vence a las 48 h. */

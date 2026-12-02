@@ -1810,6 +1810,17 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - En la Ayuda también quedaron como texto dos indicaciones: si hay que repetir, traer el papel o la tela con la falla, y que en Calandra las máquinas no reconocen Pantone.
 - **Pendiente (I-33)**: quedan en baja resolución las fotos con dibujos o ejemplos (DTF Textil, DTF UV, área útil, Látex, troquelado, cortes y envío en general). Para esas hacen falta los originales.
 
+### D-136 · 02/12/2026 · Ricardo + Ezequiel · "¿Primera vez?" en la app pide el alta
+- **Pedido**: Ricardo probó darse de alta desde la app y quedó "a la espera de un mail". El botón "¿Primera vez o te olvidaste la contraseña?" solo manda el link a un cliente ya aprobado; con otro email no pasaba nada y nadie del equipo se enteraba. Ezequiel eligió que esa pantalla pida el alta.
+- **Qué se hizo**:
+  - Si el email no es de ningún cliente, se crea un **alta pendiente** con ese email. Una nota interna dice que la pidió desde la app y queda un registro en la auditoría (`signup_request`).
+  - El alta aparece en Ventas → Clientes y, pasado el tiempo configurado, en la campanita. El asesor completa los datos, la aprueba y lo invita a la app, como cualquier alta (D-014, D-049).
+  - Si el email ya es de un alta pendiente, de un cliente bloqueado o dado de baja, no se crea nada nuevo.
+  - La respuesta sigue siendo la misma en todos los casos, así nadie puede averiguar quién es cliente probando emails.
+  - La pantalla suma: "Si todavía no sos cliente, ya nos llegó tu pedido: un asesor te va a contactar para darte de alta".
+- **Riesgo aceptado**: cualquiera puede dejar un alta pendiente con un email cualquiera. El asesor la rechaza. Sigue el límite de 5 pedidos por minuto.
+- **Ojo**: si ya es cliente con otro email (por ejemplo, uno importado solo con teléfono), la nota le pide al asesor agregar este email en su ficha y rechazar el alta duplicada.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

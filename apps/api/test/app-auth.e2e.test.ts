@@ -217,10 +217,19 @@ describe("ingreso con celular, activación por link e invitaciones (D-049)", () 
     expect((await http().post("/app/auth/activation/complete").send({ token, password: "otra-clave-123" })).status).toBe(401);
   });
 
-  it("D-049: /activar responde lo mismo con un email que no es de un cliente y no manda nada", async () => {
-    const res = await http().post("/app/auth/activation/request").send({ email: "nadie@cliente.test" });
+  it("D-049 y D-136: /activar responde lo mismo con un email que no es de un cliente, no manda nada y deja el alta pendiente", async () => {
+    const res = await http().post("/app/auth/activation/request").send({ email: "Nadie@Cliente.test" });
     expect(res.body).toEqual({ sent: true });
     expect(await prisma.outboundEmail.count({ where: { to: "nadie@cliente.test" } })).toBe(0);
+    // D-136: queda como alta pendiente con ese email, para que un asesor la complete y la apruebe.
+    const pending = await prisma.customer.findFirstOrThrow({ where: { emails: { some: { email: "nadie@cliente.test" } } }, include: { emails: true } });
+    expect(pending).toMatchObject({ status: "PENDING" });
+    expect(pending.internalNotes).toMatch(/app/i);
+    expect(await prisma.auditLog.count({ where: { entityId: pending.id, action: "signup_request" } })).toBe(1);
+    // Pedirlo de nuevo no crea otra.
+    await http().post("/app/auth/activation/request").send({ email: "nadie@cliente.test" });
+    expect(await prisma.customer.count({ where: { emails: { some: { email: "nadie@cliente.test" } } } })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { entityId: pending.id, action: "signup_request" } })).toBe(1);
   });
 
   it("D-049: un link vencido no sirve", async () => {
