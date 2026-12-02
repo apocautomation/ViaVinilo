@@ -251,10 +251,11 @@ describe("campanita: avisos reales y tiempos configurables (D-067)", () => {
     const fresh = await prisma.customer.create({ data: { status: "PENDING", firstName: "Recien", lastName: "App" } });
     for (const c of [old, fresh]) await prisma.auditLog.create({ data: { entity: "Customer", entityId: c.id, action: "signup_request" } });
     const items: { kind: string; count: number; loud: boolean }[] = (await as("attention").get("/notifications")).body.items;
-    expect(items.find((i) => i.kind === "app_signup")).toMatchObject({ count: 2, loud: true });
+    expect(items.find((i) => i.kind === "app_signup")).toMatchObject({ count: 2, loud: true, href: "/ventas/clientes?tab=pendientes" });
     expect(items.find((i) => i.kind === "pending_signup")?.count ?? 0).toBe(before);
     await prisma.customer.update({ where: { id: fresh.id }, data: { status: "ACTIVE" } });
-    expect((await as("attention").get("/notifications")).body.items.find((i: { kind: string }) => i.kind === "app_signup")?.count).toBe(1);
+    // Con una sola, el aviso abre directo su ficha.
+    expect((await as("attention").get("/notifications")).body.items.find((i: { kind: string }) => i.kind === "app_signup")).toMatchObject({ count: 1, href: `/ventas/clientes/${old.id}` });
     await prisma.customer.update({ where: { id: old.id }, data: { deletedAt: new Date() } });
   });
 

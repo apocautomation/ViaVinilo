@@ -49,7 +49,7 @@ export class NotificationsService {
         this.prisma.conversation.count({ where: { staffUnread: { gt: 0 }, lastMessageAt: after(settings.unansweredMinutes * 60_000) } }),
         this.prisma.conversation.count({ where: { staffUnread: { gt: 0 }, lastMessageAt: recent } }),
         this.prisma.customer.count({ where: { status: "PENDING", deletedAt: null, id: { notIn: appSignupIds }, createdAt: after(settings.pendingSignupHours * 3_600_000) } }),
-        this.prisma.customer.count({ where: { status: "PENDING", deletedAt: null, id: { in: appSignupIds } } }),
+        this.prisma.customer.findMany({ where: { status: "PENDING", deletedAt: null, id: { in: appSignupIds } }, select: { id: true } }),
       ]);
       if (needsHuman) {
         items.push({ kind: "needs_human", level: "urgent", loud: true, title: plural(needsHuman, "chat pide un asesor", "chats piden un asesor"), detail: "El bot los derivó o el cliente pidió hablar con una persona.", href: "/ventas/conversaciones", count: needsHuman });
@@ -63,11 +63,13 @@ export class NotificationsService {
       if (unread - unattended > 0) {
         items.push({ kind: "unread", level: "normal", loud: true, title: plural(unread - unattended, "chat con mensajes nuevos", "chats con mensajes nuevos"), detail: "Mensajes de clientes sin leer.", href: "/ventas/conversaciones", count: unread - unattended });
       }
-      if (appSignups) {
-        items.push({ kind: "app_signup", level: "normal", loud: true, title: plural(appSignups, "alta pedida desde la app", "altas pedidas desde la app"), detail: "Revisá los datos y aprobala en Clientes: al aprobarla le llega la clave temporal.", href: "/ventas/clientes", count: appSignups });
+      if (appSignups.length) {
+        // D-139: con una sola, el aviso abre su ficha; con varias, la pestaña de altas pendientes.
+        const href = appSignups.length === 1 ? `/ventas/clientes/${appSignups[0]!.id}` : "/ventas/clientes?tab=pendientes";
+        items.push({ kind: "app_signup", level: "normal", loud: true, title: plural(appSignups.length, "alta pedida desde la app", "altas pedidas desde la app"), detail: "Revisá los datos y aprobala: al aprobarla le llega la clave temporal.", href, count: appSignups.length });
       }
       if (pendingSignups) {
-        items.push({ kind: "pending_signup", level: "normal", loud: false, title: plural(pendingSignups, "alta pendiente", "altas pendientes"), detail: `Sin aprobar hace más de ${settings.pendingSignupHours} horas.`, href: "/ventas/clientes", count: pendingSignups });
+        items.push({ kind: "pending_signup", level: "normal", loud: false, title: plural(pendingSignups, "alta pendiente", "altas pendientes"), detail: `Sin aprobar hace más de ${settings.pendingSignupHours} horas.`, href: "/ventas/clientes?tab=pendientes", count: pendingSignups });
       }
     }
 
