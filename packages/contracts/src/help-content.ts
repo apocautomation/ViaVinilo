@@ -19,6 +19,11 @@ export interface Service {
 }
 
 const IMG = "https://cdnj1.com/assets/318/a/1714327/images";
+/**
+ * D-135: fichas rehechas en alta resolución (las fotos de la web se ven a 534 × 700 px), con el mismo
+ * contenido y sin "avisar por WhatsApp": la sucursal se elige en la app. Las sirve la app de clientes.
+ */
+const FICHAS = "https://viavinilo.tech/instructivos";
 
 export const SERVICES: Service[] = [
   {
@@ -60,10 +65,13 @@ export const SERVICES: Service[] = [
     email: "sublimacion@viavinilo.com",
     formats: "PDF (fuentes convertidas a curvas), JPG o TIF",
     requirements: ["Resolución de 100 a 300 dpi.", "Mínimo 50 cm lineales."],
-    warnings: ["No lo mandes en espejo: el plotter lo espeja solo."],
+    warnings: [
+      "No lo mandes en espejo: el plotter lo espeja solo.",
+      "Si hay que repetir un trabajo, traé el papel que salió con la falla: sin eso se cobra de nuevo.",
+    ],
     guides: [
-      { label: "Condiciones de envío", url: `${IMG}/condiciones-envio-sublimacion.jpg` },
-      { label: "Requisitos del archivo", url: `${IMG}/requisitos-envio-archivo-sublimacion.jpg` },
+      { label: "Condiciones del servicio", url: `${FICHAS}/sublimacion-condiciones.png` },
+      { label: "Requisitos del archivo", url: `${FICHAS}/sublimacion-requisitos.png` },
     ],
   },
   {
@@ -77,10 +85,14 @@ export const SERVICES: Service[] = [
       "Mínimo de 1 a 3 m según la tela.",
       "Hacé el archivo 3 cm más angosto que la tela. En tropical: 1,50 m de ancho total y 1,45 m útiles.",
     ],
-    warnings: ["No lo mandes en espejo."],
+    warnings: [
+      "No lo mandes en espejo.",
+      "Las máquinas no reconocen Pantone: exportá el PDF con los perfiles de color del formato.",
+      "Si hay que repetir un trabajo, traé la tela que salió con la falla.",
+    ],
     guides: [
-      { label: "Requisitos", url: `${IMG}/Requisitos-Calandra.jpg` },
-      { label: "Condiciones", url: `${IMG}/Condiciones-Calandra.jpg` },
+      { label: "Cómo enviar los archivos", url: `${FICHAS}/calandra-requisitos.png` },
+      { label: "Condiciones del servicio", url: `${FICHAS}/calandra-condiciones.png` },
     ],
   },
   {
@@ -91,7 +103,7 @@ export const SERVICES: Service[] = [
     formats: "PDF (fuentes a curvas), JPG o TIF",
     requirements: ["Resolución de 100 a 300 dpi.", "Respetá el área útil del material (PVC, acrílico, madera, MDF, chapa, vidrio).", "Mínimo 50 cm."],
     guides: [
-      { label: "Requisitos", url: `${IMG}/RequisitosGranFormato.jpeg` },
+      { label: "Requisitos", url: `${FICHAS}/gran-formato-requisitos.png` },
       { label: "Área útil", url: `${IMG}/INSTRUCTIVO-AREA-UTIL.jpg` },
     ],
   },
@@ -103,7 +115,10 @@ export const SERVICES: Service[] = [
     formats: "PDF (fuentes a curvas), JPG o TIF",
     requirements: ["Resolución de 100 a 300 dpi.", "Para vinilos, lonas, papeles y textiles."],
     warnings: ["El vinilo termotransferible sí va en espejo (es la única excepción)."],
-    guides: [{ label: "Cómo enviar tu archivo", url: `${IMG}/INSTRUCTIVO-ENVIO-LATEX.jpg` }],
+    guides: [
+      { label: "Requisitos", url: `${FICHAS}/gran-formato-requisitos.png` },
+      { label: "Cómo enviar tu archivo", url: `${IMG}/INSTRUCTIVO-ENVIO-LATEX.jpg` },
+    ],
   },
   {
     id: "ecosolvente",
@@ -113,6 +128,7 @@ export const SERVICES: Service[] = [
     formats: "PDF (fuentes a curvas), JPG o TIF",
     requirements: ["Resolución de 100 a 300 dpi.", "Verificá el ancho útil de la lona o el vinilo.", "Mínimo 50 cm."],
     guides: [
+      { label: "Requisitos", url: `${FICHAS}/gran-formato-requisitos.png` },
       { label: "Cómo enviar tu archivo", url: `${IMG}/INSTRUCTIVO-ENVIO-GRAN-FORMATO.jpg` },
       { label: "Área útil", url: `${IMG}/INSTRUCTIVO-AREA-UTIL.jpg` },
     ],
