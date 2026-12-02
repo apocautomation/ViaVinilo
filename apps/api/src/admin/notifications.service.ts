@@ -48,7 +48,8 @@ export class NotificationsService {
         this.prisma.conversation.count({ where: { receiptAt: since ? { gte: since } : { not: null } } }),
         this.prisma.conversation.count({ where: { staffUnread: { gt: 0 }, lastMessageAt: after(settings.unansweredMinutes * 60_000) } }),
         this.prisma.conversation.count({ where: { staffUnread: { gt: 0 }, lastMessageAt: recent } }),
-        this.prisma.customer.count({ where: { status: "PENDING", deletedAt: null, id: { notIn: appSignupIds }, createdAt: after(settings.pendingSignupHours * 3_600_000) } }),
+        // D-142: las altas pendientes avisan apenas llegan (antes, recién después de unas horas).
+        this.prisma.customer.count({ where: { status: "PENDING", deletedAt: null, id: { notIn: appSignupIds }, createdAt: recent } }),
         this.prisma.customer.findMany({ where: { status: "PENDING", deletedAt: null, id: { in: appSignupIds } }, select: { id: true } }),
       ]);
       if (needsHuman) {
@@ -69,7 +70,7 @@ export class NotificationsService {
         items.push({ kind: "app_signup", level: "normal", loud: true, title: plural(appSignups.length, "alta pedida desde la app", "altas pedidas desde la app"), detail: "Revisá los datos y aprobala: al aprobarla le llega la clave temporal.", href, count: appSignups.length });
       }
       if (pendingSignups) {
-        items.push({ kind: "pending_signup", level: "normal", loud: false, title: plural(pendingSignups, "alta pendiente", "altas pendientes"), detail: `Sin aprobar hace más de ${settings.pendingSignupHours} horas.`, href: "/ventas/clientes?tab=pendientes", count: pendingSignups });
+        items.push({ kind: "pending_signup", level: "normal", loud: false, title: plural(pendingSignups, "alta pendiente", "altas pendientes"), detail: "Llegaron por mail de gente que todavía no es cliente: revisalas y aprobalas.", href: "/ventas/clientes?tab=pendientes", count: pendingSignups });
       }
     }
 

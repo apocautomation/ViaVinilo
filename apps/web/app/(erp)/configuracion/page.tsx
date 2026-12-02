@@ -434,10 +434,6 @@ export default function ConfiguracionPage() {
               <input type="number" min={1} max={336} value={alerts.unquotedHours} onChange={(e) => setAlerts({ ...alerts, unquotedHours: Number(e.target.value) })} required />
             </label>
             <label className="field">
-              Alta pendiente sin aprobar después de (horas)
-              <input type="number" min={1} max={720} value={alerts.pendingSignupHours} onChange={(e) => setAlerts({ ...alerts, pendingSignupHours: Number(e.target.value) })} required />
-            </label>
-            <label className="field">
               Pedido demorado: más de (horas) en el mismo paso
               <input type="number" min={1} max={720} value={alerts.delayedHours} onChange={(e) => setAlerts({ ...alerts, delayedHours: Number(e.target.value) })} required />
             </label>
