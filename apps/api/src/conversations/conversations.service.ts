@@ -356,7 +356,12 @@ export class ConversationsService {
       select: { id: true, messages: { orderBy: { createdAt: "asc" }, take: 300, select: appMessageSelect } },
     });
     if (conv) await this.prisma.conversation.update({ where: { id: conv.id }, data: { customerUnread: 0 } });
-    return { messages: conv?.messages ?? [] };
+    const messages = conv?.messages ?? [];
+    // D-144: el número del pedido que quedó, para mostrarlo en el chat.
+    const jobIds = [...new Set(messages.map((m) => m.jobId).filter((id): id is string => id !== null))];
+    const jobs = jobIds.length ? await this.prisma.jobOrder.findMany({ where: { id: { in: jobIds }, customerId }, select: { id: true, number: true } }) : [];
+    const numbers = new Map(jobs.map((j) => [j.id, j.number]));
+    return { messages: messages.map((m) => ({ ...m, job: m.jobId && numbers.has(m.jobId) ? { number: numbers.get(m.jobId)! } : null })) };
   }
 
   async customerUnread(customerId: string) {

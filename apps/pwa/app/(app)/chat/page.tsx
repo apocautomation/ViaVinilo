@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { CircleHelp, Download, Mail, Paperclip, Send, X } from "lucide-react";
-import { attachmentsOf, defaultPickupBranch, formatBytes, help, type AppOrder, type PickupBranch } from "@viavinilo/contracts";
+import { attachmentsOf, defaultPickupBranch, formatBytes, formatJobNumber, help, type AppOrder, type PickupBranch } from "@viavinilo/contracts";
 import { AppBar } from "../../components";
 import { progressPercent, sectorCodeFor } from "../../upload";
 import { BranchChoices, FileDrop, ServiceChoices, UploadProgress, useExtraBoards, useUpload } from "../../upload-parts";
@@ -167,6 +167,7 @@ interface Msg {
   attachments: unknown;
   createdAt: string;
   jobId?: string | null;
+  job?: { number: number } | null;
 }
 /** Cada cuánto se buscan respuestas nuevas (hasta tener las notificaciones push del paso 6). */
 const REFRESH_MS = 8000;
@@ -256,7 +257,12 @@ function Chat() {
                 </span>
               ),
             )}
-            {m.jobId && m.direction === "IN" && m.channel === "APP" && <span className="via-mail">Quedó en tu pedido: lo ves en Pedidos</span>}
+            {/* D-144: el pedido que quedó, con su número y un link para verlo. */}
+            {m.jobId && m.direction === "IN" && m.channel === "APP" && (
+              <Link href={`/pedidos/${m.jobId}`} className="bubble-order">
+                Quedó en tu pedido{m.job ? ` ${formatJobNumber(m.job.number)}` : ""} · verlo en Pedidos
+              </Link>
+            )}
             <time dateTime={m.createdAt}>
               {new Date(m.createdAt).toLocaleString("es-AR", { timeZone: "America/Argentina/Salta", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}
             </time>

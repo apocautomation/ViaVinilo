@@ -1900,6 +1900,11 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - Queda en la auditoría (`app_bot`).
 - **Impacto**: ajuste `app-bot`. `PUT /conversations/app-bot`. `GET /conversations/bot` devuelve `appBot`. El bot sigue apagado en producción hasta que alguien lo prenda.
 
+### D-144 · 02/12/2026 · Ezequiel · el pedido en el chat de la app, prolijo
+- **Pedido**: "los pedidos se ven en un formato feo" (el archivo quedaba pegado al final del texto) y "controlá según los últimos chats de la aplicación si la gente que manda muchos pedidos juntos está entrando correctamente".
+- **Control**: en los últimos 5 días entraron 6 pedidos por la app (más 1117 por mail). Cada mensaje con archivo creó su pedido, con el archivo guardado. Los que mandaron dos seguidos quedaron como dos pedidos distintos. No se perdió ninguno.
+- **Qué se hizo**: en el chat de la app, el mensaje del pedido muestra el texto arriba, el archivo en su propia línea y abajo "Quedó en tu pedido VV-002666 · verlo en Pedidos", con link al pedido. El chat de la app (`GET /app/chat`) trae el número del pedido de cada mensaje.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
