@@ -1911,6 +1911,11 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Indicación en otro mail**: un mail sin archivo que habla de archivos o trae medidas se suma a los pedidos abiertos del mismo cliente y la misma casilla de los últimos 30 minutos, antes o después de los archivos. Queda en el pedido como "Indicación en otro mail (HH:MM): …" y completa lo que faltaba: material del tablero, medidas, descripción y sucursal. Si se suma, el chat deja de figurar "Pide asesor". Un mail que no habla de archivos ni medidas ("¿a qué hora cierran?") no se toca.
 - **Porqué 2 y 30 minutos**: los clientes mandan la tanda en uno o dos minutos; el aviso sale un poco más tarde pero una sola vez. La indicación suele llegar enseguida; 30 minutos cubre el caso sin mezclar con un pedido de otro día.
 
+### D-146 · 02/12/2026 · Ezequiel · por dónde va cada mensaje del control del archivo
+- **Pedido**: "el mensaje de recibimiento automático se podría responder tanto por la app como por mail... por ahora habilitemos en la app y agregame unos selects para poder configurarlo desde el ERP".
+- **Qué se hizo**: en Configuración → Avisos, cada uno de los tres mensajes del control del archivo (D-141) tiene un select: "Por la app", "Por mail" o "Por la app y por mail". Arrancan todos en "Por la app", también los que ya estaban prendidos: desde este cambio no salen por mail hasta que se elija.
+- **Cómo va cada canal**: "Por la app" es el chat de la app, con push y no leído. "Por mail" manda el mail; el mensaje igual queda en el chat del cliente para que el equipo lo vea, pero como mail, sin push ni no leído. Los avisos de estado (D-060) siguen yendo por los dos.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

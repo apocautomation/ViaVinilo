@@ -5,8 +5,11 @@ import {
   fileCheckNoticeKind,
   fileCheckNoticesEnabled,
   nextFileCheckNoticesSetting,
+  noticeChannels,
   parseFileCheckNoticesSetting,
 } from "./file-check-notices";
+
+const APP_ONLY = { ok: "app", review: "app", error: "app" } as const;
 
 const job = { number: 31, sector: { code: "DTF", name: "DTF Textil" }, description: "58 x 100 cm, 2 copias" };
 
@@ -37,13 +40,24 @@ describe("mensaje al controlar el archivo (D-141)", () => {
   });
 
   it("D-141: lo guardado se lee sin romperse; al prender cuenta desde ahora y conserva la fecha si ya estaba prendido", () => {
-    expect(parseFileCheckNoticesSetting({ ok: "2026-12-02T10:00:00.000Z", error: 3 })).toEqual({ ok: "2026-12-02T10:00:00.000Z", review: null, error: null });
-    expect(parseFileCheckNoticesSetting(null)).toEqual({ ok: null, review: null, error: null });
+    expect(parseFileCheckNoticesSetting({ ok: "2026-12-02T10:00:00.000Z", error: 3 })).toEqual({ ok: "2026-12-02T10:00:00.000Z", review: null, error: null, channels: APP_ONLY });
+    expect(parseFileCheckNoticesSetting(null)).toEqual({ ok: null, review: null, error: null, channels: APP_ONLY });
     const now = new Date("2026-12-02T12:00:00.000Z");
-    const next = nextFileCheckNoticesSetting({ ok: "2026-12-02T10:00:00.000Z", review: null, error: "2026-12-01T10:00:00.000Z" }, { ok: true, review: true, error: false }, now);
-    expect(next).toEqual({ ok: "2026-12-02T10:00:00.000Z", review: now.toISOString(), error: null });
-    expect(fileCheckNoticesEnabled(next)).toEqual({ ok: true, review: true, error: false });
+    const before = { ok: "2026-12-02T10:00:00.000Z", review: null, error: "2026-12-01T10:00:00.000Z", channels: APP_ONLY };
+    const next = nextFileCheckNoticesSetting(before, { ok: true, review: true, error: false, channels: APP_ONLY }, now);
+    expect(next).toEqual({ ok: "2026-12-02T10:00:00.000Z", review: now.toISOString(), error: null, channels: APP_ONLY });
+    expect(fileCheckNoticesEnabled(next)).toEqual({ ok: true, review: true, error: false, channels: APP_ONLY });
     expect(earliestFileCheckNotice(next)?.toISOString()).toBe("2026-12-02T10:00:00.000Z");
-    expect(earliestFileCheckNotice({ ok: null, review: null, error: null })).toBeNull();
+    expect(earliestFileCheckNotice({ ok: null, review: null, error: null, channels: APP_ONLY })).toBeNull();
+  });
+
+  it("D-146: cada mensaje elige si va por la app, por mail o por los dos; si no se eligió, va por la app", () => {
+    const saved = parseFileCheckNoticesSetting({ ok: null, review: null, error: null, channels: { ok: "both", review: "mail", error: "fax" } });
+    expect(saved.channels).toEqual({ ok: "both", review: "mail", error: "app" });
+    expect(noticeChannels("app")).toEqual({ app: true, mail: false });
+    expect(noticeChannels("mail")).toEqual({ app: false, mail: true });
+    expect(noticeChannels("both")).toEqual({ app: true, mail: true });
+    const next = nextFileCheckNoticesSetting(saved, { ok: false, review: false, error: false, channels: { ok: "app", review: "both", error: "mail" } }, new Date());
+    expect(next.channels).toEqual({ ok: "app", review: "both", error: "mail" });
   });
 });
