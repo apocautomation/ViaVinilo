@@ -145,6 +145,12 @@ function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileChe
   return { kind: "status-notice", groupKey: null, job, render: () => text, coversAutoError: false, channels: BOTH };
 }
 
+/** El paso automático a "Archivo con error" de estos pedidos ya lo cuenta el mensaje del control: no avisa aparte. */
+async function markAutoErrorsNotified(db: Prisma.TransactionClient | PrismaClient, jobIds: string[]) {
+  if (!jobIds.length) return;
+  await db.jobEvent.updateMany({ where: { jobId: { in: jobIds }, toStatus: "FILE_ERROR", notifiedCustomer: false }, data: { notifiedCustomer: true } });
+}
+
 /**
  * D-145: "Archivo recibido" espera a que el cliente deje de mandar pedidos (ningún pedido suyo recibido en
  * los últimos minutos), así varios pedidos seguidos van en un solo mensaje. Nunca más que el tope.
@@ -190,9 +196,17 @@ export async function processNotices(prisma: PrismaClient, opts: { limit?: numbe
     if (ev.job.deletedAt) continue;
     if (!customer || customer.deletedAt || customer.status === "BLOCKED") continue;
     if (ev.toStatus === "FILE_ERROR" && coveredErrors.has(ev.jobId)) continue;
-    const plan = noticeFor(ev, statusSince, fileCheck);
-    if (!plan) continue;
-    if (plan.coversAutoError) coveredErrors.add(ev.jobId);
+    const found = noticeFor(ev, statusSince, fileCheck);
+    if (!found) continue;
+    if (found.coversAutoError) coveredErrors.add(ev.jobId);
+    // D-147: el mensaje del control "por la app" solo llega a quien tiene la app; si no le llega por ningún
+    // lado, no se escribe nada. Los avisos de estado no cambian.
+    const withoutApp = found.kind === "file-check-notice" && customer.appPasswordSetAt === null;
+    const plan = withoutApp ? { ...found, channels: { app: false, mail: found.channels.mail } } : found;
+    if (!plan.channels.app && !plan.channels.mail) {
+      if (plan.coversAutoError) await markAutoErrorsNotified(prisma, [ev.jobId]);
+      continue;
+    }
     const key = plan.groupKey ? `${customer.id}|${plan.kind}|${plan.groupKey}` : `event|${ev.id}`;
     const group = groups.get(key) ?? { customer, plans: [], jobIds: [] };
     if (!group.jobIds.includes(ev.jobId)) {
@@ -207,10 +221,7 @@ export async function processNotices(prisma: PrismaClient, opts: { limit?: numbe
     const first = plans[0]!;
     const { subject, text } = first.render(plans.map((p) => p.job));
     await prisma.$transaction(async (tx) => {
-      const covered = jobIds.filter((_, i) => plans[i]!.coversAutoError);
-      if (covered.length) {
-        await tx.jobEvent.updateMany({ where: { jobId: { in: covered }, toStatus: "FILE_ERROR", notifiedCustomer: false }, data: { notifiedCustomer: true } });
-      }
+      await markAutoErrorsNotified(tx, jobIds.filter((_, i) => plans[i]!.coversAutoError));
       await deliverNotice(tx, customer, { subject, text, jobId: jobIds[0]!, kind: first.kind }, first.channels);
     });
     sent++;

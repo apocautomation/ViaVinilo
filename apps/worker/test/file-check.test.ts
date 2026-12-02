@@ -39,7 +39,8 @@ beforeAll(async () => {
   prisma = new PrismaClient({ datasources: { db: { url: db.url } } });
   sector = await prisma.sector.create({ data: { code: "DTF", name: "DTF", inboxEmail: "dtf@viavinilo.test" } });
   await prisma.fileErrorReason.create({ data: { code: "LOW_RESOLUTION", label: "Resolución baja" } });
-  await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Ana", emails: { create: { email: "ana@cliente.test", isPrimary: true } } } });
+  // Ana usa la app (D-147): le pueden llegar los mensajes "por la app".
+  await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Ana", appPasswordHash: "scrypt$test", appPasswordSetAt: new Date(), emails: { create: { email: "ana@cliente.test", isPrimary: true } } } });
 });
 beforeEach(async () => {
   await prisma.message.deleteMany();
@@ -284,6 +285,24 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
     expect(byMail.channel).toBe("MAIL");
     expect(await prisma.outboundEmail.count({ where: { kind: "file-check-notice" } })).toBe(1);
     expect((await prisma.conversation.findFirstOrThrow({ where: { id: appOnly.conversationId } })).customerUnread).toBe(unreadBefore);
+  });
+
+  it("D-147: 'por la app' a un cliente sin la app no escribe nada; con 'app y mail', le llega el mail", async () => {
+    await prisma.customer.updateMany({ where: { firstName: "Ana" }, data: { appPasswordHash: null, appPasswordSetAt: null } });
+    try {
+      await noticesOn({ ok: before(), review: before(), channels: { ok: "app", review: "both", error: "app" } });
+      await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+      await checkAndNotify();
+      expect(await sentTexts()).toHaveLength(0);
+      expect(await prisma.jobEvent.count({ where: { toStatus: "RECEIVED", notifiedCustomer: false } })).toBe(0);
+
+      await ingestMail(deps(), sector as never, await mail("va el archivo", png(100, 100)));
+      await checkAndNotify();
+      expect(await sentTexts()).toEqual([expect.stringContaining("Lo está revisando")]);
+      expect(await prisma.outboundEmail.count({ where: { kind: "file-check-notice" } })).toBe(1);
+    } finally {
+      await prisma.customer.updateMany({ where: { firstName: "Ana" }, data: { appPasswordHash: "scrypt$test", appPasswordSetAt: new Date() } });
+    }
   });
 
   it("D-141: apagados, o con archivos que llegaron antes de prenderlos, no avisa nada", async () => {

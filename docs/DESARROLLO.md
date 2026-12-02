@@ -1916,6 +1916,11 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Qué se hizo**: en Configuración → Avisos, cada uno de los tres mensajes del control del archivo (D-141) tiene un select: "Por la app", "Por mail" o "Por la app y por mail". Arrancan todos en "Por la app", también los que ya estaban prendidos: desde este cambio no salen por mail hasta que se elija.
 - **Cómo va cada canal**: "Por la app" es el chat de la app, con push y no leído. "Por mail" manda el mail; el mensaje igual queda en el chat del cliente para que el equipo lo vea, pero como mail, sin push ni no leído. Los avisos de estado (D-060) siguen yendo por los dos.
 
+### D-147 · 02/12/2026 · Ezequiel · "por la app" no escribe a quien no tiene la app
+- **Pedido**: "tengo prendido el saludo automático en la app solamente pero le manda igual al cliente".
+- **Qué pasaba**: desde D-146 no salió ningún mail. El mensaje quedaba escrito en el chat de clientes que mandaron el pedido por mail y no tienen la app, así que en el ERP parecía enviado aunque al cliente no le llegaba nada.
+- **Qué se hizo**: un mensaje del control del archivo "por la app" solo se escribe si el cliente tiene la app (ya tiene contraseña). Si no la tiene y el mensaje no va también por mail, no se escribe nada. Con "app y mail", a quien no tiene la app le llega solo el mail. Los avisos de estado (D-060) no cambian. En el select dice "Por la app (solo a quien la usa)".
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

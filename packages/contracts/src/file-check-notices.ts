@@ -26,7 +26,7 @@ export const FILE_CHECK_NOTICE_INFO: Record<FileCheckNoticeKind, { label: string
 /** D-146: por dónde va cada mensaje. Hasta que se elija otra cosa, solo por la app. */
 export const NOTICE_CHANNELS = ["app", "mail", "both"] as const;
 export type NoticeChannel = (typeof NOTICE_CHANNELS)[number];
-export const NOTICE_CHANNEL_LABELS: Record<NoticeChannel, string> = { app: "Por la app", mail: "Por mail", both: "Por la app y por mail" };
+export const NOTICE_CHANNEL_LABELS: Record<NoticeChannel, string> = { app: "Por la app (solo a quien la usa)", mail: "Por mail", both: "Por la app y por mail" };
 const channelSchema = z.enum(NOTICE_CHANNELS).catch("app");
 const APP_ONLY = { ok: "app", review: "app", error: "app" } as const;
 const channelsSchema = z.object({ ok: channelSchema, review: channelSchema, error: channelSchema }).catch(APP_ONLY);
