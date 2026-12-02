@@ -19,6 +19,7 @@ const http = () => request(app.getHttpServer());
 const as = (who: keyof typeof tokens) => ({
   get: (url: string) => http().get(url).set("Authorization", `Bearer ${tokens[who]}`),
   post: (url: string, body?: object) => http().post(url).set("Authorization", `Bearer ${tokens[who]}`).send(body),
+  put: (url: string, body?: object) => http().put(url).set("Authorization", `Bearer ${tokens[who]}`).send(body),
 });
 
 beforeAll(async () => {
@@ -209,6 +210,48 @@ describe("bot del chat de la app (D-056, D-057)", () => {
     expect(res.body.chatsWithBot).toBe(withCustomer);
     expect(await prisma.conversation.count({ where: { customerId: null, botEnabled: true } })).toBe(0);
     expect(await prisma.auditLog.findFirst({ where: { action: "bot_on_everywhere" } })).not.toBeNull();
+    await as("attention").post("/conversations/bot/off");
+  });
+
+  it("D-143: 'Bot para los que escriben desde la app' lo prende en esos chats (no en los de mail) y en los clientes que escriben por primera vez", async () => {
+    const { JwtService } = await import("@nestjs/jwt");
+    const jwt = app.get(JwtService);
+    const newCustomer = async (n: number) => {
+      const c = await prisma.customer.create({ data: { firstName: `Cliente ${n}`, status: "ACTIVE", emails: { create: { email: `c${n}@app.test`, isPrimary: true } } } });
+      return { id: c.id, token: await jwt.signAsync({ sub: c.id, kind: "customer" }) };
+    };
+    const writes = (token: string, text: string) => http().post("/app/chat").set("Authorization", `Bearer ${token}`).send({ text });
+    const lastFrom = (customer: string) => prisma.message.findFirstOrThrow({ where: { direction: "IN", channel: "APP", conversation: { customerId: customer } }, orderBy: { createdAt: "desc" } });
+
+    // Un cliente que solo escribió por mail: su chat no se toca.
+    const porMail = await newCustomer(1);
+    await prisma.conversation.create({ data: { customerId: porMail.id, messages: { create: { direction: "IN", channel: "MAIL", body: "va el archivo" } } } });
+
+    expect((await as("attention").get("/conversations/bot")).body.appBot).toBe(false);
+    const on = await as("attention").put("/conversations/app-bot", { enabled: true });
+    expect(on.body).toMatchObject({ appBot: true });
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { customerId } })).botEnabled).toBe(true);
+    expect((await prisma.conversation.findUniqueOrThrow({ where: { customerId: porMail.id } })).botEnabled).toBe(false);
+    expect(await prisma.auditLog.findFirst({ where: { action: "app_bot", after: { path: ["enabled"], equals: true } } })).not.toBeNull();
+
+    // El que escribe desde la app por primera vez arranca con el bot; también si antes solo había escrito por mail.
+    const nuevo = await newCustomer(2);
+    await writes(nuevo.token, "Hola");
+    expect((await lastFrom(nuevo.id)).botStatus).toBe("PENDING");
+    await writes(porMail.token, "Hola, ¿llegó mi archivo?");
+    expect((await lastFrom(porMail.id)).botStatus).toBe("PENDING");
+
+    // Si el equipo lo apaga en un chat, queda apagado aunque el cliente siga escribiendo.
+    const conv = await prisma.conversation.findUniqueOrThrow({ where: { customerId: nuevo.id } });
+    await as("attention").post(`/conversations/${conv.id}/bot`, { enabled: false });
+    await writes(nuevo.token, "¿Seguís ahí?");
+    expect((await lastFrom(nuevo.id)).botStatus).toBeNull();
+
+    // Apagado, los nuevos ya no arrancan con el bot; los chats que lo tenían, siguen igual.
+    expect((await as("attention").put("/conversations/app-bot", { enabled: false })).body.appBot).toBe(false);
+    const otro = await newCustomer(3);
+    await writes(otro.token, "Hola");
+    expect((await lastFrom(otro.id)).botStatus).toBeNull();
     await as("attention").post("/conversations/bot/off");
   });
 

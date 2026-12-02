@@ -37,6 +37,9 @@ const appMessageSelect = {
  * Bandeja de Conversaciones (D-041, D-045): un hilo por cliente con el chat de la app y los mails
  * de las casillas de los sectores. El asesor responde por la app o por mail.
  */
+/** D-143: regla "bot para los que escriben desde la app". */
+const APP_BOT_SETTING_KEY = "app-bot";
+
 @Injectable()
 export class ConversationsService {
   constructor(
@@ -51,12 +54,56 @@ export class ConversationsService {
    * configurada (el modelo local con Ollama o una clave de OpenAI).
    */
   async botStatus() {
-    const [chatsWithBot, needsHuman] = await Promise.all([
+    const [chatsWithBot, needsHuman, appBot] = await Promise.all([
       this.prisma.conversation.count({ where: { botEnabled: true } }),
       this.prisma.conversation.count({ where: { needsHuman: true } }),
+      this.appBotOn(),
     ]);
     const configured = Boolean(process.env.BOT_API_URL?.trim() || process.env.OPENAI_API_KEY?.trim());
-    return { configured, model: configured ? process.env.BOT_MODEL?.trim() || null : null, chatsWithBot, needsHuman };
+    return { configured, model: configured ? process.env.BOT_MODEL?.trim() || null : null, chatsWithBot, needsHuman, appBot };
+  }
+
+  // ───────────── Bot para los que escriben desde la app (D-143) ─────────────
+
+  private async appBotOn(): Promise<boolean> {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: APP_BOT_SETTING_KEY } });
+    return (row?.value as { enabled?: unknown } | null)?.enabled === true;
+  }
+
+  /**
+   * D-143: prende el bot en los chats de los clientes que escriben desde la app (el bot no contesta
+   * mails) y deja la regla puesta: el que escribe desde la app por primera vez arranca con el bot. Al
+   * apagarlo, los nuevos ya no arrancan con el bot; los chats que lo tenían siguen igual ("Apagar en
+   * todos" es aparte).
+   */
+  async setAppBot(enabled: boolean, userId: string) {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.appSetting.upsert({
+        where: { key: APP_BOT_SETTING_KEY },
+        create: { key: APP_BOT_SETTING_KEY, value: { enabled }, updatedById: userId },
+        update: { value: { enabled }, updatedById: userId },
+      });
+      const { count } = enabled
+        ? await tx.conversation.updateMany({
+            where: { botEnabled: false, customerId: { not: null }, messages: { some: { direction: "IN", channel: "APP" } } },
+            data: { botEnabled: true },
+          })
+        : { count: 0 };
+      await this.audit.log({ entity: "AppSetting", entityId: APP_BOT_SETTING_KEY, action: "app_bot", userId, after: { enabled, chats: count } }, tx);
+    });
+    return this.botStatus();
+  }
+
+  /**
+   * D-143: con la regla prendida, el primer mensaje de un cliente desde la app le prende el bot a su chat.
+   * Solo el primero: si después el equipo lo apaga en ese chat, queda apagado.
+   */
+  private async startsWithAppBot(conv: { id: string; botEnabled: boolean; needsHuman: boolean }): Promise<boolean> {
+    if (conv.botEnabled || conv.needsHuman || !(await this.appBotOn())) return false;
+    const wroteBefore = await this.prisma.message.count({ where: { conversationId: conv.id, direction: "IN", channel: "APP" } });
+    if (wroteBefore > 0) return false;
+    await this.prisma.conversation.update({ where: { id: conv.id }, data: { botEnabled: true } });
+    return true;
   }
 
   // ───────────── Avisos automáticos de estado (D-060) ─────────────
@@ -343,7 +390,7 @@ export class ConversationsService {
       });
     }
     // D-057: el bot es individual por chat: responde donde está prendido.
-    const forBot = conv.botEnabled && !conv.needsHuman;
+    const forBot = (conv.botEnabled || (await this.startsWithAppBot(conv))) && !conv.needsHuman;
     return this.prisma.$transaction(async (tx) => {
       const msg = await tx.message.create({
         data: { conversationId, direction: "IN", channel: "APP", body: text, ...(forBot ? { botStatus: "PENDING" as const } : {}) },
