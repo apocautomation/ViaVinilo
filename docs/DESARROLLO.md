@@ -1890,6 +1890,16 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - **Eliminar** también vacía el DNI y el CUIT, además del email y el teléfono (D-139). Quedan guardados en la auditoría de la baja.
   - **Producción**: a los 3 clientes ya eliminados que seguían ocupando un DNI o un CUIT se les vaciaron, con un registro `free_identifiers` en la auditoría.
 
+### D-143 · 02/12/2026 · Ezequiel · bot para los que escriben desde la app
+- **Pedido**: "agregame una acción rápida para prender el bot a todos los que escriban desde la app, no desde el mail".
+- **Qué se hizo**: en el menú del bot de Conversaciones, **"Prender el bot para los que escriben desde la app"**, con confirmación y el estado a la vista (Prendido/Apagado).
+  - Prende el bot en los chats de los clientes que ya escribieron desde la app. Los que solo escribieron por mail no se tocan: el bot no contesta mails.
+  - Deja la regla puesta: el cliente que escribe desde la app por primera vez arranca con el bot, aunque antes haya escrito por mail.
+  - Si el equipo apaga el bot en un chat, queda apagado aunque el cliente siga escribiendo. Los que piden asesor siguen esperando a una persona.
+  - Al apagarlo, los nuevos ya no arrancan con el bot y los chats que lo tenían siguen igual. Para apagarlo en todos está "Apagar el bot en todos los chats".
+  - Queda en la auditoría (`app_bot`).
+- **Impacto**: ajuste `app-bot`. `PUT /conversations/app-bot`. `GET /conversations/bot` devuelve `appBot`. El bot sigue apagado en producción hasta que alguien lo prenda.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

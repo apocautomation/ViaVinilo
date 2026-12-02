@@ -27,6 +27,8 @@ export interface BotStatus {
   model: string | null;
   chatsWithBot: number;
   needsHuman: number;
+  /** D-143: el bot arranca solo en los chats de los que escriben desde la app. */
+  appBot: boolean;
 }
 
 export const isChannelFilter = (filter: Filter) => CHANNELS.some((c) => c.value === filter);

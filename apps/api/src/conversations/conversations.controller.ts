@@ -71,6 +71,12 @@ export class ConversationsController {
     return this.conversations.setNotices(body.enabled, user.id);
   }
 
+  /** D-143: bot para los que escriben desde la app: los de ahora y los que escriban por primera vez. */
+  @Put("app-bot")
+  setAppBot(@ZodBody(botToggleSchema) body: { enabled: boolean }, @CurrentUser() user: AuthUser) {
+    return this.conversations.setAppBot(body.enabled, user.id);
+  }
+
   /** Prende el bot en todos los chats de clientes de una vez (D-058, queda en auditoría). */
   @Post("bot/on")
   @HttpCode(200)
