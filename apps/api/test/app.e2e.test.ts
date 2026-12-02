@@ -336,14 +336,17 @@ describe("clientes", () => {
   });
 
   describe("baja", () => {
-    it("D-017: solo el dueño da de baja; el email queda libre para otro alta", async () => {
-      const created = await api("attention").post("/customers", newCustomer(8));
+    it("D-017 y D-142: solo el dueño da de baja; el email, el teléfono, el DNI y el CUIT quedan libres para otra alta", async () => {
+      const created = await api("attention").post("/customers", { ...newCustomer(8), cuit: "20-12345678-6" });
       expect((await api("attention").delete(`/customers/${created.body.id}`)).status).toBe(403);
       expect((await api("owner").delete(`/customers/${created.body.id}`)).status).toBe(204);
       expect((await api("owner").get(`/customers/${created.body.id}`)).status).toBe(404);
 
-      const again = await api("attention").post("/customers", { ...newCustomer(8), dni: "30.000.009" });
+      // Mismo email, teléfono, DNI y CUIT: la ficha eliminada ya no los ocupa.
+      const again = await api("attention").post("/customers", { ...newCustomer(8), cuit: "20-12345678-6" });
       expect(again.status).toBe(201);
+      const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: created.body.id, action: "delete" } });
+      expect(audit.before).toMatchObject({ dni: "30000008", cuit: "20123456786" });
     });
   });
 });

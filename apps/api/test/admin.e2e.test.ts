@@ -244,6 +244,14 @@ describe("campanita: avisos reales y tiempos configurables (D-067)", () => {
     expect(res.body.items[0].level).toBe("urgent");
   });
 
+  it("D-142: un alta pendiente que llega por mail aparece en la campanita al instante", async () => {
+    const count = async () => (await as("attention").get("/notifications")).body.items.find((i: { kind: string }) => i.kind === "pending_signup")?.count ?? 0;
+    const before = await count();
+    const fresh = await prisma.customer.create({ data: { status: "PENDING", firstName: "Recién", lastName: "Llegada" } });
+    expect(await count()).toBe(before + 1);
+    await prisma.customer.update({ where: { id: fresh.id }, data: { deletedAt: new Date() } });
+  });
+
   it("D-139: un alta pedida desde la app avisa enseguida y hace ruido; no se cuenta dos veces", async () => {
     const before = (await as("attention").get("/notifications")).body.items.find((i: { kind: string }) => i.kind === "pending_signup")?.count ?? 0;
     // Pedida hace 30 h: igual va en su propio aviso, no en "sin aprobar hace más de X horas".
@@ -287,14 +295,15 @@ describe("campanita: avisos reales y tiempos configurables (D-067)", () => {
 
   it("D-067: el dueño cambia los tiempos y los avisos lo respetan", async () => {
     expect((await as("attention").put("/admin/alerts", { unansweredMinutes: 5, unquotedHours: 1, pendingSignupHours: 1 })).status).toBe(403);
-    const res = await as("owner").put("/admin/alerts", { unansweredMinutes: 240, unquotedHours: 12, pendingSignupHours: 48 });
+    const res = await as("owner").put("/admin/alerts", { unansweredMinutes: 240, unquotedHours: 12 });
     // Lo que no manda queda con el valor por defecto.
-    expect(res.body).toEqual({ ...DEFAULT_ALERT_SETTINGS, unansweredMinutes: 240, unquotedHours: 12, pendingSignupHours: 48 });
+    expect(res.body).toEqual({ ...DEFAULT_ALERT_SETTINGS, unansweredMinutes: 240, unquotedHours: 12 });
     const kinds = (await as("attention").get("/notifications")).body.items.map((i: { kind: string }) => i.kind);
     // Con 4 h de tolerancia el chat de hace 2 h ya no está "sin atención": cuenta como mensajes nuevos.
     expect(kinds).not.toContain("unattended");
     expect(kinds).not.toContain("unquoted");
-    expect(kinds).not.toContain("pending_signup");
+    // D-142: las altas pendientes no esperan: avisan apenas llegan.
+    expect(kinds).toContain("pending_signup");
     expect(kinds).toContain("unread");
   });
 

@@ -383,15 +383,15 @@ export class CustomersService {
   }
 
   /**
-   * Baja lógica. Se borran sus emails y teléfonos para que se puedan volver a usar en otro alta;
-   * quedan guardados en el log de auditoría.
+   * Baja lógica. Se borran sus emails y teléfonos, y se vacían el DNI y el CUIT, para que se puedan
+   * volver a usar en otra alta (D-142); todo queda guardado en el log de auditoría.
    */
   async remove(id: string, userId: string) {
     const before = await this.get(id);
     await this.prisma.$transaction(async (tx) => {
       await tx.customerEmail.deleteMany({ where: { customerId: id } });
       await tx.customerPhone.deleteMany({ where: { customerId: id } });
-      await tx.customer.update({ where: { id }, data: { deletedAt: new Date() } });
+      await tx.customer.update({ where: { id }, data: { deletedAt: new Date(), dni: null, cuit: null } });
       await this.audit.log({ entity: "Customer", entityId: id, action: "delete", userId, before }, tx);
     });
   }

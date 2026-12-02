@@ -1883,6 +1883,13 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Textos**: los avisos de estado y estos mensajes están en un solo módulo (`customer-notices.ts`) y usan el mismo saludo ("¡Hola Ana!").
 - **Impacto**: ajuste `file-check-notices` (desde cuándo está prendido cada mensaje). `GET`/`PUT /settings/file-check-notices`. Los mails salen como `file-check-notice`.
 
+### D-142 · 02/12/2026 · Ezequiel · altas pendientes al instante y eliminar libera el DNI y el CUIT
+- **Pedido**: "que sea al instante, porque si no no me aparece en la campanita". Y al eliminar un cliente, su DNI y su CUIT seguían ocupados: no dejaba dar de alta a la misma persona.
+- **Qué se hizo**:
+  - **Campanita**: las altas pendientes que llegan por mail avisan apenas llegan. Antes esperaban las horas de Configuración → Avisos ("Alta pendiente sin aprobar después de…"); ese campo se sacó. Las altas pedidas desde la app ya avisaban al instante (D-139).
+  - **Eliminar** también vacía el DNI y el CUIT, además del email y el teléfono (D-139). Quedan guardados en la auditoría de la baja.
+  - **Producción**: a los 3 clientes ya eliminados que seguían ocupando un DNI o un CUIT se les vaciaron, con un registro `free_identifiers` en la auditoría.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
