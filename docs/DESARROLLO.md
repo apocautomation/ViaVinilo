@@ -139,6 +139,7 @@ Mientras un punto esté **Abierto**, no se implementa por suposición: se deja `
 | I-30 | SKU de Tango y anchos útiles de Gran Formato (D-117) | El Excel de lonas y vinilos vino sin código de Tango ni ancho útil, y con varios anchos de rollo por material. Los códigos cortos (`JBB`, `L13B`…) los propuse yo. También asumí que "Ecosolvente gran formato" es la máquina ancha del tablero Ecosolvente. | E1 | Abierto. Pedirle a Ricardo los SKU y confirmar los códigos. |
 | I-31 | UV rígidos y Cortes (D-118) | El Excel de UV rígido vino sin SKU de Tango; los códigos cortos (`CORR22`, `AI15`, `PVC10`…) los propuse yo y pasé las placas de mm a cm (610x1220 → 61x122). El Excel de Cortes vino sin materiales, solo con dos medidas de cobro ("0,6 lineal" y "metro 2"): no cargué opciones. | E1 | Abierto. Pedirle a Ricardo los SKU, confirmar los códigos y preguntarle si Cortes necesita opciones o si esas medidas son para el precio. |
 | I-32 | WhatsApp y teléfono de cada sucursal (D-119) | Hacen falta para decirle al cliente a quién recurrir cuando ya no puede cancelar. Por ahora hay números inventados (387 000-0001 y 387 000-0002), por pedido de Ezequiel. | E1 | Abierto. El dueño carga los reales en Configuración → Avisos. Hasta entonces, el cliente ve números que no existen. |
+| I-33 | Instructivos con foto en baja resolución (D-135) | Las fotos de la web de Via Vinilo se ven a 534 × 700 px. Las de condiciones y requisitos se rehicieron en alta resolución; quedan las que tienen dibujos o ejemplos (DTF Textil, DTF UV, área útil, Látex, troquelado, cortes y envío en general). | E1 | Abierto. Pedirle a Verónica los originales de esas, y que revise las fichas nuevas. |
 | I-29 | Numeración del código por tela (D-109, D-110) | En la imagen de Ricardo SET-0003 y COOL-0003 tienen el mismo número: parece una numeración aparte por tela, de 4 dígitos. Hoy el código usa el número del pedido (SET-000002 = VV-000002). | E1 | Abierto. Confirmar con Ricardo antes de cambiarlo. |
 
 ## 4. Bitácora de decisiones
@@ -1791,6 +1792,23 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - Conversaciones sigue sin asignación: Dueño y Atención ven todos los chats.
   - "Ve totales en pesos" es solo para los totales de Inicio. Quien tiene los pasos Cotizado y Seña recibida ve y carga el precio de cada pedido de su tablero (D-114).
 - **Impacto**: `GET /jobs/summary` y `GET /jobs/times` aceptan `branch` (`chile` o `san-juan`). Sin migración.
+
+### D-135 · 02/12/2026 · Verónica (WhatsApp) + Ezequiel · Ayuda: plazos y retiro en San Juan
+- **Pedido** (Verónica): las fotos con condiciones y requisitos se ven con poca resolución. El "avisar por WhatsApp hasta las 16:30" para retirar en San Juan no va, porque a esa hora ya se fue la camioneta. Y lo de Preguntas frecuentes, que lo que llega el sábado a la tarde se entrega el lunes a la mañana, "no sería tan así". Ezequiel: sacarlo de Preguntas frecuentes y que el cliente le pregunte al bot, que tiene la información real de su pedido.
+- **Qué se hizo**:
+  - **"¿Cuánto tarda mi pedido?"**: en la Ayuda ahora dice que depende del servicio y del trabajo del taller, y que lo pregunte en el Chat.
+  - **El bot**: si el cliente tiene pedidos en curso, contesta cómo va cada uno (los mismos datos que "¿está listo?"). Sin pedidos, da el plazo general (24 a 48 horas hábiles, por orden de llegada), sin lo del sábado.
+  - **Nada de avisar por WhatsApp** (Verónica: "si en la propia aplicación hay un botón donde dice de qué sucursal lo va a retirar, no tiene que decir que puede avisar por WhatsApp hasta X hora"; la app no deja terminar el pedido sin elegir la sucursal). Se sacaron de la Ayuda las tres fotos que lo decían:
+    - "Retiro en San Juan" (además tenía el horario equivocado);
+    - "Condiciones" de Calandra;
+    - "Condiciones de envío" de Sublimación.
+  - **Fichas nuevas en alta resolución** (Ezequiel: "regenerá las fotos con mejor calidad y sacá lo de WhatsApp"): se rehicieron con los colores de Via Vinilo, el mismo contenido y la letra legible, en `apps/pwa/public/instructivos/`:
+    - Sublimación: condiciones y requisitos;
+    - Calandra: condiciones y cómo enviar los archivos;
+    - Gran Formato: requisitos, que también se muestran en Látex y Ecosolvente.
+  - En lugar del aviso por WhatsApp, dicen que la sucursal de retiro se elige al mandar el pedido desde la app.
+  - En la Ayuda también quedaron como texto dos indicaciones: si hay que repetir, traer el papel o la tela con la falla, y que en Calandra las máquinas no reconocen Pantone.
+- **Pendiente (I-33)**: quedan en baja resolución las fotos con dibujos o ejemplos (DTF Textil, DTF UV, área útil, Látex, troquelado, cortes y envío en general). Para esas hacen falta los originales.
 
 ## 5. Pendientes del cliente para arrancar la E1
 
