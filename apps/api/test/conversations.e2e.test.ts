@@ -334,6 +334,15 @@ describe("archivos en Conversaciones (D-062)", () => {
     expect(Buffer.from(dl.body).toString()).toBe(pdf.toString());
   });
 
+  it("D-144: en el chat de la app, el mensaje del archivo trae el número del pedido que quedó", async () => {
+    const thread = await as("customer").get("/app/chat");
+    const withJob = thread.body.messages.filter((m: { jobId: string | null }) => m.jobId);
+    expect(withJob.length).toBeGreaterThan(0);
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: withJob[0].jobId } });
+    expect(withJob[0].job).toEqual({ number: job.number });
+    expect(thread.body.messages.filter((m: { jobId: string | null }) => !m.jobId).every((m: { job: unknown }) => m.job === null)).toBe(true);
+  });
+
   it("D-083: el cliente elige dónde retira al mandar el archivo y lo ve en su pedido", async () => {
     const res = await http()
       .post("/app/chat/files")
