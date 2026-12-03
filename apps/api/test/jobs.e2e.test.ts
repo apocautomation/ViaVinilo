@@ -26,7 +26,7 @@ const http = (role: keyof typeof tokens) => ({
 });
 
 let seq = 0;
-async function newJob(sector = "DTF", extra: { status?: JobStatus; depositRequired?: boolean; materialProductId?: string } = {}) {
+async function newJob(sector = "DTF", extra: { status?: JobStatus; depositRequired?: boolean; materialProductId?: string; urgent?: boolean } = {}) {
   return prisma.jobOrder.create({
     data: {
       customerId,
@@ -37,6 +37,7 @@ async function newJob(sector = "DTF", extra: { status?: JobStatus; depositRequir
       description: `Trabajo ${seq}`,
       depositRequired: extra.depositRequired ?? false,
       materialProductId: extra.materialProductId,
+      urgent: extra.urgent ?? false,
     },
   });
 }
@@ -118,6 +119,16 @@ describe("tablero de producción (E1.4)", () => {
     ]);
     expect(res.body.columns[0].label).toBe("Archivo recibido");
     expect(res.body.machines).toHaveLength(5);
+  });
+
+  it("D-148: un pedido urgente va primero en su columna y con la marca de urgente", async () => {
+    const before = await newJob();
+    const urgent = await newJob("DTF", { urgent: true });
+    const res = await http("production").get("/jobs/board?sector=DTF");
+    const cards = res.body.columns.find((c: { key: string }) => c.key === "RECEIVED").cards as { id: string; urgent: boolean }[];
+    expect(cards[0]).toMatchObject({ id: urgent.id, urgent: true });
+    expect(cards.find((c) => c.id === before.id)?.urgent).toBe(false);
+    await prisma.jobOrder.deleteMany({ where: { id: { in: [before.id, urgent.id] } } });
   });
 
   it("D-124: un usuario de producción con pasos elegidos ve solo esas columnas y no mueve pedidos de otros pasos", async () => {

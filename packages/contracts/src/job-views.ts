@@ -60,6 +60,8 @@ export interface BoardCard {
   /** Sub-servicio del pedido (D-082): Látex, Ecosolvente… */
   service: SectorRef | null;
   sameMaterialCount: number;
+  /** D-148: el cliente pidió el servicio de urgencia (+30%). */
+  urgent: boolean;
   createdAt: string;
   next: JobStatus | null;
   other: JobStatus[];

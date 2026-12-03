@@ -18,6 +18,7 @@ import {
   type MessageChannel,
   type PickupBranch,
   type SectorCode,
+  URGENT_SERVICE_LABEL,
 } from "@viavinilo/contracts";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../files/storage.service";
@@ -100,7 +101,7 @@ export class ConversationFilesService {
     });
   }
 
-  async customerUpload(customerId: string, file: UploadedFileLike | undefined, input: { sector?: SectorCode; job?: number; variant?: string; note?: string; pickupBranch?: PickupBranch; widthCm?: number; heightCm?: number; copies?: number }) {
+  async customerUpload(customerId: string, file: UploadedFileLike | undefined, input: { sector?: SectorCode; job?: number; variant?: string; note?: string; pickupBranch?: PickupBranch; widthCm?: number; heightCm?: number; copies?: number; urgent?: boolean }) {
     checkUpload(file);
     await this.activeCustomer(customerId);
     // D-094: el archivo puede ser para un pedido que el cliente ya tiene (corregido o que faltaba).
@@ -202,6 +203,7 @@ export class ConversationFilesService {
           source: "API",
           pickupBranch: input.pickupBranch ?? null,
           variantId: variant?.id ?? null,
+          urgent: input.urgent ?? false,
           sourceMessageId: `app:${attachment.key}`,
           description: ([summary, note].filter(Boolean).join(" · ") || attachment.name).replace(/\s*\n\s*/g, " · ").slice(0, 200),
           measure,
@@ -209,11 +211,11 @@ export class ConversationFilesService {
           files: {
             create: { filename: attachment.name, storageKey: attachment.key, sizeBytes: BigInt(attachment.size), mime: attachment.mime, checksum },
           },
-          events: { create: { toStatus: "RECEIVED", note: "Ingreso por la app" } },
+          events: { create: { toStatus: "RECEIVED", note: input.urgent ? `Ingreso por la app · ${URGENT_SERVICE_LABEL}` : "Ingreso por la app" } },
         },
         select: { id: true, number: true },
       });
-      const body = [materialLine(), summary ? `Medida y cantidad: ${summary}` : "", note ?? (summary ? "" : `Te mando el archivo para ${sector.name}.`)].filter(Boolean).join("\n");
+      const body = [materialLine(), summary ? `Medida y cantidad: ${summary}` : "", input.urgent ? URGENT_SERVICE_LABEL : "", note ?? (summary ? "" : `Te mando el archivo para ${sector.name}.`)].filter(Boolean).join("\n");
       const msg = await tx.message.create({
         data: { conversationId, direction: "IN", channel: "APP", body, attachments: [attachment] as unknown as Prisma.InputJsonValue, jobId: job.id },
         select: { id: true, direction: true, channel: true, subject: true, body: true, attachments: true, createdAt: true, fromBot: true, jobId: true },

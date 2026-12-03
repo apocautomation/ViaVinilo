@@ -3,10 +3,17 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { BookOpen, CheckCircle2, Mail, Send } from "lucide-react";
-import { defaultPickupBranch, help, type PickupBranch } from "@viavinilo/contracts";
+import { defaultPickupBranch, help, URGENT_SURCHARGE_PERCENT, type PickupBranch } from "@viavinilo/contracts";
 import { AppBar } from "../../components";
 import { progressPercent, sectorCodeFor } from "../../upload";
-import { BranchChoices, FileDrop, ServiceChoices, UploadProgress, useExtraBoards, useUpload } from "../../upload-parts";
+import {
+  BranchChoices,
+  FileDrop,
+  ServiceChoices,
+  UploadProgress,
+  useExtraBoards,
+  useUpload,
+} from "../../upload-parts";
 import { VariantPicker, type Variant } from "../../variant-picker";
 
 /**
@@ -26,6 +33,8 @@ export default function EnviarPage() {
   const [variant, setVariant] = useState<string | null>(null);
   const [variants, setVariants] = useState<Variant[]>([]);
   const variantOk = variants.length === 0 || variant !== null;
+  /** D-148: servicio de urgencia, con un recargo sobre el precio. */
+  const [urgent, setUrgent] = useState(false);
   const [note, setNote] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const { progress, error, send: sendFile } = useUpload<{ job: { label: string } }>();
@@ -54,6 +63,7 @@ export default function EnviarPage() {
     form.append("widthCm", String(widthCm));
     form.append("heightCm", String(heightCm));
     form.append("copies", copies);
+    if (urgent) form.append("urgent", "true");
     if (note.trim()) form.append("note", note.trim());
     form.append("file", file);
     const r = await sendFile(file, form);
@@ -66,6 +76,7 @@ export default function EnviarPage() {
     setWidth("");
     setHeight("");
     setCopies("1");
+    setUrgent(false);
     setNote("");
   }
 
@@ -78,7 +89,8 @@ export default function EnviarPage() {
             <CheckCircle2 size={40} style={{ margin: "0 auto", color: "var(--color-success, #16a34a)" }} />
             <h2 style={{ margin: "8px 0 4px" }}>Recibimos tu trabajo</h2>
             <p>
-              Tu pedido es el <b>{sent}</b>. Revisamos el archivo y te pasamos el precio; te avisamos acá en la app.
+              Tu pedido es el <b>{sent}</b>. Revisamos el archivo y te pasamos el precio; te avisamos acá en
+              la app.
             </p>
             <Link href="/pedidos" className="btn btn-primary btn-block">
               Ver mis pedidos
@@ -112,18 +124,36 @@ export default function EnviarPage() {
             </div>
           )}
 
-          <VariantPicker sectorCode={sectorCode} value={variant} onChange={setVariant} onList={setVariants} title="¿Qué opción de impresión?" />
+          <VariantPicker
+            sectorCode={sectorCode}
+            value={variant}
+            onChange={setVariant}
+            onList={setVariants}
+            title="¿Qué opción de impresión?"
+          />
 
           <h2 className="section-title">2 · Medidas y cantidad</h2>
           <div className="compose-measure">
             <label className="field">
               Ancho
-              <input inputMode="decimal" value={width} onChange={(e) => setWidth(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="58" required />
+              <input
+                inputMode="decimal"
+                value={width}
+                onChange={(e) => setWidth(e.target.value.replace(/[^\d.,]/g, ""))}
+                placeholder="58"
+                required
+              />
             </label>
             <span aria-hidden>×</span>
             <label className="field">
               Alto / largo
-              <input inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value.replace(/[^\d.,]/g, ""))} placeholder="100" required />
+              <input
+                inputMode="decimal"
+                value={height}
+                onChange={(e) => setHeight(e.target.value.replace(/[^\d.,]/g, ""))}
+                placeholder="100"
+                required
+              />
             </label>
             <label className="field">
               Unidad
@@ -134,25 +164,67 @@ export default function EnviarPage() {
             </label>
             <label className="field">
               Copias
-              <input inputMode="numeric" value={copies} onChange={(e) => setCopies(e.target.value.replace(/\D/g, ""))} required />
+              <input
+                inputMode="numeric"
+                value={copies}
+                onChange={(e) => setCopies(e.target.value.replace(/\D/g, ""))}
+                required
+              />
             </label>
           </div>
 
           <h2 className="section-title">3 · ¿Dónde lo retirás?</h2>
           <BranchChoices selected={branch} onPick={setPickup} />
 
-          <h2 className="section-title">4 · Aclaraciones (opcional)</h2>
-          <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={800} placeholder="Ej.: tela jersey set, lo necesito para el viernes" />
+          <h2 className="section-title">4 · ¿Para cuándo?</h2>
+          <div className="choices">
+            <button type="button" className="choice" aria-pressed={!urgent} onClick={() => setUrgent(false)}>
+              Normal
+              <small className="muted" style={{ display: "block", fontWeight: 400 }}>
+                En los tiempos de siempre
+              </small>
+            </button>
+            <button type="button" className="choice" aria-pressed={urgent} onClick={() => setUrgent(true)}>
+              Urgente · +{URGENT_SURCHARGE_PERCENT}%
+              <small className="muted" style={{ display: "block", fontWeight: 400 }}>
+                Pasa primero en la fila. El precio lleva un {URGENT_SURCHARGE_PERCENT}% más
+              </small>
+            </button>
+          </div>
 
-          <h2 className="section-title">5 · El archivo</h2>
+          <h2 className="section-title">5 · Aclaraciones (opcional)</h2>
+          <textarea
+            rows={3}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={800}
+            placeholder="Ej.: tela jersey set, lo necesito para el viernes"
+          />
+
+          <h2 className="section-title">6 · El archivo</h2>
           <FileDrop file={file} prompt="Tocá para adjuntar el archivo" onChange={setFile} />
 
           {error && <p className="form-error">{error}</p>}
           <UploadProgress progress={progress} />
           <button className="btn btn-primary btn-block" disabled={!ready}>
-            <Send size={18} /> {progress !== null ? `Enviando… ${progressPercent(progress)}%` : "Enviar el trabajo"}
+            <Send size={18} />{" "}
+            {progress !== null ? `Enviando… ${progressPercent(progress)}%` : "Enviar el trabajo"}
           </button>
-          {!ready && progress === null && <p className="muted compose-missing">Para enviar falta: {[!sectorCode && "el servicio", !variantOk && "la opción de impresión", !measureOk && "las medidas", !copiesOk && "las copias", !file && "el archivo"].filter(Boolean).join(", ")}.</p>}
+          {!ready && progress === null && (
+            <p className="muted compose-missing">
+              Para enviar falta:{" "}
+              {[
+                !sectorCode && "el servicio",
+                !variantOk && "la opción de impresión",
+                !measureOk && "las medidas",
+                !copiesOk && "las copias",
+                !file && "el archivo",
+              ]
+                .filter(Boolean)
+                .join(", ")}
+              .
+            </p>
+          )}
         </form>
 
         <Link href="/ayuda#archivos" className="btn btn-ghost btn-block">

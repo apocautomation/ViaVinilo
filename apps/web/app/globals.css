@@ -1023,6 +1023,17 @@ table.data tfoot td {
   background: var(--color-warning-bg);
   color: var(--color-warning);
 }
+/* D-148: el cliente pidió el servicio de urgencia (+30%). */
+.chip-urgent,
+.mini .urgent {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  font-weight: 700;
+}
+.mini .urgent {
+  padding: 0 6px;
+  border-radius: 6px;
+}
 /* D-132: comprobante para revisar, en verde como en la campanita (D-129). */
 .chip-receipt {
   background: var(--color-success-bg);

@@ -384,6 +384,21 @@ describe("archivos en Conversaciones (D-062)", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("D-148: el cliente pide el servicio de urgencia (+30%) y el pedido nace urgente", async () => {
+    const send = (urgent?: string) => {
+      const req = http().post("/app/chat/files").set("Authorization", `Bearer ${tokens.customer}`).field("sector", "DTF").field("widthCm", "58").field("heightCm", "100");
+      return (urgent ? req.field("urgent", urgent) : req).attach("file", pdf, "urgente.pdf");
+    };
+    const normal = await send();
+    const urgent = await send("true");
+    expect(urgent.status).toBe(201);
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: normal.body.job.id } })).urgent).toBe(false);
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: urgent.body.job.id } })).urgent).toBe(true);
+    const thread = await as("customer").get("/app/chat");
+    expect(thread.body.messages.at(-1).body).toContain("Servicio de urgencia (+30%)");
+    expect((await send("quizas")).status).toBe(400);
+  });
+
   it("D-094: el cliente suma un archivo a un pedido que ya tiene, sin crear otro pedido", async () => {
     const before = await prisma.jobOrder.count();
     const job = await prisma.jobOrder.create({

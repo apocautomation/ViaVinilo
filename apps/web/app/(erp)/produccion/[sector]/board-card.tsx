@@ -4,6 +4,7 @@ import { Select } from "../../select";
 import {
   isPickupBranch,
   PICKUP_LABELS,
+  URGENT_TAG,
   type BoardCard,
   type JobStatus,
   type MachineRef,
@@ -143,7 +144,10 @@ function CompactCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
 /** D-132: el cliente mandó un comprobante: hay que revisarlo y registrar la seña o el pago. */
 function ReceiptLine() {
   return (
-    <span className="receipt-line" title="El cliente mandó un comprobante: revisalo en Conversaciones y registrá el pago">
+    <span
+      className="receipt-line"
+      title="El cliente mandó un comprobante: revisalo en Conversaciones y registrá el pago"
+    >
       <ReceiptText size={13} aria-hidden /> Comprobante recibido
     </span>
   );
@@ -153,6 +157,7 @@ function CompactMarks({ card }: { card: BoardCard }) {
   const check = card.status === "RECEIVED" ? card.fileCheck?.verdict : undefined;
   return (
     <span className="mini">
+      {card.urgent && <span className="urgent">{URGENT_TAG}</span>}
       {(check === "error" || check === "review") && (
         <span className={`dot ${check}`} title={card.fileCheck?.detail} />
       )}
@@ -274,6 +279,7 @@ function MoneyChips({ card }: { card: BoardCard }) {
 function CardChips({ card, grouped }: { card: BoardCard; grouped: boolean }) {
   return (
     <div className="chips">
+      {card.urgent && <span className="chip chip-urgent">{URGENT_TAG}</span>}
       {card.service && <span className="chip chip-brand">{card.service.name}</span>}
       <span className="chip">
         <Paperclip size={12} aria-hidden /> {card.fileCount} {card.fileCount === 1 ? "archivo" : "archivos"}
@@ -322,7 +328,10 @@ function MachineSelect({
       onChange={onChange}
       disabled={disabled}
       ariaLabel={`Máquina de ${card.label}`}
-      options={[{ value: "", label: "Sin máquina asignada" }, ...machines.map((m) => ({ value: m.id, label: m.name }))]}
+      options={[
+        { value: "", label: "Sin máquina asignada" },
+        ...machines.map((m) => ({ value: m.id, label: m.name })),
+      ]}
     />
   );
 }

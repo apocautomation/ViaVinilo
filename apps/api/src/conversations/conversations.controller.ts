@@ -136,7 +136,7 @@ export class AppChatController {
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_UPLOAD_BYTES } }))
   upload(
     @UploadedFile() file: UploadedFileLike | undefined,
-    @ZodBody(appUploadSchema) body: { kind: "job" | "receipt"; sector?: SectorCode; job?: number; variant?: string; note?: string; pickupBranch?: PickupBranch; widthCm?: number; heightCm?: number; copies?: number },
+    @ZodBody(appUploadSchema) body: { kind: "job" | "receipt"; sector?: SectorCode; job?: number; variant?: string; note?: string; pickupBranch?: PickupBranch; widthCm?: number; heightCm?: number; copies?: number; urgent?: boolean },
     @CurrentCustomer() customer: AuthCustomer,
   ) {
     return body.kind === "receipt" ? this.files.customerReceipt(customer.id, file, body.job) : this.files.customerUpload(customer.id, file, body);
