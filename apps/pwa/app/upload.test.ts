@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_UPLOAD_BYTES } from "@viavinilo/contracts";
-import { fileSizeError, progressPercent, sectorCodeFor, editFields } from "./upload";
+import { editFields, fileSizeError, parseMeasureInputs, progressPercent, sectorCodeFor, urgencyChoiceState } from "./upload";
 
 describe("subida de archivos de la app (D-062, D-087)", () => {
   const extra = [{ code: "TPU", name: "TPU" }];
@@ -43,5 +43,40 @@ describe("Modificar este pedido (D-120)", () => {
     expect(editFields({ ...base, file: { name: "a.png" }, fileMode: "add" }, null)).toEqual({ fileMode: "add" });
     expect(editFields({ ...base, width: "58" }, null)).toBeNull();
     expect(editFields({ ...base, width: "0", height: "10" }, null)).toBeNull();
+  });
+});
+
+describe("medidas y botón de urgencia en la app (D-151)", () => {
+  it("D-151: convierte cm y metros por cantidad a metros lineales", () => {
+    expect(parseMeasureInputs({ width: "58", height: "30", unit: "cm", copies: "2" })).toEqual({
+      widthCm: 58,
+      heightCm: 30,
+      copiesNum: 2,
+      measureOk: true,
+      copiesOk: true,
+      meters: 0.6,
+    });
+    expect(parseMeasureInputs({ width: "1,5", height: "2,5", unit: "m", copies: "3" })).toEqual({
+      widthCm: 150,
+      heightCm: 250,
+      copiesNum: 3,
+      measureOk: true,
+      copiesOk: true,
+      meters: 7.5,
+    });
+    expect(parseMeasureInputs({ width: "", height: "100", unit: "cm", copies: "1" }).meters).toBeNull();
+  });
+
+  it("D-151: apaga el botón de urgencia cuando no hay cupo, está cerrado o los metros superan el restante", () => {
+    expect(urgencyChoiceState(null, 1)).toEqual({ blocked: true, note: null });
+    expect(
+      urgencyChoiceState({ available: false, reason: "disabled", leftMeters: 0, hoursLabel: null, message: "No disponible" }, 1),
+    ).toEqual({ blocked: true, note: "No disponible" });
+    expect(
+      urgencyChoiceState({ available: true, reason: "ok", leftMeters: 1.5, hoursLabel: null, message: null }, 1.5),
+    ).toEqual({ blocked: false, note: null });
+    const tooBig = urgencyChoiceState({ available: true, reason: "ok", leftMeters: 1.5, hoursLabel: null, message: null }, 2);
+    expect(tooBig.blocked).toBe(true);
+    expect(tooBig.note).toContain("cupo de urgencia");
   });
 });

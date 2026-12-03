@@ -15,15 +15,18 @@ import {
   formatJobCode,
   formatJobNumber,
   isBranchUser,
+  jobMeters,
   normalizeSearch,
   parseJobCode,
   parseJobNumber,
   receiptToCheck,
+  URGENCY_FREE_STATUSES,
   type PickupBranch,
   type SectorCode,
 } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
 import type { AuthUser } from "../auth/decorators";
+import { UrgencyQuotaService } from "../common/urgency-quota.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../files/storage.service";
 import { SectorAccess, branchJobsWhere } from "./sector-access";
@@ -101,6 +104,7 @@ export class JobsService {
     private readonly audit: AuditService,
     private readonly access: SectorAccess,
     private readonly storage: StorageService,
+    private readonly urgency: UrgencyQuotaService,
   ) {}
 
   /**
@@ -348,7 +352,14 @@ export class JobsService {
       };
     }
 
-    return { from: fromDay, to: toDay, period: { entered, delivered }, now, perBoard, canSeeAmounts, amounts, conversations };
+    const { setting: urgencySetting, availability: urgencyAvail } = await this.urgency.snapshot();
+    const urgency = {
+      maxMeters: urgencySetting.maxMeters,
+      usedMeters: urgencyAvail.usedMeters,
+      leftMeters: urgencyAvail.leftMeters,
+    };
+
+    return { from: fromDay, to: toDay, period: { entered, delivered }, now, urgency, perBoard, canSeeAmounts, amounts, conversations };
   }
 
   /**
@@ -853,6 +864,39 @@ export class JobsService {
       if (!ok || !ok.machine.active) throw new BadRequestException("Esa máquina no trabaja en este sector");
     }
     await this.prisma.jobOrder.update({ where: { id }, data: { machineId } });
+    return this.detail(user, id);
+  }
+
+  /**
+   * Marca o desmarca el servicio de urgencia a mano desde el tablero (D-151).
+   * Cualquiera que opera el tablero puede usarlo (Sucursal queda bloqueada en el controlador),
+   * respetando siempre el cupo de metros en curso (no la ventana horaria). Queda auditado.
+   */
+  async setUrgent(user: AuthUser, id: string, urgent: boolean) {
+    const job = await this.prisma.jobOrder.findFirst({ where: { id, deletedAt: null } });
+    if (!job) throw new NotFoundException("No encontramos esa orden");
+    await this.access.assert(user, job.sectorId);
+    if ((URGENCY_FREE_STATUSES as readonly JobStatus[]).includes(job.status)) {
+      throw new UnprocessableEntityException("Solo se puede cambiar la urgencia en pedidos en curso");
+    }
+    if (job.urgent !== urgent) {
+      const meters = jobMeters(job);
+      await this.prisma.$transaction(async (tx) => {
+        if (urgent) await this.urgency.assertForStaff(tx, meters, { excludeJobId: id });
+        await tx.jobOrder.update({ where: { id }, data: { urgent } });
+        await tx.jobEvent.create({
+          data: {
+            jobId: id,
+            fromStatus: job.status,
+            toStatus: job.status,
+            userId: user.id,
+            note: urgent ? "Marcado como urgente (+30%)" : "Se quitó la marca de urgente",
+            notifiedCustomer: true,
+          },
+        });
+        await this.audit.log({ entity: "JobOrder", entityId: id, action: "urgent", userId: user.id, before: { urgent: job.urgent }, after: { urgent } }, tx);
+      });
+    }
     return this.detail(user, id);
   }
 }

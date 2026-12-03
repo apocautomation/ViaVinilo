@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Paperclip } from "lucide-react";
-import { ACCEPT_ATTRIBUTE, formatBytes, help, PICKUP_BRANCHES, PICKUP_LABELS, type PickupBranch, type SectorRef } from "@viavinilo/contracts";
+import { ACCEPT_ATTRIBUTE, formatBytes, help, PICKUP_BRANCHES, PICKUP_LABELS, URGENT_SURCHARGE_PERCENT, type PickupBranch, type SectorRef } from "@viavinilo/contracts";
 import { SECTOR_OF } from "./services";
 import { api, upload } from "./session";
-import { fileSizeError, progressPercent } from "./upload";
+import { fileSizeError, progressPercent, urgencyChoiceState, type AppUrgencyState, type MeasureDraft } from "./upload";
 
 /**
  * Piezas comunes de "Mandar un archivo" del chat y de "Enviar trabajo" (D-062, D-087): servicio,
@@ -107,5 +107,123 @@ export function UploadProgress({ progress }: { progress: number | null }) {
     <div className="progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
       <span style={{ width: `${percent}%` }} />
     </div>
+  );
+}
+
+/** Consulta si hay cupo y horario para pedir el servicio de urgencia (D-151). */
+export function useUrgencyAvailability(enabled = true) {
+  const [availability, setAvailability] = useState<AppUrgencyState | null>(null);
+  const refresh = useCallback(() => {
+    api<AppUrgencyState>("/app/urgency")
+      .then(setAvailability)
+      .catch(() =>
+        setAvailability({
+          available: false,
+          reason: "disabled",
+          leftMeters: 0,
+          hoursLabel: null,
+          message: "No pudimos consultar el cupo de urgencia. Probá de nuevo o mandalo como Normal.",
+        }),
+      );
+  }, []);
+
+  useEffect(() => {
+    if (enabled) refresh();
+  }, [enabled, refresh]);
+
+  return { availability, refresh };
+}
+
+/** Campos numéricos de medida y copias compartidos por Enviar trabajo y el clip del Chat (D-087, D-151). */
+export function MeasureFields({ value, onChange }: { value: MeasureDraft; onChange: (next: MeasureDraft) => void }) {
+  return (
+    <div className="compose-measure">
+      <label className="field">
+        Ancho
+        <input
+          inputMode="decimal"
+          value={value.width}
+          onChange={(e) => onChange({ ...value, width: e.target.value.replace(/[^\d.,]/g, "") })}
+          placeholder="58"
+          required
+        />
+      </label>
+      <span aria-hidden>×</span>
+      <label className="field">
+        Alto / largo
+        <input
+          inputMode="decimal"
+          value={value.height}
+          onChange={(e) => onChange({ ...value, height: e.target.value.replace(/[^\d.,]/g, "") })}
+          placeholder="100"
+          required
+        />
+      </label>
+      <label className="field">
+        Unidad
+        <select value={value.unit} onChange={(e) => onChange({ ...value, unit: e.target.value as "cm" | "m" })}>
+          <option value="cm">cm</option>
+          <option value="m">metros</option>
+        </select>
+      </label>
+      <label className="field">
+        Copias
+        <input
+          inputMode="numeric"
+          value={value.copies}
+          onChange={(e) => onChange({ ...value, copies: e.target.value.replace(/\D/g, "") })}
+          required
+        />
+      </label>
+    </div>
+  );
+}
+
+/** Selector Normal / Urgente con bloqueo automático si no hay cupo o es fuera de horario (D-148, D-151). */
+export function UrgencyChoices({
+  value,
+  onChange,
+  availability,
+  requestedMeters,
+}: {
+  value: boolean;
+  onChange: (urgent: boolean) => void;
+  availability: AppUrgencyState | null;
+  requestedMeters: number | null;
+}) {
+  const { blocked, note } = urgencyChoiceState(availability, requestedMeters);
+
+  useEffect(() => {
+    if (value && blocked) onChange(false);
+  }, [value, blocked, onChange]);
+
+  return (
+    <>
+      <div className="choices">
+        <button type="button" className="choice" aria-pressed={!value} onClick={() => onChange(false)}>
+          Normal
+          <small className="muted" style={{ display: "block", fontWeight: 400 }}>
+            En los tiempos de siempre
+          </small>
+        </button>
+        <button
+          type="button"
+          className="choice"
+          aria-pressed={value && !blocked}
+          disabled={blocked}
+          onClick={() => !blocked && onChange(true)}
+        >
+          Urgente
+          <small className="muted" style={{ display: "block", fontWeight: 400 }}>
+            El precio lleva un {URGENT_SURCHARGE_PERCENT}% más
+          </small>
+        </button>
+      </div>
+      {note && (
+        <p className="muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
+          {note}
+        </p>
+      )}
+    </>
   );
 }

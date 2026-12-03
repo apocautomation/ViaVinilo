@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import { Prisma, type MailIngestResult, type PrismaClient, type Sector } from "@prisma/client";
 import type { FileStorage } from "../storage";
-import { customerSearchText, detectPickupBranch, detectSubService, detectVariant, SECTOR_SHARED_INBOX, isResetCommand, RESET_REPLY } from "@viavinilo/contracts";
+import { customerSearchText, detectPickupBranch, detectSubService, detectVariant, SECTOR_SHARED_INBOX, isResetCommand, RESET_REPLY, URGENT_SERVICE_LABEL } from "@viavinilo/contracts";
 import { extractContact } from "./contact";
 import { addInstructionToJob, addInstructionToRecentJobs, instructionBefore } from "./follow-up";
 import { recordInboundMail } from "./conversation";
 import { asksToCancel, asksUrgency, jobDescription, mentionsFile } from "./intent";
 import { addFilesToJob, answerCancelRequest, existingJobFor, isUniqueViolation, replyInThread } from "./order-requests";
 import { parseMail, type ParsedMail } from "./parse";
+import { decideMailUrgency, URGENCY_LOCK_ID } from "./urgency";
 
 /** Avisos que dispara la ingesta. En producción manda mails por SMTP (invite.ts). */
 export interface IngestNotifier {
@@ -260,48 +261,59 @@ async function decide(
   const variants = await prisma.sectorVariant.findMany({ where: { sectorId: target?.id ?? sector.id, active: true }, select: { id: true, code: true, name: true } });
   const variantId = variants.length ? detectVariant(`${mail.subject}\n${mail.text}`, variants) : null;
 
+  const now = (deps.now ?? (() => new Date()))();
+  const wantsUrgency = asksUrgency(mail);
   let jobId: string;
+  let urgencyHandoff: string | null = null;
   try {
-    const job = await prisma.jobOrder.create({
-      data: {
-        customerId: customer.id,
-        sectorId: target?.id ?? sector.id,
-        variantId,
-        status,
-        source: "EMAIL",
-        sourceMessageId: mail.messageId,
-        // D-083: si el mail dice dónde retira, queda en el pedido; si no, lo define el asesor.
-        pickupBranch: detectPickupBranch(`${mail.subject}\n${mail.text}`),
-        // D-150: si el mail pide urgencia, entra con la etiqueta de urgente.
-        urgent: asksUrgency(mail),
-        // D-111: en una respuesta ("Re: PEDIDO CANCELADO") el asunto es del mail anterior. Si pide cancelar
-        // otro pedido, se ve en la tarjeta.
-        description: cancel ? `Pide cancelar un pedido · ${jobDescription(mail.subject, mail.text) ?? ""}`.trim() : jobDescription(mail.subject, mail.text),
-        requestedSpecs: {
-          subject: mail.subject,
-          body: mail.text.slice(0, MAX_BODY_CHARS),
-          measures: mail.measures as unknown as Prisma.InputJsonValue,
-        },
-        externalLinks: mail.links,
-        files: {
-          create: files.map((f) => ({
-            filename: f.filename,
-            storageKey: f.storageKey,
-            sizeBytes: BigInt(f.size),
-            mime: f.mime,
-            checksum: f.checksum,
-          })),
-        },
-        events: {
-          create: {
-            toStatus: status,
-            note: pendingSignup ? "Ingreso por mail (cliente con alta pendiente de aprobación)" : "Ingreso por mail",
+    const created = await prisma.$transaction(async (tx) => {
+      if (wantsUrgency) await tx.$executeRaw`SELECT pg_advisory_xact_lock(${URGENCY_LOCK_ID})`;
+      const urgency = wantsUrgency ? await decideMailUrgency(tx, mail, now) : { urgent: false, handoffReason: null };
+      const baseNote = pendingSignup ? "Ingreso por mail (cliente con alta pendiente de aprobación)" : "Ingreso por mail";
+      const job = await tx.jobOrder.create({
+        data: {
+          customerId: customer.id,
+          sectorId: target?.id ?? sector.id,
+          variantId,
+          status,
+          source: "EMAIL",
+          sourceMessageId: mail.messageId,
+          // D-083: si el mail dice dónde retira, queda en el pedido; si no, lo define el asesor.
+          pickupBranch: detectPickupBranch(`${mail.subject}\n${mail.text}`),
+          // D-151: solo entra urgente si pide el servicio explícitamente, trae medidas, está en horario y hay cupo.
+          urgent: urgency.urgent,
+          // D-111: en una respuesta ("Re: PEDIDO CANCELADO") el asunto es del mail anterior. Si pide cancelar
+          // otro pedido, se ve en la tarjeta.
+          description: cancel ? `Pide cancelar un pedido · ${jobDescription(mail.subject, mail.text) ?? ""}`.trim() : jobDescription(mail.subject, mail.text),
+          requestedSpecs: {
+            subject: mail.subject,
+            body: mail.text.slice(0, MAX_BODY_CHARS),
+            measures: mail.measures as unknown as Prisma.InputJsonValue,
+            ...(mail.copies ? { copies: mail.copies } : {}),
+          },
+          externalLinks: mail.links,
+          files: {
+            create: files.map((f) => ({
+              filename: f.filename,
+              storageKey: f.storageKey,
+              sizeBytes: BigInt(f.size),
+              mime: f.mime,
+              checksum: f.checksum,
+            })),
+          },
+          events: {
+            create: {
+              toStatus: status,
+              note: urgency.urgent ? `${baseNote} · ${URGENT_SERVICE_LABEL}` : baseNote,
+            },
           },
         },
-      },
-      select: { id: true },
+        select: { id: true },
+      });
+      return { id: job.id, handoffReason: urgency.handoffReason };
     });
-    jobId = job.id;
+    jobId = created.id;
+    urgencyHandoff = created.handoffReason;
   } catch (err) {
     if (!isUniqueViolation(err)) throw err;
     const dup = await prisma.jobOrder.findFirstOrThrow({
@@ -313,7 +325,7 @@ async function decide(
   }
 
   // D-145: si un rato antes mandó la indicación en otro mail sin archivo, se le suma a este pedido.
-  const instruction = await instructionBefore(prisma, { customerId: customer.id, familyIds, at: mail.sentAt ?? (deps.now ?? (() => new Date()))() });
+  const instruction = await instructionBefore(prisma, { customerId: customer.id, familyIds, at: mail.sentAt ?? now });
   if (instruction) await addInstructionToJob(prisma, jobId, instruction);
 
   const result: MailIngestResult = pendingSignup ? "PENDING_SIGNUP" : "CREATED";
@@ -324,6 +336,9 @@ async function decide(
   }
   await flagCancel(conversationId);
   if (lateFile && conversationId) await prisma.conversation.update({ where: { id: conversationId }, data: { needsHuman: true, needsHumanReason: lateFile } });
+  if (urgencyHandoff && conversationId && !cancel && !lateFile) {
+    await prisma.conversation.update({ where: { id: conversationId }, data: { needsHuman: true, needsHumanReason: urgencyHandoff } });
+  }
   await log(deps, sector, received, result, { jobId, fileCount: files.length });
 
   if (result === "PENDING_SIGNUP") await maybeInvite(deps, sector, customer.id, mail);

@@ -6,11 +6,15 @@ import {
   fileCheckNoticesSchema,
   nextFileCheckNoticesSetting,
   parseFileCheckNoticesSetting,
+  URGENCY_QUOTA_KEY,
+  urgencyQuotaSchema,
   type FileCheckNotices,
+  type UrgencyQuotaSetting,
 } from "@viavinilo/contracts";
 import { botToggleSchema, createSectorSchema, createVariantSchema, updateVariantSchema, JOB_STATUS_LABELS, sectorCodeFromName, sequenceForNewSector, updateSectorSchema } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
 import { BranchCanRead, CurrentUser, CustomerAuth, Roles, type AuthUser } from "../auth/decorators";
+import { UrgencyQuotaService } from "../common/urgency-quota.service";
 import { ZodBody } from "../common/zod";
 import { PrismaService } from "../prisma/prisma.service";
 import { SectorAccess } from "./sector-access";
@@ -31,6 +35,7 @@ export class CatalogController {
     private readonly prisma: PrismaService,
     private readonly access: SectorAccess,
     private readonly audit: AuditService,
+    private readonly urgency: UrgencyQuotaService,
   ) {}
 
   /**
@@ -84,6 +89,48 @@ export class CatalogController {
       await this.audit.log({ entity: "AppSetting", entityId: FILE_CHECK_NOTICES_KEY, action: "update", userId: user.id, before: fileCheckNoticesEnabled(before), after: body }, tx);
     });
     return this.fileCheckNotices();
+  }
+
+  /** D-151: cupo global de urgencia en metros en curso, ventana horaria y consumo actual. */
+  @Get("settings/urgency-quota")
+  async urgencyQuota() {
+    const { setting, availability } = await this.urgency.snapshot();
+    return {
+      ...setting,
+      usedMeters: availability.usedMeters,
+      leftMeters: availability.leftMeters,
+      hoursLabel: availability.hoursLabel,
+    };
+  }
+
+  /** Solo el dueño cambia el cupo y el horario del servicio de urgencia (D-151). Queda auditado. */
+  @Put("settings/urgency-quota")
+  @Roles("OWNER")
+  async setUrgencyQuota(@ZodBody(urgencyQuotaSchema) body: UrgencyQuotaSetting, @CurrentUser() user: AuthUser) {
+    const before = await this.urgency.readSetting();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.appSetting.upsert({
+        where: { key: URGENCY_QUOTA_KEY },
+        create: { key: URGENCY_QUOTA_KEY, value: body, updatedById: user.id },
+        update: { value: body, updatedById: user.id },
+      });
+      await this.audit.log({ entity: "AppSetting", entityId: URGENCY_QUOTA_KEY, action: "update", userId: user.id, before, after: body }, tx);
+    });
+    return this.urgencyQuota();
+  }
+
+  /** Disponibilidad del servicio de urgencia para la app de clientes (D-151). */
+  @Get("app/urgency")
+  @CustomerAuth()
+  async appUrgency() {
+    const { availability } = await this.urgency.snapshot();
+    return {
+      available: availability.available,
+      reason: availability.reason,
+      leftMeters: availability.leftMeters,
+      hoursLabel: availability.hoursLabel,
+      message: availability.message,
+    };
   }
 
   /** Todos los tableros, también los desactivados, para administrarlos (D-064). */

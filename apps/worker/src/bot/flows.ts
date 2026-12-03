@@ -1,4 +1,4 @@
-import { help, normalizeSearch } from "@viavinilo/contracts";
+import { help, normalizeSearch, URGENT_SURCHARGE_PERCENT, type UrgencyAvailability } from "@viavinilo/contracts";
 import type { BotJob } from "./prompt";
 
 /**
@@ -16,6 +16,8 @@ export interface FlowContext {
   boards?: ExtraBoard[];
   /** Para "¿hasta qué hora atienden hoy?". */
   now?: Date;
+  /** Disponibilidad del cupo de urgencia en curso y su horario (D-151). */
+  urgency?: UrgencyAvailability;
 }
 
 export interface ExtraBoard {
@@ -71,6 +73,7 @@ const SERVICES = /\b(qu[eé] servicios|servicios (tienen|ofrecen|hacen)|qu[eé] 
 const CONTACT = /\b(whats ?app|wsp|wpp|tel[eé]fono|n[uú]mero|llamar|celular)\b/i;
 const FORMAT = /\b(formatos?|dpi|resoluci[oó]n|requisitos?|qu[eé] archivo|pdf|png|jpe?g|tiff?|c[oó]mo (lo |tengo que )?(mando|mandar|preparo|preparar|env[ií]o|enviar))\b/i;
 const TIMES = /\b(cu[aá]nto (tarda|tardan|demora|demoran|tiempo)|demora|plazo|para cu[aá]ndo|en cu[aá]nto (est[aá]|lo tienen))\b/i;
+const URGENCY = /\b(servicio de urgencia|servicio urgente|urgencia|urgente|cupo de urgencia|hay cupo|30\s*%|para hoy)\b/i;
 
 /**
  * Material o servicio → casilla. El primero que coincide gana: primero el nombre del servicio que
@@ -213,9 +216,19 @@ export function asksAboutOrders(text: string): boolean {
 const asksWhereToPickUp = (text: string, jobs?: BotJob[]) =>
   ASKS.test(text) && (WHERE.test(text) || PICKUP.test(text)) && !HOURS.test(text) && !!jobs?.some((j) => j.status === "Terminado, listo para retirar");
 
+function urgencyReply(u: UrgencyAvailability | undefined): string {
+  if (!u) return faq("¿Tienen servicio de urgencia?");
+  if (u.available) {
+    const hours = u.hoursLabel ? ` Se pide ${u.hoursLabel}.` : "";
+    return `Sí, ahora hay cupo para el servicio de urgencia (+${URGENT_SURCHARGE_PERCENT}%, sale en el día).${hours} Para pedirlo, elegí «Urgente» al cargar el trabajo en la app (en Enviar trabajo o con el clip 📎 del chat) o escribí «servicio de urgencia» por mail con las medidas y la cantidad. El lugar se valida al enviarlo.`;
+  }
+  return u.message ?? "Ahora no hay lugar para urgencias. Escribinos por el Chat y vemos qué se puede hacer.";
+}
+
 export function toolFor(text: string, jobs?: BotJob[]): string | null {
   if (GREETING.test(text) || THANKS.test(text)) return null;
   if (asksAboutOrders(text) || asksWhereToPickUp(text, jobs)) return "ver_mis_pedidos";
+  if (URGENCY.test(plain(text))) return "cupo_urgencia";
   const asks = ASKS.test(text);
   if (asks && PAY.test(text)) return "datos_de_pago";
   if (asks && (MIRROR.test(text) || DESIGN.test(text) || DEPOSIT.test(text) || THIRD_PARTY.test(text) || SUPPLIES.test(text) || TIMES.test(text))) return "preguntas_frecuentes";
@@ -272,6 +285,9 @@ export function fixedFlow(text: string, c: FlowContext): string | null {
     }
     return `Tu pedido: ${lines.join("; ")}.${after}`;
   }
+
+  // D-151: consultas de urgencia, cupo o 30% se contestan con la disponibilidad real, sin confirmar cupo.
+  if (URGENCY.test(plain(text))) return urgencyReply(c.urgency);
 
   // Preguntas frecuentes con datos del sistema (D-060, D-066): no pasan por la IA.
   const service = serviceFor(text);

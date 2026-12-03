@@ -619,6 +619,12 @@ a {
   background: var(--color-brand-50);
   color: var(--color-brand-800);
 }
+.choice:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  background: var(--color-neutral-100);
+  color: var(--color-neutral-500);
+}
 
 /* ── Ayuda ── */
 .list-link {

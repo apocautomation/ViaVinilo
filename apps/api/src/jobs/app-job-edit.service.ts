@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { formatJobNumber, isCustomerEditable, planJobEdit, type CustomerEditableStatus, type JobEditInput } from "@viavinilo/contracts";
+import { formatJobNumber, isCustomerEditable, jobMeters, planJobEdit, type CustomerEditableStatus, type JobEditInput } from "@viavinilo/contracts";
+import { UrgencyQuotaService } from "../common/urgency-quota.service";
 import { checkUpload, storeUpload, type StoredUpload, type UploadedFileLike } from "../files/upload";
 import { StorageService } from "../files/storage.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -17,6 +18,7 @@ const editableSelect = {
   id: true,
   number: true,
   status: true,
+  urgent: true,
   sectorId: true,
   measure: true,
   requestedSpecs: true,
@@ -36,10 +38,10 @@ function nextSpecs(specs: Specs, input: JobEditInput, plan: Plan): Specs {
 }
 
 /** Los cambios del pedido en sí: estado, lo pedido, medida, material y, si hace falta, otro control del archivo. */
-function jobUpdate(specs: Specs, input: JobEditInput, plan: Plan, variantId: string | null): Prisma.JobOrderUncheckedUpdateManyInput {
+function jobUpdate(updatedSpecs: Specs, plan: Plan, variantId: string | null): Prisma.JobOrderUncheckedUpdateManyInput {
   return {
     status: plan.nextStatus,
-    requestedSpecs: nextSpecs(specs, input, plan) as Prisma.InputJsonValue,
+    requestedSpecs: updatedSpecs as Prisma.InputJsonValue,
     ...(plan.measure ? { measure: plan.measure } : {}),
     ...(variantId ? { variantId } : {}),
     ...(plan.recheckFile ? { fileCheck: Prisma.DbNull } : {}),
@@ -57,6 +59,7 @@ export class AppJobEditService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly urgency: UrgencyQuotaService,
   ) {}
 
   async edit(customerId: string, number: number, input: JobEditInput, file: UploadedFileLike | undefined) {
@@ -73,10 +76,17 @@ export class AppJobEditService {
       { ...input, variant: variant ?? undefined, file: stored && input.fileMode ? { name: stored.name, mode: input.fileMode } : undefined, replacedFiles: job.files.map((f) => f.filename) },
     );
     if (!plan.changes.length) throw new BadRequestException("No cambiaste nada");
+    const updatedSpecs = nextSpecs(specs, input, plan);
+    const changesMeters = job.urgent && (plan.measure !== null || input.copies !== undefined);
 
     await this.prisma.$transaction(async (tx) => {
+      // D-151: si el pedido es urgente y el cambio agranda los metros/copias, se valida contra el cupo en curso.
+      if (changesMeters) {
+        const nextMeters = jobMeters({ measure: plan.measure ?? job.measure, requestedSpecs: updatedSpecs });
+        await this.urgency.assertForCustomer(tx, nextMeters, { excludeJobId: job.id, checkHours: false });
+      }
       // Solo si sigue en el mismo estado: si el taller lo movió mientras tanto, gana el taller.
-      const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: job.status }, data: jobUpdate(specs, input, plan, variant?.id ?? null) });
+      const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: job.status }, data: jobUpdate(updatedSpecs, plan, variant?.id ?? null) });
       if (count === 0) throw tooLate();
       await this.saveFiles(tx, job, stored, replace);
       await this.record(tx, customerId, job, plan);

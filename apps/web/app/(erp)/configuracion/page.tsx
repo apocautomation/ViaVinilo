@@ -10,6 +10,7 @@ import { Badge, OwnerGate, PageHead, TableMessage } from "../ui";
 import { AccessFields, SectorChecks, useAccess, type SectorRef } from "./access-fields";
 import { BranchContactsPanel } from "./branch-contacts";
 import { FileCheckNoticesPanel } from "./file-check-notices";
+import { UrgencyQuotaPanel } from "./urgency-quota";
 
 /**
  * Configuración del ERP (D-067): usuarios con sus roles y tableros, máquinas, motivos de error y
@@ -315,6 +316,7 @@ export default function ConfiguracionPage() {
               </Link>
             </div>
           </Panel>
+          <UrgencyQuotaPanel />
           <Panel title="Máquinas">
             <form
               className="panel-body form-grid"

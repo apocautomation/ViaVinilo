@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { Select } from "../select";
 import { useEffect, useState } from "react";
-import { AlertTriangle, Banknote, ClipboardList, Factory, FileWarning, HandCoins, Hourglass, PackageCheck, Receipt, Truck } from "lucide-react";
-import { JOB_STATUS_LABELS, PICKUP_BRANCHES, PICKUP_LABELS, isPickupBranch, parseSaltaDateTime, type JobStatus, type PickupBranch } from "@viavinilo/contracts";
+import { AlertTriangle, Banknote, ClipboardList, Factory, FileWarning, Flame, HandCoins, Hourglass, PackageCheck, Receipt, Truck } from "lucide-react";
+import { formatMeters, JOB_STATUS_LABELS, PICKUP_BRANCHES, PICKUP_LABELS, isPickupBranch, parseSaltaDateTime, type JobStatus, type PickupBranch } from "@viavinilo/contracts";
 import { api } from "../../lib/api";
 import { useApiQuery } from "../hooks";
 import { Badge, Kpi, PageHead, ars } from "../ui";
@@ -24,6 +24,7 @@ interface Summary {
   to: string;
   period: { entered: number; delivered: number };
   now: Counts;
+  urgency: { maxMeters: number; usedMeters: number; leftMeters: number };
   perBoard: ({ code: string; name: string } & Counts)[];
   canSeeAmounts: boolean;
   amounts: { quoted: string; quotedCount: number; delivered: string; deposits: string } | null;
@@ -153,6 +154,18 @@ export default function InicioPage() {
         <Kpi label="En producción" value={n(data?.now.inProduction)} icon={Factory} foot="cotizados o con seña, hasta terminar" />
         <Kpi label="Listos para retirar" value={n(data?.now.ready)} icon={PackageCheck} />
         <Kpi label="Demorados" value={String(lateTotal)} icon={AlertTriangle} foot={`más de ${lateHours} h en el mismo paso`} />
+        <Kpi
+          label="Urgencia en curso"
+          value={
+            data
+              ? data.urgency.maxMeters > 0
+                ? `${formatMeters(data.urgency.usedMeters)} de ${formatMeters(data.urgency.maxMeters)} m`
+                : "Apagado"
+              : "…"
+          }
+          icon={Flame}
+          foot={data && data.urgency.maxMeters === 0 ? "cupo en 0" : "se libera al pasar a Listo"}
+        />
       </div>
 
       <h2 className="home-title">

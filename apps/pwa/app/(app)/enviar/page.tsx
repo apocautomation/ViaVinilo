@@ -3,18 +3,23 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { BookOpen, CheckCircle2, Mail, Send } from "lucide-react";
-import { defaultPickupBranch, help, URGENT_SURCHARGE_PERCENT, type PickupBranch } from "@viavinilo/contracts";
+import { defaultPickupBranch, help, type PickupBranch } from "@viavinilo/contracts";
 import { AppBar } from "../../components";
-import { progressPercent, sectorCodeFor } from "../../upload";
+import { parseMeasureInputs, progressPercent, sectorCodeFor, type MeasureDraft } from "../../upload";
 import {
   BranchChoices,
   FileDrop,
+  MeasureFields,
   ServiceChoices,
   UploadProgress,
+  UrgencyChoices,
   useExtraBoards,
   useUpload,
+  useUrgencyAvailability,
 } from "../../upload-parts";
 import { VariantPicker, type Variant } from "../../variant-picker";
+
+const INITIAL_MEASURE: MeasureDraft = { width: "", height: "", unit: "cm", copies: "1" };
 
 /**
  * Enviar un trabajo (D-087). Es el mismo mail que el cliente le mandaba a la casilla del servicio,
@@ -24,17 +29,15 @@ import { VariantPicker, type Variant } from "../../variant-picker";
  */
 export default function EnviarPage() {
   const [serviceId, setServiceId] = useState<string | null>(null);
-  const [width, setWidth] = useState("");
-  const [height, setHeight] = useState("");
-  const [unit, setUnit] = useState<"cm" | "m">("cm");
-  const [copies, setCopies] = useState("1");
+  const [measure, setMeasure] = useState<MeasureDraft>(INITIAL_MEASURE);
   const [pickup, setPickup] = useState<PickupBranch | null>(null);
   /** D-095: material u opción de impresión; obligatorio si el servicio tiene opciones cargadas. */
   const [variant, setVariant] = useState<string | null>(null);
   const [variants, setVariants] = useState<Variant[]>([]);
   const variantOk = variants.length === 0 || variant !== null;
-  /** D-148: servicio de urgencia, con un recargo sobre el precio. */
+  /** D-148 / D-151: servicio de urgencia (+30%), bloqueado si no hay cupo o es fuera de horario. */
   const [urgent, setUrgent] = useState(false);
+  const { availability, refresh: refreshUrgency } = useUrgencyAvailability();
   const [note, setNote] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const { progress, error, send: sendFile } = useUpload<{ job: { label: string } }>();
@@ -44,13 +47,7 @@ export default function EnviarPage() {
   const service = help.SERVICES.find((s) => s.id === serviceId);
   const sectorCode = sectorCodeFor(serviceId, extra);
   const branch = pickup ?? (sectorCode ? defaultPickupBranch(sectorCode) : null);
-
-  const num = (v: string) => Number(v.replace(",", "."));
-  const factor = unit === "m" ? 100 : 1;
-  const widthCm = width ? num(width) * factor : NaN;
-  const heightCm = height ? num(height) * factor : NaN;
-  const measureOk = Number.isFinite(widthCm) && Number.isFinite(heightCm) && widthCm > 0 && heightCm > 0;
-  const copiesOk = /^\d+$/.test(copies) && Number(copies) >= 1;
+  const { widthCm, heightCm, measureOk, copiesOk, meters } = parseMeasureInputs(measure);
   const ready = !!sectorCode && variantOk && measureOk && copiesOk && !!branch && !!file && progress === null;
 
   async function send(e: FormEvent) {
@@ -62,22 +59,28 @@ export default function EnviarPage() {
     if (variant) form.append("variant", variant);
     form.append("widthCm", String(widthCm));
     form.append("heightCm", String(heightCm));
-    form.append("copies", copies);
+    form.append("copies", measure.copies);
     if (urgent) form.append("urgent", "true");
     if (note.trim()) form.append("note", note.trim());
     form.append("file", file);
     const r = await sendFile(file, form);
-    if (r) setSent(r.job.label);
+    if (r) {
+      setSent(r.job.label);
+      return;
+    }
+    if (urgent) {
+      setUrgent(false);
+      refreshUrgency();
+    }
   }
 
   function again() {
     setSent(null);
     setFile(null);
-    setWidth("");
-    setHeight("");
-    setCopies("1");
+    setMeasure(INITIAL_MEASURE);
     setUrgent(false);
     setNote("");
+    refreshUrgency();
   }
 
   if (sent) {
@@ -133,64 +136,13 @@ export default function EnviarPage() {
           />
 
           <h2 className="section-title">2 · Medidas y cantidad</h2>
-          <div className="compose-measure">
-            <label className="field">
-              Ancho
-              <input
-                inputMode="decimal"
-                value={width}
-                onChange={(e) => setWidth(e.target.value.replace(/[^\d.,]/g, ""))}
-                placeholder="58"
-                required
-              />
-            </label>
-            <span aria-hidden>×</span>
-            <label className="field">
-              Alto / largo
-              <input
-                inputMode="decimal"
-                value={height}
-                onChange={(e) => setHeight(e.target.value.replace(/[^\d.,]/g, ""))}
-                placeholder="100"
-                required
-              />
-            </label>
-            <label className="field">
-              Unidad
-              <select value={unit} onChange={(e) => setUnit(e.target.value as "cm" | "m")}>
-                <option value="cm">cm</option>
-                <option value="m">metros</option>
-              </select>
-            </label>
-            <label className="field">
-              Copias
-              <input
-                inputMode="numeric"
-                value={copies}
-                onChange={(e) => setCopies(e.target.value.replace(/\D/g, ""))}
-                required
-              />
-            </label>
-          </div>
+          <MeasureFields value={measure} onChange={setMeasure} />
 
           <h2 className="section-title">3 · ¿Dónde lo retirás?</h2>
           <BranchChoices selected={branch} onPick={setPickup} />
 
           <h2 className="section-title">4 · ¿Para cuándo?</h2>
-          <div className="choices">
-            <button type="button" className="choice" aria-pressed={!urgent} onClick={() => setUrgent(false)}>
-              Normal
-              <small className="muted" style={{ display: "block", fontWeight: 400 }}>
-                En los tiempos de siempre
-              </small>
-            </button>
-            <button type="button" className="choice" aria-pressed={urgent} onClick={() => setUrgent(true)}>
-              Urgente
-              <small className="muted" style={{ display: "block", fontWeight: 400 }}>
-                El precio lleva un {URGENT_SURCHARGE_PERCENT}% más
-              </small>
-            </button>
-          </div>
+          <UrgencyChoices value={urgent} onChange={setUrgent} availability={availability} requestedMeters={meters} />
 
           <h2 className="section-title">5 · Aclaraciones (opcional)</h2>
           <textarea

@@ -46,6 +46,8 @@ export interface AppOrder {
   files: { name: string; size: string; available: boolean }[];
   history: { status: AppJobStatus; at: string }[];
   channel: "App" | "Mail" | "Mostrador";
+  /** D-148: servicio de urgencia (+30%). */
+  urgent: boolean;
   createdAt: string;
 }
 

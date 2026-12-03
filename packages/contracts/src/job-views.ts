@@ -116,6 +116,8 @@ export interface JobDetail {
   fileCheck: FileCheckSummary | null;
   machine: MachineRef | null;
   material: { id: string; name: string } | null;
+  /** D-148: el pedido usa servicio de urgencia (+30%). */
+  urgent: boolean;
   createdAt: string;
   next: JobStatus | null;
   other: JobStatus[];

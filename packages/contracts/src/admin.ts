@@ -122,11 +122,13 @@ export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
   countSince: null,
 };
 
-/** El cliente vuelve a pedir un pedido cancelado, tal cual o con cambios (D-075). */
+/** El cliente vuelve a pedir un pedido cancelado, tal cual o con cambios (D-075, D-151). */
 export const reorderSchema = z.object({
   /** Medida nueva, si la cambia. */
   measure: z.string().trim().max(80).optional(),
   /** Qué cambia o qué quiere aclarar. */
   note: z.string().trim().max(500).optional(),
+  /** D-151: vuelve a elegir si lo quiere urgente (+30%) o normal. */
+  urgent: z.boolean().optional(),
 });
 export type ReorderInput = z.infer<typeof reorderSchema>;

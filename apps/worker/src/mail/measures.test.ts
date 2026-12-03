@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extractTransferLinks } from "./links";
-import { assumePair, extractMeasures } from "./measures";
+import { assumePair, extractCopies, extractMeasures } from "./measures";
 
 describe("medidas declaradas en el mail", () => {
   it("lee ancho x alto con la unidad al final", () => {
@@ -79,5 +79,21 @@ describe("medidas pegadas o sin unidad (D-071)", () => {
 
   it("D-076: un link sacado del HTML del mail se guarda con '&' y no con '&amp;'", () => {
     expect(extractTransferLinks(`<a href="https://docs.google.com/uc?export=download&amp;id=abc123">archivo</a>`)).toEqual(["https://docs.google.com/uc?export=download&id=abc123"]);
+  });
+});
+
+describe("cantidad o copias declaradas en el mail (D-151)", () => {
+  it("D-151: lee copias, unidades, 'cantidad:' y multiplicador luego de la medida", () => {
+    expect(extractCopies("58 x 30 cm, 3 copias")).toBe(3);
+    expect(extractCopies("DTF 58 x 36 cm x 2 u.")).toBe(2);
+    expect(extractCopies("58 x 100 cm x 4")).toBe(4);
+    expect(extractCopies("Cantidad: 5\n58 x 50 cm")).toBe(5);
+    expect(extractCopies("Van 2 unidades de 58 x 40 cm")).toBe(2);
+  });
+
+  it("D-151: no confunde las medidas ni el 30% con copias", () => {
+    expect(extractCopies("58 x 100 cm, servicio de urgencia +30%")).toBeNull();
+    expect(extractCopies("Hola, te mando el archivo")).toBeNull();
+    expect(extractCopies("0 copias")).toBeNull();
   });
 });

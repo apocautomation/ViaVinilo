@@ -8,8 +8,11 @@ describe("derivación fija a un asesor (D-057)", () => {
     expect(fixedHandoff("cuanto sale el metro?")).toBe("Pide precio o presupuesto");
     expect(fixedHandoff("ahí te mandé el comprobante")).toBe("Manda un comprobante de pago");
     expect(fixedHandoff("quiero hablar con un asesor")).toBe("Pide hablar con una persona");
-    expect(fixedHandoff("Envian san juan Urgente porfavor, para hoy")).toBe("Pide urgencia o que lo manden a otra sucursal");
-    expect(fixedHandoff("ENVIAR A LA SAN JUAN")).toBe("Pide urgencia o que lo manden a otra sucursal");
+    // D-151: cambio de sucursal sigue derivando; las consultas de urgencia ya las responde el bot.
+    expect(fixedHandoff("Envian san juan Urgente porfavor, para hoy")).toBe("Pide que lo manden a otra sucursal");
+    expect(fixedHandoff("ENVIAR A LA SAN JUAN")).toBe("Pide que lo manden a otra sucursal");
+    expect(fixedHandoff("¿Hay cupo de urgencia hoy?")).toBeNull();
+    expect(fixedHandoff("Lo necesito urgente para hoy")).toBeNull();
     expect(fixedHandoff("ya te transferí")).toBe("Manda un comprobante de pago");
     // Pedir el alias para transferir no es mandar un comprobante (D-066).
     expect(fixedHandoff("me pasas el alias para transferir?")).toBeNull();

@@ -1,7 +1,7 @@
 "use client";
 
 import { Trash2, X } from "lucide-react";
-import type { FileErrorReason, JobDetail, MachineRef } from "@viavinilo/contracts";
+import { URGENT_TAG, type FileErrorReason, type JobDetail, type MachineRef } from "@viavinilo/contracts";
 import type { PanelMode } from "./board-rules";
 import { NextButton, SideActions } from "./job-actions";
 import {
@@ -68,6 +68,7 @@ function PanelTitle({ job }: { job: JobDetail }) {
   return (
     <>
       {job.code !== job.label && <span className="muted">{job.label}</span>}
+      {job.urgent && <span className="chip chip-urgent">{URGENT_TAG}</span>}
       <span className="chip chip-brand">{waitingDeposit ? "Esperando seña" : job.statusLabel}</span>
       <span className="muted">{job.sector.name}</span>
     </>

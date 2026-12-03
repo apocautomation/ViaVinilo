@@ -62,4 +62,44 @@ describe("herramientas del bot (D-097)", () => {
     // D-105: sin regla de seña no se manda el campo (la IA copiaba la aclaración).
     expect(JSON.parse(kit.run("info_servicio", { servicio: "lona" }))).not.toHaveProperty("sena");
   });
+
+  it("D-151: cupo_urgencia informa si hay lugar y horario sin confirmar urgencias", () => {
+    const open = buildToolKit({
+      jobs: [],
+      noticesOn: false,
+      urgency: {
+        available: true,
+        reason: "ok",
+        maxMeters: 20,
+        usedMeters: 5,
+        leftMeters: 15,
+        hoursLabel: "de lunes a viernes de 08:00 a 15:00",
+        message: null,
+      },
+    });
+    expect(JSON.parse(open.run("cupo_urgencia", {}))).toMatchObject({
+      disponible: true,
+      motivo: "ok",
+      horario: "de lunes a viernes de 08:00 a 15:00",
+    });
+
+    const full = buildToolKit({
+      jobs: [],
+      noticesOn: false,
+      urgency: {
+        available: false,
+        reason: "full",
+        maxMeters: 20,
+        usedMeters: 20,
+        leftMeters: 0,
+        hoursLabel: null,
+        message: "Ahora no hay lugar para urgencias.",
+      },
+    });
+    expect(JSON.parse(full.run("cupo_urgencia", {}))).toMatchObject({
+      disponible: false,
+      motivo: "full",
+      mensaje: "Ahora no hay lugar para urgencias.",
+    });
+  });
 });

@@ -6,8 +6,8 @@ import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } fr
 import { CircleHelp, Download, Mail, Paperclip, Send, X } from "lucide-react";
 import { attachmentsOf, defaultPickupBranch, formatBytes, formatJobNumber, help, type AppOrder, type PickupBranch } from "@viavinilo/contracts";
 import { AppBar } from "../../components";
-import { progressPercent, sectorCodeFor } from "../../upload";
-import { BranchChoices, FileDrop, ServiceChoices, UploadProgress, useExtraBoards, useUpload } from "../../upload-parts";
+import { parseMeasureInputs, progressPercent, sectorCodeFor, type MeasureDraft } from "../../upload";
+import { BranchChoices, FileDrop, MeasureFields, ServiceChoices, UploadProgress, UrgencyChoices, useExtraBoards, useUpload, useUrgencyAvailability } from "../../upload-parts";
 import { VariantPicker, type Variant } from "../../variant-picker";
 import { AttachKindChoice, SendReceipt, type AttachKind } from "./send-receipt";
 import { api, downloadFile } from "../../session";
@@ -48,6 +48,9 @@ function SendFile({ onClose, onSent, initialJob }: { onClose: () => void; onSent
       .catch(() => undefined);
   }, []);
   const targetOrder = orders.find((o) => o.id === jobId);
+  const [measure, setMeasure] = useState<MeasureDraft>({ width: "", height: "", unit: "cm", copies: "1" });
+  const [urgent, setUrgent] = useState(false);
+  const { availability, refresh: refreshUrgency } = useUrgencyAvailability(kind === "job" && jobId === null);
   const [note, setNote] = useState("");
   /** D-083: dónde lo retira. Se propone la sucursal del servicio y el cliente la puede cambiar. */
   const [pickup, setPickup] = useState<PickupBranch | null>(null);
@@ -59,22 +62,34 @@ function SendFile({ onClose, onSent, initialJob }: { onClose: () => void; onSent
   const service = help.SERVICES.find((s) => s.id === serviceId);
   const extra = useExtraBoards();
   const sectorCode = sectorCodeFor(serviceId, extra);
+  const { widthCm, heightCm, measureOk, copiesOk, meters } = parseMeasureInputs(measure);
 
   async function send(e: FormEvent) {
     e.preventDefault();
     if (!file || (!sectorCode && !jobId)) return;
+    if (jobId === null && (!measureOk || !copiesOk)) return;
     const form = new FormData();
     if (jobId) form.append("job", jobId);
     else if (sectorCode) {
       form.append("sector", sectorCode);
       form.append("pickupBranch", pickup ?? defaultPickupBranch(sectorCode));
       if (variant) form.append("variant", variant);
+      form.append("widthCm", String(widthCm));
+      form.append("heightCm", String(heightCm));
+      form.append("copies", measure.copies);
+      if (urgent) form.append("urgent", "true");
     }
     // D-091: el servicio ya va en el tablero del pedido; repetirlo en la nota ensuciaba la descripción.
     if (note.trim()) form.append("note", note.trim());
     form.append("file", file);
     const r = await sendFile(file, form);
-    if (!r) return;
+    if (!r) {
+      if (urgent) {
+        setUrgent(false);
+        refreshUrgency();
+      }
+      return;
+    }
     const label = r.job.label;
     onSent(r.resent || r.added ? `¡Listo! Sumamos el archivo al pedido ${label}. Lo revisamos y te avisamos.` : `¡Listo! Recibimos tu archivo: pedido ${label}. Lo revisamos y te pasamos el precio.`);
   }
@@ -134,16 +149,28 @@ function SendFile({ onClose, onSent, initialJob }: { onClose: () => void; onSent
           title="¿Qué opción de impresión?"
         />
         <p className="sheet-label">2 · Medidas y cantidad</p>
-        <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej.: 58 × 100 cm, 2 copias" />
+        <MeasureFields value={measure} onChange={setMeasure} />
         <p className="sheet-label">3 · ¿Dónde lo retirás?</p>
         <BranchChoices selected={pickup ?? (sectorCode ? defaultPickupBranch(sectorCode) : null)} onPick={setPickup} />
+        <p className="sheet-label">4 · ¿Para cuándo?</p>
+        <UrgencyChoices value={urgent} onChange={setUrgent} availability={availability} requestedMeters={meters} />
+        <p className="sheet-label">5 · Aclaraciones (opcional)</p>
+        <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej.: tela jersey set, lo necesito para el viernes" />
           </>
         )}
-        <p className="sheet-label">{jobId === null ? "4 · El archivo" : "El archivo"}</p>
+        <p className="sheet-label">{jobId === null ? "6 · El archivo" : "El archivo"}</p>
         <FileDrop file={file} prompt="Tocá para elegir el archivo" onChange={setFile} />
         {error && <p className="form-error">{error}</p>}
         <UploadProgress progress={progress} />
-        <button className="btn btn-primary btn-block" disabled={!file || (!serviceId && jobId === null) || (jobId === null && variants.length > 0 && !variant) || progress !== null}>
+        <button
+          className="btn btn-primary btn-block"
+          disabled={
+            !file ||
+            (!serviceId && jobId === null) ||
+            (jobId === null && ((!measureOk || !copiesOk) || (variants.length > 0 && !variant))) ||
+            progress !== null
+          }
+        >
           {progress !== null ? `Subiendo… ${progressPercent(progress)}%` : "Mandar el archivo"}
         </button>
           </>
