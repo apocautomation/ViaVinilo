@@ -1927,6 +1927,11 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Precio**: el sistema no suma el 30% solo, porque el precio lo carga el equipo a mano. La etiqueta avisa que hay que cotizarlo con el recargo.
 - **Alcance**: solo los pedidos enviados desde el formulario de la app. Los que entran por mail no se marcan solos.
 
+### D-149 · 03/12/2026 · Cliente (vía Ezequiel) · urgencia: sin "pasa primero en la fila" y con pregunta frecuente
+- **Pedido**: "mejor si no dice pasa primero en la fila" y "hay que poner algo en preguntas frecuentes sobre el servicio de urgencia, cómo funciona".
+- **Qué se hizo**: el botón "Urgente · +30%" de la app ahora dice solo "El precio lleva un 30% más". En Preguntas frecuentes (que también usa el asistente del chat) está "¿Tienen servicio de urgencia?": se elige en "¿Para cuándo?" al enviar por la app, se hace con prioridad, el 30% va en la cotización, por mail se pide por el Chat y el plazo se consulta en el Chat. No promete un plazo fijo.
+- **Tablero**: el ERP ordenaba cada columna por fecha en el navegador (D-130) y pisaba el orden del servidor, así que el urgente no quedaba arriba. Ahora el urgente va primero en los dos órdenes ("más nuevos arriba" o "abajo").
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

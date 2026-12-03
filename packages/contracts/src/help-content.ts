@@ -1,3 +1,5 @@
+import { URGENT_SURCHARGE_PERCENT } from "./urgency";
+
 /**
  * Contenido de Ayuda de la app (D-053). Lo usan la pantalla Ayuda de la app y el bot (D-056), para
  * que el bot diga exactamente lo mismo que la app. Sale de lo que hoy les dicen a los clientes los agentes de
@@ -38,7 +40,10 @@ export const SERVICES: Service[] = [
       "Líneas de más de 3 pt (1,05 mm): las más finas no se transfieren bien.",
       "Efectos especiales (fotoluminiscente, glitter, tornasolado, oro y plata): mismo ancho, PNG a 300 dpi.",
     ],
-    warnings: ["No lo mandes en espejo.", "Si mandás PDF, CDR, AI o PSD, se imprime bajo tu responsabilidad (puede variar color, tamaño o fondo)."],
+    warnings: [
+      "No lo mandes en espejo.",
+      "Si mandás PDF, CDR, AI o PSD, se imprime bajo tu responsabilidad (puede variar color, tamaño o fondo).",
+    ],
     guides: [
       { label: "Cómo enviar tu archivo", url: `${IMG}/INSTRUCTIVOS-DTF-TEXTIL-ENVIOS.jpg` },
       { label: "Grosor de líneas", url: `${IMG}/INSTRUCTIVOS-DTF-TEXTIL-grosor-lineas.jpg` },
@@ -50,10 +55,16 @@ export const SERVICES: Service[] = [
     group: "DTF",
     email: "dtfuv@viavinilo.com",
     formats: "PNG con fondo transparente",
-    requirements: ["Escala 1:1 (tamaño real), entre 250 y 300 dpi.", "Ancho de 58 cm, largo variable desde 0,25 cm."],
+    requirements: [
+      "Escala 1:1 (tamaño real), entre 250 y 300 dpi.",
+      "Ancho de 58 cm, largo variable desde 0,25 cm.",
+    ],
     warnings: ["Si mandás PDF, CDR, AI o PSD, se imprime bajo tu responsabilidad."],
     guides: [
-      { label: "Cómo enviar tu archivo", url: "https://cdnj1.com/assets/1714327/images/INSTRUCTIVO-ENVIO-archivo-UV.jpg" },
+      {
+        label: "Cómo enviar tu archivo",
+        url: "https://cdnj1.com/assets/1714327/images/INSTRUCTIVO-ENVIO-archivo-UV.jpg",
+      },
       { label: "Envío paso a paso (1)", url: `${IMG}/INSTRUCTIVOS--ENVIO-archivo-2-1A.jpg` },
       { label: "Envío paso a paso (2)", url: `${IMG}/INSTRUCTIVOS--ENVIO-archivo-2-1B.jpg` },
     ],
@@ -101,7 +112,11 @@ export const SERVICES: Service[] = [
     group: "Gran Formato",
     email: "granformato@viavinilo.com",
     formats: "PDF (fuentes a curvas), JPG o TIF",
-    requirements: ["Resolución de 100 a 300 dpi.", "Respetá el área útil del material (PVC, acrílico, madera, MDF, chapa, vidrio).", "Mínimo 50 cm."],
+    requirements: [
+      "Resolución de 100 a 300 dpi.",
+      "Respetá el área útil del material (PVC, acrílico, madera, MDF, chapa, vidrio).",
+      "Mínimo 50 cm.",
+    ],
     guides: [
       { label: "Requisitos", url: `${FICHAS}/gran-formato-requisitos.png` },
       { label: "Área útil", url: `${IMG}/INSTRUCTIVO-AREA-UTIL.jpg` },
@@ -126,7 +141,11 @@ export const SERVICES: Service[] = [
     group: "Gran Formato",
     email: "granformato@viavinilo.com",
     formats: "PDF (fuentes a curvas), JPG o TIF",
-    requirements: ["Resolución de 100 a 300 dpi.", "Verificá el ancho útil de la lona o el vinilo.", "Mínimo 50 cm."],
+    requirements: [
+      "Resolución de 100 a 300 dpi.",
+      "Verificá el ancho útil de la lona o el vinilo.",
+      "Mínimo 50 cm.",
+    ],
     guides: [
       { label: "Requisitos", url: `${FICHAS}/gran-formato-requisitos.png` },
       { label: "Cómo enviar tu archivo", url: `${IMG}/INSTRUCTIVO-ENVIO-GRAN-FORMATO.jpg` },
@@ -152,7 +171,10 @@ export const SERVICES: Service[] = [
     group: "Gran Formato",
     email: "granformato@viavinilo.com",
     formats: "PDF (fuentes a curvas), JPG o TIF",
-    requirements: ["Resolución de 100 a 300 dpi.", "Si lleva tinta blanca, barniz o relieve, mandalo separado en capas."],
+    requirements: [
+      "Resolución de 100 a 300 dpi.",
+      "Si lleva tinta blanca, barniz o relieve, mandalo separado en capas.",
+    ],
     guides: [],
   },
 ];
@@ -211,7 +233,11 @@ export const PAYMENTS = [
     method: "Transferencia a Banco Macro",
     lines: ["VIA PRINT SRL · CUIT 30-71649345-4", "CBU 2850109930094200491491", "Alias VIAPRINT.MACRO"],
   },
-  { services: "DTF Textil, DTF UV y TPU", method: "Mercado Pago", lines: ["VIA PRINT SRL", "Alias viaprint.srl"] },
+  {
+    services: "DTF Textil, DTF UV y TPU",
+    method: "Mercado Pago",
+    lines: ["VIA PRINT SRL", "Alias viaprint.srl"],
+  },
 ];
 
 export const STORE_URL = "https://viavinilo2.mitiendanube.com";
@@ -219,12 +245,17 @@ export const STORE_URL = "https://viavinilo2.mitiendanube.com";
 export const FAQ = [
   {
     q: "¿Cómo sé si llegó mi archivo?",
-    a: "Apenas entra, lo ves en Pedidos como \"Archivo recibido\" y en el Chat aparece tu mail. No hace falta que nos avises por WhatsApp.",
+    a: 'Apenas entra, lo ves en Pedidos como "Archivo recibido" y en el Chat aparece tu mail. No hace falta que nos avises por WhatsApp.',
   },
   {
     // D-135: el plazo depende del servicio y de la fila de trabajo; el chat mira el pedido real.
     q: "¿Cuánto tarda mi pedido?",
     a: "Depende del servicio y del trabajo que haya en el taller. Preguntalo en el Chat: el asistente mira tu pedido y te dice cómo va. Cuando está listo te avisamos por la app.",
+  },
+  {
+    // D-149: el servicio de urgencia (D-148).
+    q: "¿Tienen servicio de urgencia?",
+    a: `Sí. Al enviar el trabajo desde la app, en "¿Para cuándo?" elegí "Urgente": lo hacemos con prioridad y el precio lleva un ${URGENT_SURCHARGE_PERCENT}% más, que ya va incluido en la cotización. Si lo mandás por mail, pedilo por el Chat. Para saber para cuándo lo tenés, preguntalo en el Chat.`,
   },
   {
     q: "Mi archivo dice 300 dpi, ¿por qué sale pixelado?",
@@ -240,7 +271,7 @@ export const FAQ = [
   },
   {
     q: "¿Cómo pago la seña?",
-    a: "Por transferencia o Mercado Pago, según el servicio (lo ves en \"Precios, señas y pagos\"). Mandanos el comprobante por el chat. En el mostrador se paga en efectivo o débito.",
+    a: 'Por transferencia o Mercado Pago, según el servicio (lo ves en "Precios, señas y pagos"). Mandanos el comprobante por el chat. En el mostrador se paga en efectivo o débito.',
   },
   {
     q: "¿Puede retirar un Uber o un cadete?",

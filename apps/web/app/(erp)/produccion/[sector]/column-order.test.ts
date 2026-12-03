@@ -15,6 +15,12 @@ describe("orden de las tarjetas de una columna (D-130)", () => {
     expect(cards.map((c) => c.id)).toEqual(["b", "a", "c"]);
   });
 
+  it("D-148: los urgentes van primero, en cualquiera de los dos órdenes", () => {
+    const withUrgent = [...cards.map((c) => ({ ...c, urgent: false })), { id: "u", createdAt: "2026-12-01T12:00:00Z", urgent: true }];
+    expect(sortCards(withUrgent, "oldest-first").map((c) => c.id)).toEqual(["u", "a", "b", "c"]);
+    expect(sortCards(withUrgent, "newest-first").map((c) => c.id)).toEqual(["u", "c", "b", "a"]);
+  });
+
   it("D-130: lo guardado en el navegador se lee sin romperse si está mal", () => {
     expect(parseOrders('{"RECEIVED":"newest-first","QUOTED":"x"}')).toEqual({ RECEIVED: "newest-first" });
     expect(parseOrders("no es json")).toEqual({});
