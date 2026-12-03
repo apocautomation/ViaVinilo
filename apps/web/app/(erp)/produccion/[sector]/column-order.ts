@@ -14,9 +14,17 @@ export const CARD_ORDER_LABELS: Record<CardOrder, string> = {
   "newest-first": "Más nuevos arriba",
 };
 
-export function sortCards<T extends { createdAt: string }>(cards: readonly T[], order: CardOrder): T[] {
+/** D-148: los urgentes van siempre primero; después, por fecha según el orden elegido. */
+export function sortCards<T extends { createdAt: string; urgent?: boolean }>(
+  cards: readonly T[],
+  order: CardOrder,
+): T[] {
   const sign = order === "newest-first" ? -1 : 1;
-  return [...cards].sort((a, b) => sign * (Date.parse(a.createdAt) - Date.parse(b.createdAt)));
+  return [...cards].sort(
+    (a, b) =>
+      Number(b.urgent ?? false) - Number(a.urgent ?? false) ||
+      sign * (Date.parse(a.createdAt) - Date.parse(b.createdAt)),
+  );
 }
 
 /** Lo guardado en el navegador, sin confiar en su forma. */
@@ -28,7 +36,11 @@ export function parseOrders(raw: string | null): Record<string, CardOrder> {
     return {};
   }
   if (!value || typeof value !== "object") return {};
-  return Object.fromEntries(Object.entries(value).filter((e): e is [string, CardOrder] => e[1] === "oldest-first" || e[1] === "newest-first"));
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (e): e is [string, CardOrder] => e[1] === "oldest-first" || e[1] === "newest-first",
+    ),
+  );
 }
 
 const ORDER_KEY = "vv.board.order";

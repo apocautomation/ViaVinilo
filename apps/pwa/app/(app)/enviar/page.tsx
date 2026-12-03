@@ -187,7 +187,7 @@ export default function EnviarPage() {
             <button type="button" className="choice" aria-pressed={urgent} onClick={() => setUrgent(true)}>
               Urgente · +{URGENT_SURCHARGE_PERCENT}%
               <small className="muted" style={{ display: "block", fontWeight: 400 }}>
-                Pasa primero en la fila. El precio lleva un {URGENT_SURCHARGE_PERCENT}% más
+                El precio lleva un {URGENT_SURCHARGE_PERCENT}% más
               </small>
             </button>
           </div>
