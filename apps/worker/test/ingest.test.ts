@@ -706,6 +706,19 @@ describe("criterio de aceptación de la E1 (SPEC §5)", () => {
   }, 300_000);
 });
 
+describe("pedido urgente por mail (D-150)", () => {
+  it("D-150: el mail que pide urgencia crea el pedido con la etiqueta de urgente; uno común, sin", async () => {
+    const send = async (subject: string, text: string) => {
+      const id = nextId();
+      const raw = await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject, text, messageId: id, attachments: [fakePdf(`u-${id.replace(/\W/g, "")}.pdf`)] });
+      const out = await ingestMail(deps(), dtf, raw);
+      return (await prisma.jobOrder.findUniqueOrThrow({ where: { id: out.jobId! } })).urgent;
+    };
+    expect(await send("URGENTE - remeras", "58 x 100 cm")).toBe(true);
+    expect(await send("Remeras", "58 x 100 cm, no es urgente")).toBe(false);
+  });
+});
+
 describe("material elegido en el mail (D-095)", () => {
   it("D-095: si el mail nombra un material del tablero, el pedido nace con ese material; si nombra varios o ninguno, sin material", async () => {
     const gli = await prisma.sectorVariant.create({ data: { sectorId: dtf.id, code: "W-GLI", name: "Glitter" } });

@@ -1932,6 +1932,10 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Qué se hizo**: el botón "Urgente · +30%" de la app ahora dice solo "El precio lleva un 30% más". En Preguntas frecuentes (que también usa el asistente del chat) está "¿Tienen servicio de urgencia?": se elige en "¿Para cuándo?" al enviar por la app, se hace con prioridad, el 30% va en la cotización, por mail se pide por el Chat y el plazo se consulta en el Chat. No promete un plazo fijo.
 - **Tablero**: el ERP ordenaba cada columna por fecha en el navegador (D-130) y pisaba el orden del servidor, así que el urgente no quedaba arriba. Ahora el urgente va primero en los dos órdenes ("más nuevos arriba" o "abajo").
 
+### D-150 · 03/12/2026 · Ezequiel · urgencia también por mail, y el botón dice solo "Urgente"
+- **Pedido**: "que también lo puedan pedir por mail... si va con el mail es con urgencia que se ponga la etiqueta" y "si abajo ya especifica que lleva un 30% más, que diga solo urgente".
+- **Qué se hizo**: un pedido por mail que dice "urgente" o "con urgencia" en el asunto o en lo que escribió el cliente entra con la etiqueta "Urgente +30%" y primero en su columna, igual que desde la app. "No es urgente", "sin urgencia" o un "urgente" que está en un mail citado o en el asunto de una respuesta ("Re:") no cuentan. El botón de la app dice "Urgente" y abajo "El precio lleva un 30% más". La pregunta frecuente ahora dice que por mail se pone "urgente" en el asunto o en el mensaje.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

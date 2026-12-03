@@ -50,6 +50,18 @@ export function mentionsFile(mail: { subject: string | null; text: string }): bo
   return MENTIONS_FILE.test(words.normalize("NFD").replace(/\p{Diacritic}/gu, ""));
 }
 
+/**
+ * D-150: pide el servicio de urgencia (+30%, D-148) por mail: "urgente" o "con urgencia" en el asunto o en
+ * lo que escribió. "No es urgente" o "sin urgencia" no cuentan. Se prueba sin tildes.
+ */
+const URGENT = /\burgen(te|tes|cia)\b/i;
+const NOT_URGENT = /\b(no|sin|nada)\s+(es\s+|tan\s+|hay\s+|tanta\s+|mucha\s+|muy\s+)?urgen/i;
+
+export function asksUrgency(mail: { subject: string | null; text: string }): boolean {
+  const words = `${isReplySubject(mail.subject) ? "" : (mail.subject ?? "")}\n${ownText(mail.text)}`.normalize("NFD").replace(/\p{Diacritic}/gu, "");
+  return URGENT.test(words) && !NOT_URGENT.test(words);
+}
+
 /** Saludos y cierres sueltos: no sirven como descripción. */
 const FILLER = /^(hola|buenas?|buen d[ií]a|buenas (tardes|noches)|estimad[oa]s?|gracias|muchas gracias|saludos|ok|dale)[\s,.!¡]*$/i;
 const meaningful = (line: string) => /\p{L}[^\p{L}]*\p{L}[^\p{L}]*\p{L}/u.test(line) && !/^([<_*-]|https?:)/i.test(line) && !FILLER.test(line);
