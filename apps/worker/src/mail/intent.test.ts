@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksToCancel, jobDescription, mentionsFile, ownText } from "./intent";
+import { asksToCancel, asksUrgency, jobDescription, mentionsFile, ownText } from "./intent";
 import { isBounce } from "./parse";
 
 const quoted = `Te lo vuelvo a enviar.
@@ -73,5 +73,20 @@ describe("intención del mail (D-111)", () => {
     expect(isBounce("RE: dtf textil", null)).toBe(false);
     expect(isBounce("Undeliverable pero va el archivo", "cliente@remeras.test")).toBe(false);
     expect(isBounce("cualquier asunto", "cliente@remeras.test", true)).toBe(true);
+  });
+});
+
+describe("pedido urgente por mail (D-150)", () => {
+  const mail = (subject: string | null, text: string) => ({ subject, text });
+  it("D-150: 'urgente' o 'con urgencia' en el asunto o el mensaje lo marca urgente", () => {
+    expect(asksUrgency(mail("URGENTE remeras", ""))).toBe(true);
+    expect(asksUrgency(mail(null, "Hola, lo necesito con urgencia, gracias"))).toBe(true);
+    expect(asksUrgency(mail("Pedido", "Es urgénte"))).toBe(true);
+  });
+  it("D-150: 'no es urgente', 'sin urgencia', o un 'urgente' de un mail citado, no", () => {
+    expect(asksUrgency(mail("Pedido", "No es urgente, cuando puedan"))).toBe(false);
+    expect(asksUrgency(mail(null, "sin urgencia"))).toBe(false);
+    expect(asksUrgency(mail("Re: URGENTE", "Gracias!"))).toBe(false);
+    expect(asksUrgency(mail("Pedido", "Va el archivo\n\nEl mar, 2 dic escribió:\n> es urgente"))).toBe(false);
   });
 });

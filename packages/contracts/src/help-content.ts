@@ -253,9 +253,9 @@ export const FAQ = [
     a: "Depende del servicio y del trabajo que haya en el taller. Preguntalo en el Chat: el asistente mira tu pedido y te dice cómo va. Cuando está listo te avisamos por la app.",
   },
   {
-    // D-149: el servicio de urgencia (D-148).
+    // D-149, D-150: el servicio de urgencia (D-148), desde la app o por mail.
     q: "¿Tienen servicio de urgencia?",
-    a: `Sí. Al enviar el trabajo desde la app, en "¿Para cuándo?" elegí "Urgente": lo hacemos con prioridad y el precio lleva un ${URGENT_SURCHARGE_PERCENT}% más, que ya va incluido en la cotización. Si lo mandás por mail, pedilo por el Chat. Para saber para cuándo lo tenés, preguntalo en el Chat.`,
+    a: `Sí. Al enviar el trabajo desde la app, en "¿Para cuándo?" elegí "Urgente": lo hacemos con prioridad y el precio lleva un ${URGENT_SURCHARGE_PERCENT}% más, que ya va incluido en la cotización. Si lo mandás por mail, poné "urgente" en el asunto o en el mensaje. Para saber para cuándo lo tenés, preguntalo en el Chat.`,
   },
   {
     q: "Mi archivo dice 300 dpi, ¿por qué sale pixelado?",

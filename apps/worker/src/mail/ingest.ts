@@ -5,7 +5,7 @@ import { customerSearchText, detectPickupBranch, detectSubService, detectVariant
 import { extractContact } from "./contact";
 import { addInstructionToJob, addInstructionToRecentJobs, instructionBefore } from "./follow-up";
 import { recordInboundMail } from "./conversation";
-import { asksToCancel, jobDescription, mentionsFile } from "./intent";
+import { asksToCancel, asksUrgency, jobDescription, mentionsFile } from "./intent";
 import { addFilesToJob, answerCancelRequest, existingJobFor, isUniqueViolation, replyInThread } from "./order-requests";
 import { parseMail, type ParsedMail } from "./parse";
 
@@ -272,6 +272,8 @@ async function decide(
         sourceMessageId: mail.messageId,
         // D-083: si el mail dice dónde retira, queda en el pedido; si no, lo define el asesor.
         pickupBranch: detectPickupBranch(`${mail.subject}\n${mail.text}`),
+        // D-150: si el mail pide urgencia, entra con la etiqueta de urgente.
+        urgent: asksUrgency(mail),
         // D-111: en una respuesta ("Re: PEDIDO CANCELADO") el asunto es del mail anterior. Si pide cancelar
         // otro pedido, se ve en la tarjeta.
         description: cancel ? `Pide cancelar un pedido · ${jobDescription(mail.subject, mail.text) ?? ""}`.trim() : jobDescription(mail.subject, mail.text),
