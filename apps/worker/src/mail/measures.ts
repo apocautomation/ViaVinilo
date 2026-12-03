@@ -80,3 +80,23 @@ export function assumePair(raw: string): { widthCm: number; heightCm: number } |
   const heightCm = guess(m[2]!);
   return widthCm && heightCm ? { widthCm, heightCm } : null;
 }
+
+const COPIES_PATTERNS: readonly RegExp[] = [
+  /\b(\d{1,5})\s*(?:copias?|unidades?|unid\.?|u\.?)(?![a-záéíóúñ])/i,
+  /\b(?:cantidad|cant\.?|copias)\s*[:=]?\s*(\d{1,5})\b/i,
+  /(?:cm|mm|mts?|metros?|m)\s*[x×X]\s*(\d{1,5})(?!\s*(?:cm|mm|mts?|metros?|m|[x×X*]|[.,]\d))(?![a-záéíóúñ])/i,
+];
+
+/**
+ * Cantidad o copias escritas en el mail (D-151): "3 copias", "2 u.", "Cantidad: 5", "58 x 100 cm x 4".
+ * Devuelve null si no hay una cantidad válida (>= 1).
+ */
+export function extractCopies(text: string): number | null {
+  for (const re of COPIES_PATTERNS) {
+    const m = re.exec(text);
+    if (!m) continue;
+    const n = Number(m[1]);
+    if (Number.isInteger(n) && n >= 1 && n <= 100_000) return n;
+  }
+  return null;
+}

@@ -13,6 +13,7 @@ import {
   DEFAULT_ALERT_SETTINGS,
   DEFAULT_BRANCH_CONTACTS,
   jobBranch,
+  jobMeters,
   formatBytes,
   formatJobNumber,
   isCustomerEditable,
@@ -20,12 +21,14 @@ import {
   MAX_UPLOAD_BYTES,
   PICKUP_LABELS,
   reorderSchema,
+  URGENT_SERVICE_LABEL,
   type BranchContacts,
   type JobEditInput,
   type ReorderInput,
 } from "@viavinilo/contracts";
 import { CurrentCustomer, CustomerAuth, type AuthCustomer } from "../auth/decorators";
 import { readSetting } from "../common/settings";
+import { UrgencyQuotaService } from "../common/urgency-quota.service";
 import { ZodBody } from "../common/zod";
 import type { UploadedFileLike } from "../files/upload";
 import { PrismaService } from "../prisma/prisma.service";
@@ -59,7 +62,10 @@ const copiesOf = (specs: Prisma.JsonValue | null): number | null => {
  */
 @Injectable()
 export class AppJobsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly urgency: UrgencyQuotaService,
+  ) {}
 
   private shape(job: JobRow, contacts: BranchContacts) {
     // Mientras el alta del cliente está pendiente, para él el pedido está "recibido" (D-014).
@@ -104,6 +110,7 @@ export class AppJobsService {
       files: job.files.map((f) => ({ name: f.filename, size: formatBytes(Number(f.sizeBytes)), available: f.purgedAt === null })),
       history: [...history].map(([s, at]) => ({ status: s, at })),
       channel: job.source === "EMAIL" ? "Mail" : job.source === "COUNTER" ? "Mostrador" : "App",
+      urgent: job.urgent,
       createdAt: job.createdAt,
     };
   }
@@ -176,25 +183,31 @@ export class AppJobsService {
   async reorder(customerId: string, number: number, input: ReorderInput) {
     const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { status: true } });
     if (customer?.status === "BLOCKED") throw new ForbiddenException("Tu cuenta no puede enviar trabajos. Escribinos por el chat.");
-    const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null }, select: { id: true, status: true, number: true, measure: true, requestedSpecs: true } });
+    const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null }, select: { id: true, status: true, number: true, urgent: true, measure: true, requestedSpecs: true } });
     if (!job) throw new NotFoundException("No encontramos ese pedido");
     if (job.status !== "CANCELLED") throw new ConflictException("Este pedido no está cancelado.");
 
     const measure = input.measure || null;
     const note = input.note || null;
-    const changes = [measure && measure !== job.measure ? `Medida: ${measure}` : null, note].filter(Boolean).join(" · ");
+    const wantUrgent = input.urgent === true;
+    const changes = [measure && measure !== job.measure ? `Medida: ${measure}` : null, wantUrgent ? URGENT_SERVICE_LABEL : null, note].filter(Boolean).join(" · ");
     const specs = (job.requestedSpecs && typeof job.requestedSpecs === "object" && !Array.isArray(job.requestedSpecs) ? job.requestedSpecs : {}) as Record<string, unknown>;
     // Con una medida nueva, las medidas leídas del pedido original ya no valen para el control automático.
     const nextSpecs = changes ? { ...specs, ...(measure ? { measures: [] } : {}), note: changes } : specs;
 
     await this.prisma.$transaction(async (tx) => {
+      // D-151: al volver a pedir, el cliente elige si va normal o urgente (respetando horario y cupo).
+      if (wantUrgent) {
+        const meters = jobMeters({ measure: measure ?? job.measure, requestedSpecs: nextSpecs });
+        await this.urgency.assertForCustomer(tx, meters, { excludeJobId: job.id });
+      }
       const { count } = await tx.jobOrder.updateMany({
         where: { id: job.id, status: "CANCELLED" },
-        data: { status: "RECEIVED", fileCheck: Prisma.DbNull, requestedSpecs: nextSpecs as Prisma.InputJsonValue, ...(measure ? { measure } : {}) },
+        data: { status: "RECEIVED", urgent: wantUrgent, fileCheck: Prisma.DbNull, requestedSpecs: nextSpecs as Prisma.InputJsonValue, ...(measure ? { measure } : {}) },
       });
       if (count === 0) throw new ConflictException("Este pedido no está cancelado.");
       await tx.jobEvent.create({ data: { jobId: job.id, fromStatus: "CANCELLED", toStatus: "RECEIVED", note: `Vuelto a pedir por el cliente desde la app${changes ? `, con cambios: ${changes}` : ""}`.slice(0, 600) } });
-      await tx.auditLog.create({ data: { entity: "JobOrder", entityId: job.id, action: "customer_reorder", before: { status: "CANCELLED", measure: job.measure }, after: { status: "RECEIVED", measure: measure ?? job.measure, customerId } } });
+      await tx.auditLog.create({ data: { entity: "JobOrder", entityId: job.id, action: "customer_reorder", before: { status: "CANCELLED", urgent: job.urgent, measure: job.measure }, after: { status: "RECEIVED", urgent: wantUrgent, measure: measure ?? job.measure, customerId } } });
       await tellTeam(tx, { customerId, jobId: job.id, body: `Volví a pedir el pedido ${formatJobNumber(job.number)} desde la app.${changes ? ` Cambios: ${changes}` : ""}` });
     });
     return { ok: true };

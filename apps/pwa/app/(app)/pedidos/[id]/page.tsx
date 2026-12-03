@@ -5,9 +5,10 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Check, FileText, MessageCircle, PackageCheck, Pencil, RotateCcw, Upload, X } from "lucide-react";
 import { AppBar, StatusPill } from "../../../components";
-import { JOB_STATUS_LABELS, type AppJobStatus, type AppOrder } from "@viavinilo/contracts";
+import { JOB_STATUS_LABELS, jobMeters, URGENT_TAG, type AppJobStatus, type AppOrder } from "@viavinilo/contracts";
 import { ars, formatWhen } from "../../../data";
 import { api, ApiError } from "../../../session";
+import { UrgencyChoices, useUrgencyAvailability } from "../../../upload-parts";
 import { CancelBlocked } from "./cancel-blocked";
 import { EditOrder } from "./edit-order";
 
@@ -23,6 +24,8 @@ export default function PedidoPage() {
   const [reordering, setReordering] = useState(false);
   const [measure, setMeasure] = useState("");
   const [note, setNote] = useState("");
+  const [reorderUrgent, setReorderUrgent] = useState(false);
+  const { availability: urgency, refresh: refreshUrgency } = useUrgencyAvailability(reordering);
   const [sending, setSending] = useState(false);
   const [editing, setEditing] = useState(false);
   const [edited, setEdited] = useState("");
@@ -31,12 +34,20 @@ export default function PedidoPage() {
     setSending(true);
     setCancelError("");
     try {
-      await api(`/app/jobs/${encodeURIComponent(id)}/reorder`, { method: "POST", body: JSON.stringify({ measure: measure.trim() || undefined, note: note.trim() || undefined }) });
+      await api(`/app/jobs/${encodeURIComponent(id)}/reorder`, {
+        method: "POST",
+        body: JSON.stringify({ measure: measure.trim() || undefined, note: note.trim() || undefined, urgent: reorderUrgent }),
+      });
       setReordering(false);
+      setReorderUrgent(false);
       setNote("");
       setOrder(await api<AppOrder>(`/app/jobs/${encodeURIComponent(id)}`));
     } catch (e) {
       setCancelError(e instanceof ApiError ? e.message : "No pudimos volver a pedirlo. Probá de nuevo.");
+      if (reorderUrgent) {
+        setReorderUrgent(false);
+        refreshUrgency();
+      }
     } finally {
       setSending(false);
     }
@@ -143,6 +154,7 @@ export default function PedidoPage() {
             className="btn btn-primary btn-block"
             onClick={() => {
               setMeasure(o.measure);
+              setReorderUrgent(false);
               setReordering(true);
             }}
           >
@@ -157,6 +169,18 @@ export default function PedidoPage() {
               Medida
               <input value={measure} onChange={(e) => setMeasure(e.target.value)} maxLength={80} placeholder="Ej.: 58 x 100 cm" />
             </label>
+            <div className="field">
+              ¿Para cuándo?
+              <UrgencyChoices
+                value={reorderUrgent}
+                onChange={setReorderUrgent}
+                availability={urgency}
+                requestedMeters={jobMeters({
+                  measure: measure.trim() || o.measure,
+                  requestedSpecs: o.copies ? { copies: o.copies } : undefined,
+                })}
+              />
+            </div>
             <label className="field">
               ¿Qué cambiás? (opcional)
               <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={3} placeholder="Ej.: ahora son 20 copias en vez de 10" />
@@ -190,6 +214,12 @@ export default function PedidoPage() {
             )}
             <dt>Medida</dt>
             <dd>{o.measure || "—"}</dd>
+            {o.urgent && (
+              <>
+                <dt>Prioridad</dt>
+                <dd>{URGENT_TAG}</dd>
+              </>
+            )}
             <dt>Precio</dt>
             <dd>{amount !== null ? ars.format(amount) : "—"}</dd>
             {o.depositRequired && (

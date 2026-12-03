@@ -10,8 +10,9 @@ const RULES: { reason: string; re: RegExp }[] = [
   { reason: "Pide precio o presupuesto", re: /\b(precio\w*|cu[aá]nto (sale|cuesta|vale|es|ser[ií]a)(?! (la |de )?se[ñn]as?\b)|presupuesto\w*|cotiz\w*|lista de precios)\b/i },
   { reason: "Manda un comprobante de pago", re: /\b(comprobante|ya (te |les )?(transfer[ií]|pagu[eé]|deposit[eé])|(te|les) (transfer[ií]|pagu[eé]|deposit[eé])|pagu[eé] la seña|seña pagada)/i },
   {
-    reason: "Pide urgencia o que lo manden a otra sucursal",
-    re: /\b(urgente|para hoy|lo antes posible|lo m[aá]s r[aá]pido|env[ií]a(r|n|lo)? a (la )?(sucursal|san juan|chile)|mand(ar|en|alo) a (la )?(sucursal|san juan)|cambi(ar|o) de sucursal)\b/i,
+    // D-151: las consultas sobre urgencia las contesta el bot con cupo_urgencia; acá queda solo el cambio de sucursal.
+    reason: "Pide que lo manden a otra sucursal",
+    re: /\b(env[ií]a(r|n|lo)? (a )?(la )?(sucursal|san juan|chile)|mand(ar|en|alo) (a )?(la )?(sucursal|san juan)|cambi(ar|o) de sucursal)\b/i,
   },
   { reason: "Pide hablar con una persona", re: /\b(asesor\w*|humano|persona|operador\w*|vendedor\w*|alguien del local|hablar con alguien)\b/i },
 ];

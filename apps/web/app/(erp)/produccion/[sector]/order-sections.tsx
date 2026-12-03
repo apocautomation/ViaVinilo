@@ -7,8 +7,11 @@ import { Download, ExternalLink, Pencil } from "lucide-react";
 import {
   PICKUP_BRANCHES,
   PICKUP_LABELS,
+  URGENCY_FREE_STATUSES,
+  URGENT_TAG,
   type FileErrorReason,
   type JobDetail,
+  type JobStatus,
   type MachineRef,
 } from "@viavinilo/contracts";
 import { ars, MoneyInput } from "../../ui";
@@ -283,7 +286,25 @@ function MachineSetting({ job, p, machines }: SettingProps & { machines: readonl
   );
 }
 
-/** Retiro, opción de impresión, servicio y máquina: cada uno se guarda al elegirlo. La sucursal ve el retiro y la opción (D-133). */
+function UrgentSetting({ job, p }: SettingProps) {
+  if ((URGENCY_FREE_STATUSES as readonly JobStatus[]).includes(job.status)) return null;
+  return (
+    <section className="order-block">
+      <h3>Servicio de urgencia</h3>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={job.urgent}
+          disabled={p.busy}
+          onChange={() => void p.patch("urgent", { urgent: !job.urgent })}
+        />
+        <span>{URGENT_TAG}</span>
+      </label>
+    </section>
+  );
+}
+
+/** Retiro, opción de impresión, servicio, máquina y urgencia: cada uno se guarda al elegirlo. La sucursal ve el retiro y la opción (D-133). */
 export function SettingsBlocks({ job, p, machines }: SettingProps & { machines: readonly MachineRef[] }) {
   return (
     <>
@@ -291,6 +312,7 @@ export function SettingsBlocks({ job, p, machines }: SettingProps & { machines: 
       <VariantSetting job={job} p={p} />
       {!job.readOnly && (
         <>
+          <UrgentSetting job={job} p={p} />
           <ServiceSetting job={job} p={p} />
           <MachineSetting job={job} p={p} machines={machines} />
         </>

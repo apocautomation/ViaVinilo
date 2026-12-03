@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { simpleParser, type Attachment, type HeaderValue } from "mailparser";
 import { normalizeEmail } from "@viavinilo/contracts";
 import { extractTransferLinks } from "./links";
-import { extractMeasures, type DeclaredMeasure } from "./measures";
+import { isReplySubject, ownText } from "./intent";
+import { extractCopies, extractMeasures, type DeclaredMeasure } from "./measures";
 
 export interface MailFile {
   filename: string;
@@ -24,6 +25,7 @@ export interface ParsedMail {
   files: MailFile[];
   links: string[];
   measures: DeclaredMeasure[];
+  copies: number | null;
 }
 
 /** Imágenes incrustadas de firma (logos en el pie): no son trabajos de impresión. */
@@ -118,5 +120,6 @@ export async function parseMail(raw: Buffer): Promise<ParsedMail> {
     files,
     links: extractTransferLinks(text, typeof mail.html === "string" ? mail.html : undefined),
     measures: extractMeasures(`${mail.subject ?? ""}\n${text}`),
+    copies: extractCopies(`${isReplySubject(mail.subject) ? "" : (mail.subject ?? "")}\n${ownText(text)}`),
   };
 }

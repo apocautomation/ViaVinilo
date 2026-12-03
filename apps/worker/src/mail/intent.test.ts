@@ -76,17 +76,30 @@ describe("intención del mail (D-111)", () => {
   });
 });
 
-describe("pedido urgente por mail (D-150)", () => {
+describe("pedido urgente por mail (D-151, corrige D-150)", () => {
   const mail = (subject: string | null, text: string) => ({ subject, text });
-  it("D-150: 'urgente' o 'con urgencia' en el asunto o el mensaje lo marca urgente", () => {
-    expect(asksUrgency(mail("URGENTE remeras", ""))).toBe(true);
-    expect(asksUrgency(mail(null, "Hola, lo necesito con urgencia, gracias"))).toBe(true);
-    expect(asksUrgency(mail("Pedido", "Es urgénte"))).toBe(true);
+
+  it("D-151: 'es urgente' o un 'urgente' suelto no activa el servicio de urgencia", () => {
+    expect(asksUrgency(mail("URGENTE remeras", ""))).toBe(false);
+    expect(asksUrgency(mail("Pedido", "es urgente, lo necesito hoy"))).toBe(false);
+    expect(asksUrgency(mail(null, "Hola, lo necesito con urgencia, gracias"))).toBe(false);
+    expect(asksUrgency(mail("Pedido", "Es urgénte"))).toBe(false);
   });
-  it("D-150: 'no es urgente', 'sin urgencia', o un 'urgente' de un mail citado, no", () => {
-    expect(asksUrgency(mail("Pedido", "No es urgente, cuando puedan"))).toBe(false);
-    expect(asksUrgency(mail(null, "sin urgencia"))).toBe(false);
-    expect(asksUrgency(mail("Re: URGENTE", "Gracias!"))).toBe(false);
-    expect(asksUrgency(mail("Pedido", "Va el archivo\n\nEl mar, 2 dic escribió:\n> es urgente"))).toBe(false);
+
+  it("D-151: pide explícitamente el servicio de urgencia o el 30%", () => {
+    expect(asksUrgency(mail("Pedido", "quiero el servicio de urgencia"))).toBe(true);
+    expect(asksUrgency(mail("Servicio urgente", "Va el archivo"))).toBe(true);
+    expect(asksUrgency(mail("Pedido", "pago el 30% de urgencia"))).toBe(true);
+    expect(asksUrgency(mail(null, "Lo necesito con el 30% por favor"))).toBe(true);
+    expect(asksUrgency(mail("DTF +30%", "58 x 100 cm"))).toBe(true);
+    expect(asksUrgency(mail("Pedido", "Con 30% más para hoy"))).toBe(true);
+  });
+
+  it("D-151: negaciones, asunto de respuesta y texto citado no cuentan", () => {
+    expect(asksUrgency(mail("Pedido", "no quiero pagar el 30%"))).toBe(false);
+    expect(asksUrgency(mail("Pedido", "sin servicio de urgencia"))).toBe(false);
+    expect(asksUrgency(mail("Pedido", "no necesito el servicio urgente"))).toBe(false);
+    expect(asksUrgency(mail("Re: servicio de urgencia", "Gracias!"))).toBe(false);
+    expect(asksUrgency(mail("Pedido", "Va el archivo\n\nEl mar, 2 dic escribió:\n> quiero el servicio de urgencia"))).toBe(false);
   });
 });

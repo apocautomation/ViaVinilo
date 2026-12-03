@@ -1,4 +1,4 @@
-import { MAX_UPLOAD_BYTES, type SectorRef } from "@viavinilo/contracts";
+import { fitsUrgencyQuota, linearMetersOf, MAX_UPLOAD_BYTES, type SectorRef, type UrgencyBlockReason } from "@viavinilo/contracts";
 import { SECTOR_OF } from "./services";
 
 /**
@@ -53,4 +53,53 @@ export function editFields(f: EditFields, currentCopies: number | null): Record<
     ...(f.file ? { fileMode: f.fileMode } : {}),
   };
   return Object.keys(out).length ? out : null;
+}
+
+/** Estado de disponibilidad del servicio de urgencia que devuelve `GET /app/urgency` (D-151). */
+export interface AppUrgencyState {
+  available: boolean;
+  reason: UrgencyBlockReason;
+  leftMeters: number;
+  hoursLabel: string | null;
+  message: string | null;
+}
+
+export interface MeasureDraft {
+  width: string;
+  height: string;
+  unit: "cm" | "m";
+  copies: string;
+}
+
+function positiveCm(raw: string, unit: "cm" | "m"): number {
+  if (!raw) return NaN;
+  const n = Number(raw.replace(",", ".")) * (unit === "m" ? 100 : 1);
+  return Number.isFinite(n) && n > 0 ? n : NaN;
+}
+
+/** Convierte los campos numéricos del formulario a cm y calcula los metros lineales totales (D-151). */
+export function parseMeasureInputs(m: MeasureDraft) {
+  const widthCm = positiveCm(m.width, m.unit);
+  const heightCm = positiveCm(m.height, m.unit);
+  const measureOk = !Number.isNaN(widthCm) && !Number.isNaN(heightCm);
+  const copiesOk = /^\d+$/.test(m.copies) && Number(m.copies) >= 1;
+  const copiesNum = copiesOk ? Number(m.copies) : NaN;
+  const meters = measureOk && copiesOk ? linearMetersOf(heightCm, copiesNum) : null;
+  return { widthCm, heightCm, copiesNum, measureOk, copiesOk, meters };
+}
+
+/** Decide si el botón "Urgente" queda bloqueado y qué aviso mostrar debajo (D-151). */
+export function urgencyChoiceState(
+  availability: AppUrgencyState | null,
+  requestedMeters: number | null,
+): { blocked: boolean; note: string | null } {
+  if (!availability) return { blocked: true, note: null };
+  if (!availability.available) return { blocked: true, note: availability.message };
+  if (requestedMeters !== null && !fitsUrgencyQuota(availability, requestedMeters)) {
+    return {
+      blocked: true,
+      note: "Ahora no alcanza el cupo de urgencia para esa medida. Podés enviarlo como Normal o escribirnos por el Chat y vemos qué se puede hacer.",
+    };
+  }
+  return { blocked: false, note: null };
 }

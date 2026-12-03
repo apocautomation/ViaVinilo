@@ -1,4 +1,4 @@
-import { help } from "@viavinilo/contracts";
+import { help, URGENT_SURCHARGE_PERCENT, type UrgencyAvailability } from "@viavinilo/contracts";
 import { boardFor, jobLine, jobNumberIn, pickupOf, serviceFor, type ExtraBoard } from "./flows";
 import type { BotJob } from "./prompt";
 
@@ -20,6 +20,8 @@ export interface ToolContext {
   noticesOn: boolean;
   /** Ahora (D-098): para decir si hoy está abierto y hasta qué hora. */
   now?: Date;
+  /** Estado actual del cupo de urgencia en curso y su horario (D-151). */
+  urgency?: UrgencyAvailability;
 }
 
 /** Hoy en Salta: día de la semana y hora (D-098). La IA confundía el horario del sábado con el de hoy. */
@@ -67,9 +69,15 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     parameters: { type: "object", properties: {} },
   },
   {
+    name: "cupo_urgencia",
+    description:
+      "Consulta si ahora hay lugar y el horario habilitado para el servicio de urgencia (+30%). Usala siempre que el cliente pregunte por urgencias, si hay cupo o si sale para hoy. Nunca confirmes una urgencia: solo informá si hay lugar y cómo pedirla.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
     name: "derivar_a_asesor",
     description:
-      "Pasa la conversación a una persona del equipo y apaga el bot en este chat. Usala para precios o presupuestos, cancelar o cambiar un pedido, reclamos, comprobantes de pago, urgencias, cambios de sucursal, si pide una persona o si no sabés qué responder.",
+      "Pasa la conversación a una persona del equipo y apaga el bot en este chat. Usala para precios o presupuestos, cancelar o cambiar un pedido, reclamos, comprobantes de pago, cambios de sucursal, si pide una persona o si no sabés qué responder.",
     parameters: { type: "object", properties: { motivo: { type: "string" } }, required: ["motivo"] },
   },
 ];
@@ -186,6 +194,26 @@ export function buildToolKit(c: ToolContext): ToolKit {
           tiempos: "Entre 24 y 48 horas hábiles desde que recibimos el archivo y, si corresponde, la seña. Por orden de llegada.",
           tienda_de_insumos: help.STORE_URL,
         });
+      case "cupo_urgencia": {
+        const u = c.urgency;
+        if (!u) {
+          return JSON.stringify({
+            disponible: false,
+            mensaje: "No tengo el estado del cupo de urgencia en este momento. Consultalo desde Enviar trabajo en la app.",
+          });
+        }
+        return JSON.stringify({
+          disponible: u.available,
+          motivo: u.reason,
+          recargo: `+${URGENT_SURCHARGE_PERCENT}%`,
+          horario: u.hoursLabel ?? "sin límite horario",
+          mensaje: u.available
+            ? `Ahora hay lugar para el servicio de urgencia (+${URGENT_SURCHARGE_PERCENT}%, sale en el día).`
+            : (u.message ?? "Ahora no hay lugar para urgencias."),
+          como_pedirlo:
+            "Elegilo en la app (Enviar trabajo o con el clip 📎 del chat, en «¿Para cuándo?») o mandalo por mail escribiendo «servicio de urgencia» con las medidas y la cantidad. Nunca confirmes una urgencia: el cupo se valida al enviar el trabajo.",
+        });
+      }
       case "derivar_a_asesor":
         kit.handoff = { reason: String(args.motivo ?? "El bot derivó a un asesor").slice(0, 300) };
         return JSON.stringify({ ok: true, decile: "que un asesor del equipo le responde por este mismo chat" });

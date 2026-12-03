@@ -10,6 +10,7 @@ import { Prisma } from "@prisma/client";
 import {
   attachmentsOf,
   canAddFile,
+  linearMetersOf,
   looksLikeReceipt,
   formatJobNumber,
   MAX_FILES_PER_MESSAGE,
@@ -20,6 +21,7 @@ import {
   type SectorCode,
   URGENT_SERVICE_LABEL,
 } from "@viavinilo/contracts";
+import { UrgencyQuotaService } from "../common/urgency-quota.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../files/storage.service";
 import { checkUpload, storeUpload, type UploadedFileLike } from "../files/upload";
@@ -41,6 +43,7 @@ export class ConversationFilesService {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly conversations: ConversationsService,
+    private readonly urgency: UrgencyQuotaService,
   ) {}
 
   private async conversationOf(customerId: string): Promise<string> {
@@ -74,7 +77,8 @@ export class ConversationFilesService {
     const job = jobNumber ? await this.prisma.jobOrder.findFirst({ where: { number: jobNumber, customerId, deletedAt: null }, select: { id: true, number: true, status: true } }) : null;
     if (jobNumber && !job) throw new NotFoundException("No encontramos ese pedido");
     const conversationId = await this.conversationOf(customerId);
-    const { checksum: _checksum, ...attachment } = await storeUpload(this.storage, `app/${customerId}`, file);
+    const stored = await storeUpload(this.storage, `app/${customerId}`, file);
+    const attachment = { name: stored.name, key: stored.key, size: stored.size, mime: stored.mime };
     const label = job ? formatJobNumber(job.number) : null;
     return this.prisma.$transaction(async (tx) => {
       if (job) {
@@ -118,6 +122,11 @@ export class ConversationFilesService {
     // D-095: el material tiene que ser de ese servicio y estar activo.
     const variant = !chosen && input.variant ? await this.prisma.sectorVariant.findFirst({ where: { id: input.variant, sectorId: sector.id, active: true }, select: { id: true, name: true } }) : null;
     if (!chosen && input.variant && !variant) throw new BadRequestException("Esa opción de impresión no es de este servicio");
+
+    const requestedMeters = input.heightCm ? linearMetersOf(input.heightCm, input.copies ?? 1) : null;
+    if (input.urgent && !chosen && requestedMeters === null) {
+      throw new BadRequestException("Cargá las medidas del trabajo para pedir el servicio de urgencia.");
+    }
 
     const conversationId = await this.conversationOf(customerId);
     const stored = await storeUpload(this.storage, `app/${customerId}`, file);
@@ -195,6 +204,7 @@ export class ConversationFilesService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      if (input.urgent) await this.urgency.assertForCustomer(tx, requestedMeters);
       const job = await tx.jobOrder.create({
         data: {
           customerId,

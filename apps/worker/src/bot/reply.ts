@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
-import { BRANCH_CONTACTS_SETTING_KEY, branchContactsSchema, cancelBlockedFor, DEFAULT_BRANCH_CONTACTS, formatJobNumber, parseSetting, JOB_STATUS_LABELS, SECTOR_CODES } from "@viavinilo/contracts";
+import { BRANCH_CONTACTS_SETTING_KEY, branchContactsSchema, cancelBlockedFor, DEFAULT_BRANCH_CONTACTS, formatJobNumber, parseSetting, JOB_STATUS_LABELS, SECTOR_CODES, type UrgencyAvailability } from "@viavinilo/contracts";
+import { readUrgencyAvailability } from "../mail/urgency";
 import { cancelAnswer, editAnswer } from "./order-actions";
 import { ASK_MATERIAL, asksAboutFile, asksAboutOrders, boardFor, fixedFlow, isQuestion, isThanks, jobNumberIn, serviceFor, toolFor, type ExtraBoard } from "./flows";
 import { CHANGE_ORDER_REASON, fixedHandoff, handoffReply } from "./handoff";
@@ -46,6 +47,7 @@ export async function decideAnswer(input: {
   turns: ChatTurn[];
   llm: Llm;
   now: Date;
+  urgency?: UrgencyAvailability;
 }): Promise<BotAnswer & { source: "handoff" | "flow" | "ai"; tools?: string[] }> {
   // Reclamos, comprobantes, precios o pedir una persona van primero a un asesor ("ya cancelé el saldo,
   // te mando el comprobante" no es pedir cancelar). Después, cancelar o cambiar un pedido identificado.
@@ -61,6 +63,7 @@ export async function decideAnswer(input: {
     jobs: input.jobs,
     boards: input.boards,
     now: input.now,
+    urgency: input.urgency,
   };
   // D-104: "el 112" justo después de "¿Por cuál me consultás?" es el número del pedido. Se contesta con
   // ese pedido (la IA respondía sin mirarlo: "Verifico…").
@@ -93,7 +96,7 @@ export async function decideAnswer(input: {
   // D-122: si pregunta por su archivo, se contesta con los datos del sistema, sin IA. En
   // la prueba con Ricardo (30/11) la IA dijo "el archivo no llegó" de un pedido que sí lo tenía.
   if (flow && asksAboutFile(input.text)) return { reply: flow, handoff: false, reason: null, source: "flow" };
-  const kit = buildToolKit({ jobs: input.jobs, boards: input.boards, noticesOn: input.noticesOn, now: input.now });
+  const kit = buildToolKit({ jobs: input.jobs, boards: input.boards, noticesOn: input.noticesOn, now: input.now, urgency: input.urgency });
   let answer: BotAnswer;
   try {
     answer = await input.llm(input.turns, kit);
@@ -245,8 +248,11 @@ export async function processBotReplies(
       select: { direction: true, channel: true, body: true, fromBot: true, botStatus: true },
     });
     const text = unansweredText(history);
-    const notices = await noticesOn(prisma);
-    const contacts = await branchContacts(prisma);
+    const [notices, contacts, urgency] = await Promise.all([
+      noticesOn(prisma),
+      branchContacts(prisma),
+      readUrgencyAvailability(prisma, now()),
+    ]);
     const alreadyTalking = history.some((m) => m.direction === "OUT");
     const botJobs = jobs.map((j) => ({
       label: formatJobNumber(j.number),
@@ -304,6 +310,7 @@ export async function processBotReplies(
         turns,
         llm,
         now: now(),
+        urgency,
       });
     } catch (err) {
       // Sin respuesta del bot el mensaje queda para el equipo, como si el bot estuviera apagado.

@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PrismaClient, type Sector } from "@prisma/client";
+import { Prisma, PrismaClient, type Sector } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ingestMail, MISSING_FILE_REASON, type IngestNotifier } from "../src/mail/ingest";
 import { pollImapSector, type ImapMailbox } from "../src/mail/sources/imap";
@@ -706,16 +706,17 @@ describe("criterio de aceptación de la E1 (SPEC §5)", () => {
   }, 300_000);
 });
 
-describe("pedido urgente por mail (D-150)", () => {
-  it("D-150: el mail que pide urgencia crea el pedido con la etiqueta de urgente; uno común, sin", async () => {
+describe("pedido urgente por mail (D-151, corrige D-150)", () => {
+  it("D-151: el mail que pide servicio de urgencia crea el pedido urgente; un 'urgente' suelto, no", async () => {
     const send = async (subject: string, text: string) => {
       const id = nextId();
       const raw = await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject, text, messageId: id, attachments: [fakePdf(`u-${id.replace(/\W/g, "")}.pdf`)] });
       const out = await ingestMail(deps(), dtf, raw);
       return (await prisma.jobOrder.findUniqueOrThrow({ where: { id: out.jobId! } })).urgent;
     };
-    expect(await send("URGENTE - remeras", "58 x 100 cm")).toBe(true);
-    expect(await send("Remeras", "58 x 100 cm, no es urgente")).toBe(false);
+    expect(await send("Servicio de urgencia - remeras", "58 x 100 cm")).toBe(true);
+    expect(await send("URGENTE - remeras", "58 x 100 cm")).toBe(false);
+    expect(await send("Remeras", "58 x 100 cm, no quiero pagar el 30%")).toBe(false);
   });
 });
 
@@ -943,5 +944,103 @@ describe("indicación en otro mail (D-145)", () => {
     await ingestMail(deps(), calandra, await noteMail("¿A qué hora cierran hoy?"));
     const [job] = await jobsOf();
     expect((job!.requestedSpecs as { body: string }).body).not.toContain("Indicación en otro mail");
+  });
+});
+
+describe("cupo de urgencia por mail (D-151)", () => {
+  const from = "juan@remeras.test";
+  const convOf = () => prisma.conversation.findFirstOrThrow({ where: { customer: { emails: { some: { email: from } } } } });
+  const setQuota = (value: Prisma.InputJsonValue) =>
+    prisma.appSetting.upsert({
+      where: { key: "urgency-quota" },
+      create: { key: "urgency-quota", value },
+      update: { value },
+    });
+
+  beforeEach(async () => {
+    await prisma.jobOrder.deleteMany({ where: { urgent: true } });
+    await prisma.appSetting.deleteMany({ where: { key: "urgency-quota" } });
+    await prisma.conversation.updateMany({
+      where: { customer: { emails: { some: { email: from } } } },
+      data: { needsHuman: false, needsHumanReason: null },
+    });
+  });
+
+  it("D-151: 'urgente' suelto entra normal y no marca pide asesor", async () => {
+    await setQuota({ maxMeters: 20 });
+    const raw = await buildMail({
+      from,
+      to: "dtf@viavinilo.test",
+      subject: "URGENTE 58 x 100 cm",
+      text: "Es urgente, lo necesito hoy por favor.",
+      messageId: nextId(),
+      attachments: [fakePdf("logo.pdf")],
+    });
+    const out = await ingestMail(deps(), dtf, raw);
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: out.jobId } });
+    expect(job.urgent).toBe(false);
+    expect((await convOf()).needsHuman).toBe(false);
+  });
+
+  it("D-151: mail con servicio de urgencia, medidas y cupo entra urgente y descuenta según copias", async () => {
+    await setQuota({ maxMeters: 2 });
+    const raw1 = await buildMail({
+      from,
+      to: "dtf@viavinilo.test",
+      subject: "Pedido DTF",
+      text: "Quiero el servicio de urgencia. Medida 58 x 50 cm, 3 copias.",
+      messageId: nextId(),
+      attachments: [fakePdf("tanda1.pdf")],
+    });
+    const out1 = await ingestMail(deps(), dtf, raw1);
+    const job1 = await prisma.jobOrder.findUniqueOrThrow({ where: { id: out1.jobId } });
+    expect(job1.urgent).toBe(true);
+    expect((job1.requestedSpecs as { copies?: number }).copies).toBe(3);
+
+    // Ya hay 1,5 m en curso sobre 2 m: otro de 1 m no entra y queda normal + Pide asesor.
+    const raw2 = await buildMail({
+      from,
+      to: "dtf@viavinilo.test",
+      subject: "Pedido DTF +30%",
+      text: "58 x 100 cm, 1 copia.",
+      messageId: nextId(),
+      attachments: [fakePdf("tanda2.pdf")],
+    });
+    const out2 = await ingestMail(deps(), dtf, raw2);
+    const job2 = await prisma.jobOrder.findUniqueOrThrow({ where: { id: out2.jobId } });
+    expect(job2.urgent).toBe(false);
+    expect(await convOf()).toMatchObject({ needsHuman: true, needsHumanReason: "Pidió urgencia y no hay cupo" });
+  });
+
+  it("D-151: mail con servicio de urgencia sin medidas entra normal y pide asesor", async () => {
+    await setQuota({ maxMeters: 20 });
+    const raw = await buildMail({
+      from,
+      to: "dtf@viavinilo.test",
+      subject: "Servicio de urgencia",
+      text: "Hola, va el archivo adjunto, pago el 30%.",
+      messageId: nextId(),
+      attachments: [fakePdf("sin-medida.pdf")],
+    });
+    const out = await ingestMail(deps(), dtf, raw);
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: out.jobId } });
+    expect(job.urgent).toBe(false);
+    expect(await convOf()).toMatchObject({ needsHuman: true, needsHumanReason: "Pidió servicio de urgencia sin medidas" });
+  });
+
+  it("D-151: mail con servicio de urgencia fuera de horario entra normal y pide asesor", async () => {
+    await setQuota({ maxMeters: 20, weekdayFrom: "08:00", weekdayTo: "15:00" });
+    const raw = await buildMail({
+      from,
+      to: "dtf@viavinilo.test",
+      subject: "Servicio de urgencia",
+      text: "58 x 100 cm, 1 copia.",
+      messageId: nextId(),
+      attachments: [fakePdf("tarde.pdf")],
+    });
+    const out = await ingestMail({ ...deps(), now: () => new Date("2026-12-03T16:30:00-03:00") }, dtf, raw);
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: out.jobId } });
+    expect(job.urgent).toBe(false);
+    expect(await convOf()).toMatchObject({ needsHuman: true, needsHumanReason: "Pidió urgencia fuera de horario" });
   });
 });

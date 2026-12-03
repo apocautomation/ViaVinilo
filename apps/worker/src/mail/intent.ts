@@ -51,15 +51,20 @@ export function mentionsFile(mail: { subject: string | null; text: string }): bo
 }
 
 /**
- * D-150: pide el servicio de urgencia (+30%, D-148) por mail: "urgente" o "con urgencia" en el asunto o en
- * lo que escribió. "No es urgente" o "sin urgencia" no cuentan. Se prueba sin tildes.
+ * D-151 (corrige D-150): pide el servicio de urgencia (+30%, D-148) por mail.
+ * Un "urgente" suelto o "es urgente" no cuenta: solo cuando pide explícitamente el servicio
+ * de urgencia o acepta el recargo del 30%. Se prueba sin tildes, ignorando citas y "Re:".
  */
-const URGENT = /\burgen(te|tes|cia)\b/i;
-const NOT_URGENT = /\b(no|sin|nada)\s+(es\s+|tan\s+|hay\s+|tanta\s+|mucha\s+|muy\s+)?urgen/i;
+const URGENCY_SERVICE =
+  /\b(?:servicio\s+(?:de\s+)?urgen(?:cia|te)\b|(?:con|pago|pagar|pagando|acepto|abono)\s+(?:el\s+)?30\s*%|30\s*%\s*(?:mas|de\s+(?:recargo|urgencia))\b|recargo\s+(?:del\s+)?30\s*%)|\+\s*30\s*%/i;
+const NOT_URGENCY_SERVICE =
+  /\b(no\s+(?:quiero|voy\s+a|puedo|necesito|hace\s+falta|corresponde|es|pago|pague|pagamos|acepto)?\s*(?:pagar\s+|abonar\s+|pedir\s+|usar\s+)?(?:el\s+|con\s+)?|sin\s+(?:el\s+|pagar\s+)?)(servicio\s+(de\s+)?urgen(cia|te)|(?:el\s+)?30\s*%|recargo\s+(del\s+)?30\s*%|\+\s*30\s*%)/i;
 
 export function asksUrgency(mail: { subject: string | null; text: string }): boolean {
-  const words = `${isReplySubject(mail.subject) ? "" : (mail.subject ?? "")}\n${ownText(mail.text)}`.normalize("NFD").replace(/\p{Diacritic}/gu, "");
-  return URGENT.test(words) && !NOT_URGENT.test(words);
+  const words = `${isReplySubject(mail.subject) ? "" : (mail.subject ?? "")}\n${ownText(mail.text)}`
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "");
+  return URGENCY_SERVICE.test(words) && !NOT_URGENCY_SERVICE.test(words);
 }
 
 /** Saludos y cierres sueltos: no sirven como descripción. */

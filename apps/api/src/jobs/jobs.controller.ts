@@ -51,6 +51,7 @@ const variantSchema = z.object({ variantId: z.string().min(1).nullable() });
 const pickupSchema = z.object({ branch: pickupBranchSchema.nullable() });
 const removeSchema = z.object({ reason: z.string().trim().min(3, "Indicá por qué se elimina").max(300) });
 const measureSchema = z.object({ measure: z.string().trim().max(80).transform((v) => v || null) });
+const urgentSchema = z.object({ urgent: z.boolean() });
 
 /** Cada cuánto se revisa si cambió el tablero. Cubre también las órdenes que crea el worker de mails. */
 const POLL_MS = Number(process.env.BOARD_POLL_MS ?? 2000);
@@ -158,5 +159,11 @@ export class JobsController {
   @Patch(":id/machine")
   assignMachine(@Param("id") id: string, @ZodBody(machineSchema) body: { machineId: string | null }, @CurrentUser() user: AuthUser) {
     return this.jobs.assignMachine(user, id, body.machineId);
+  }
+
+  /** Marca o desmarca el servicio de urgencia a mano (D-151). Respeta el cupo en metros; queda auditado. */
+  @Patch(":id/urgent")
+  setUrgent(@Param("id") id: string, @ZodBody(urgentSchema) body: { urgent: boolean }, @CurrentUser() user: AuthUser) {
+    return this.jobs.setUrgent(user, id, body.urgent);
   }
 }

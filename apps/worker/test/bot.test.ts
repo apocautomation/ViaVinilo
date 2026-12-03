@@ -97,7 +97,7 @@ describe("bot del chat de la app (D-056)", () => {
     const system = calls[0]![0]!.content;
     expect(system).toContain("Ana Gómez");
     expect(system).toContain("ver_mis_pedidos");
-    expect(kits[0]!.definitions.map((d) => d.name)).toEqual(["ver_mis_pedidos", "info_servicio", "sucursales_y_horarios", "datos_de_pago", "preguntas_frecuentes", "derivar_a_asesor"]);
+    expect(kits[0]!.definitions.map((d) => d.name)).toEqual(["ver_mis_pedidos", "info_servicio", "sucursales_y_horarios", "datos_de_pago", "preguntas_frecuentes", "cupo_urgencia", "derivar_a_asesor"]);
     expect(results[0]).toMatch(/"estado":"Terminado, listo para retirar"/);
     expect(calls[0]!.at(-1)).toEqual({ role: "user", content: "Soy nueva, les cuento que trabajo con remeras estampadas" });
 
@@ -548,5 +548,31 @@ describe("el bot agrupa los mensajes seguidos (D-130)", () => {
     const a = await decideAnswer({ text: "hola que tal quiero hacer un pedido", firstName: "Ana", alreadyTalking: false, noticesOn: false, jobs: [], turns: [], llm, now: new Date() });
     expect(a.reply).toContain("clip");
     expect(a.reply).not.toContain("@viavinilo.com");
+  });
+
+  it("D-151: consulta sobre cupo de urgencia no deriva y responde con la disponibilidad real", async () => {
+    await botOn();
+    await prisma.appSetting.upsert({
+      where: { key: "urgency-quota" },
+      create: { key: "urgency-quota", value: { maxMeters: 2, weekdayFrom: "08:00", weekdayTo: "15:00" } },
+      update: { value: { maxMeters: 2, weekdayFrom: "08:00", weekdayTo: "15:00" } },
+    });
+    await customerWrites("¿Hay cupo de urgencia hoy?");
+    // Si la IA no consulta cupo_urgencia, sale el flujo fijo con el dato real (sin derivar).
+    const { llm } = fakeLlm({ reply: "Sí, pedilo tranquilo." });
+    const noon = new Date("2026-12-03T11:00:00-03:00");
+    const r = await processBotReplies(prisma, llm, { now: () => noon });
+    expect(r).toMatchObject({ answered: 1, handoffs: 0 });
+    const out = await prisma.message.findFirstOrThrow({ where: { conversationId, fromBot: true }, orderBy: { createdAt: "desc" } });
+    expect(out.body).toContain("08:00 a 15:00");
+    expect(out.body).toContain("Urgente");
+
+    // Fuera de horario, informa que cerró el horario sin derivar.
+    await customerWrites("¿Puedo pedir servicio de urgencia ahora?");
+    const late = new Date("2026-12-03T17:00:00-03:00");
+    const r2 = await processBotReplies(prisma, llm, { now: () => late });
+    expect(r2).toMatchObject({ answered: 1, handoffs: 0 });
+    const out2 = await prisma.message.findFirstOrThrow({ where: { conversationId, fromBot: true }, orderBy: { createdAt: "desc" } });
+    expect(out2.body).toContain("se puede pedir de lunes a viernes de 08:00 a 15:00");
   });
 });
