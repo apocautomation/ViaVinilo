@@ -141,6 +141,9 @@ Mientras un punto esté **Abierto**, no se implementa por suposición: se deja `
 | I-32 | WhatsApp y teléfono de cada sucursal (D-119) | Hacen falta para decirle al cliente a quién recurrir cuando ya no puede cancelar. Por ahora hay números inventados (387 000-0001 y 387 000-0002), por pedido de Ezequiel. | E1 | Abierto. El dueño carga los reales en Configuración → Avisos. Hasta entonces, el cliente ve números que no existen. |
 | I-33 | Instructivos con foto en baja resolución (D-135) | Las fotos de la web de Via Vinilo se ven a 534 × 700 px. Las de condiciones y requisitos se rehicieron en alta resolución; quedan las que tienen dibujos o ejemplos (DTF Textil, DTF UV, área útil, Látex, troquelado, cortes y envío en general). | E1 | Abierto. Pedirle a Verónica los originales de esas, y que revise las fichas nuevas. |
 | I-34 | Alta desde la app con un email ajeno (D-137) | La pantalla "Pedí tu alta" no confirma que el email sea de quien lo escribe. Si alguien pide el alta con el email de otra persona y el asesor la rechaza, ese email queda **bloqueado** (D-054): los pedidos por mail de su dueño real se rechazan. También puede ocupar un CUIT. | E1 | Abierto. Opciones: confirmar el email con un link antes de crear el alta, o que rechazar un alta pedida desde la app la borre en vez de bloquear el email. Decidir con Ezequiel. |
+| I-35 | Metros del cupo de urgencia (D-151) | El cupo de urgencia es en metros por día, pero no está definido cómo se miden: metros lineales del rollo (largo × copias) en DTF o Calandra, o m² en UV rígido y Corte. Tampoco qué pasa si el pedido no trae medida. | E1 | Abierto. Propuesta: largo × copias en metros lineales, y 1 m si no hay medida. Confirmar con Verónica. |
+| I-36 | Hora de corte de la urgencia (D-151) | "Sale en el día": no está dicho hasta qué hora se acepta una urgencia ni si los sábados cuentan. | E1 | Abierto. Preguntarle a Verónica. |
+| I-37 | Cupo de urgencia global o por tablero (D-151) | Verónica habló de 20 m por día en general, pero las 2 h de impresión son de una máquina: no está claro si es un cupo para todo o uno por tablero. | E1 | Abierto. Preguntarle a Verónica. |
 | I-29 | Numeración del código por tela (D-109, D-110) | En la imagen de Ricardo SET-0003 y COOL-0003 tienen el mismo número: parece una numeración aparte por tela, de 4 dígitos. Hoy el código usa el número del pedido (SET-000002 = VV-000002). | E1 | Abierto. Confirmar con Ricardo antes de cambiarlo. |
 
 ## 4. Bitácora de decisiones
@@ -1935,6 +1938,14 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 ### D-150 · 03/12/2026 · Ezequiel · urgencia también por mail, y el botón dice solo "Urgente"
 - **Pedido**: "que también lo puedan pedir por mail... si va con el mail es con urgencia que se ponga la etiqueta" y "si abajo ya especifica que lleva un 30% más, que diga solo urgente".
 - **Qué se hizo**: un pedido por mail que dice "urgente" o "con urgencia" en el asunto o en lo que escribió el cliente entra con la etiqueta "Urgente +30%" y primero en su columna, igual que desde la app. "No es urgente", "sin urgencia" o un "urgente" que está en un mail citado o en el asunto de una respuesta ("Re:") no cuentan. El botón de la app dice "Urgente" y abajo "El precio lleva un 30% más". La pregunta frecuente ahora dice que por mail se pone "urgente" en el asunto o en el mensaje.
+
+### D-151 · 03/12/2026 · Verónica y Ezequiel · cupo diario de urgencia (pendiente de la E1)
+- **Pedido**: el servicio de urgencia (+30%) sale en el día y se intenta en un par de horas. Hay un cupo por día: suelen ser 3 o 4 trabajos, y Verónica lo quiere en metros ("el cupo de urgencia son 20 metros por día"). Cuando se llena, se apaga el botón. Además: "para todos es urgente, pero no todos quieren pagar el 30%". Un mail solo pide el servicio si dice "servicio de urgencia" o "30%", no un "urgente" suelto.
+- **Qué se decidió**: queda como pendiente de la E1, con el plan en `docs/PLAN-CUPO-URGENCIA.md`, para que lo implemente otra sesión.
+  - Primer paso: corregir D-150, para que un mail con "urgente" suelto ya no marque el pedido.
+  - Después: cupo en metros configurable desde el ERP, el botón de la app que se apaga sin cupo, validación en el servidor, mail sin cupo que pide asesor, el bot que contesta si hay lugar y la marca a mano en el ERP.
+- **Puntos abiertos**: I-35 (cómo se miden los metros), I-36 (hora de corte) e I-37 (cupo global o por tablero).
+- **Porqué en metros y no en cantidad de pedidos**: Ezequiel propuso un cupo por cantidad (por ejemplo, 4 pedidos por día) porque el ERP no sabe cuánto tarda cada trabajo. Verónica prefirió metros, porque un urgente de 25 cm no pesa lo mismo que uno de 20 m. El ERP ya tiene las medidas de cada pedido, así que se puede calcular.
 
 ## 5. Pendientes del cliente para arrancar la E1
 
