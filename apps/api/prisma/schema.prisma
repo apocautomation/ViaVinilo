@@ -472,6 +472,8 @@ model JobOrder {
   childJobs         JobOrder[]    @relation("JobSplit")
   status            JobStatus
   priority          Int           @default(0)
+  /// Servicio de urgencia (D-148): el cliente lo pide al enviar por la app y paga un 30% más.
+  urgent            Boolean       @default(false)
   /// Medida, precio y descripción: los edita el empleado y los ve el cliente (actualización §2.4).
   description       String?
   measure           String?

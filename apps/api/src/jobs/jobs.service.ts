@@ -172,6 +172,7 @@ export class JobsService {
       service: row.sector.parentId ? { code: row.sector.code, name: row.sector.name } : null,
       /** Otras órdenes pendientes del mismo material: candidatas a imprimir juntas (E1.4). */
       sameMaterialCount: materialKey(row) ? (sameMaterial.get(materialKey(row)!) ?? 1) - 1 : 0,
+      urgent: row.urgent,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       next: allowed.next,
@@ -496,10 +497,10 @@ export class JobsService {
     const rows = await this.prisma.jobOrder.findMany({
       where,
       include: cardInclude,
-      // Por defecto, por orden de llegada (E1.4).
+      // Por defecto, por orden de llegada (E1.4), con los urgentes primero (D-148).
       orderBy: query.groupByMaterial
         ? [{ variant: { code: "asc" } }, { materialProductId: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }]
-        : { createdAt: "asc" },
+        : [{ urgent: "desc" }, { createdAt: "asc" }],
       take: 1000,
     });
 

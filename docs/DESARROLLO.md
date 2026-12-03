@@ -1921,6 +1921,12 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Qué pasaba**: desde D-146 no salió ningún mail. El mensaje quedaba escrito en el chat de clientes que mandaron el pedido por mail y no tienen la app, así que en el ERP parecía enviado aunque al cliente no le llegaba nada.
 - **Qué se hizo**: un mensaje del control del archivo "por la app" solo se escribe si el cliente tiene la app (ya tiene contraseña). Si no la tiene y el mensaje no va también por mail, no se escribe nada. Con "app y mail", a quien no tiene la app le llega solo el mail. Los avisos de estado (D-060) no cambian. En el select dice "Por la app (solo a quien la usa)".
 
+### D-148 · 02/12/2026 · Cliente (vía Ezequiel) · servicio de urgencia (+30%) desde la app
+- **Pedido**: "en el sector donde hacen los pedidos por la aplicación falta un botón de servicio de urgencia por 30% más... y que pase al tablero también, que se vea con una etiqueta".
+- **Qué se hizo**: en "Enviar trabajo" de la app hay un paso "¿Para cuándo?" con dos opciones: "Normal" o "Urgente · +30%". El pedido urgente queda marcado (`JobOrder.urgent`) y en el tablero lleva la etiqueta roja "Urgente +30%" y va primero en su columna. En el chat del pedido figura "Servicio de urgencia (+30%)".
+- **Precio**: el sistema no suma el 30% solo, porque el precio lo carga el equipo a mano. La etiqueta avisa que hay que cotizarlo con el recargo.
+- **Alcance**: solo los pedidos enviados desde el formulario de la app. Los que entran por mail no se marcan solos.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

@@ -57,6 +57,11 @@ export const appUploadSchema = z
   widthCm: z.coerce.number().positive().max(100_000).optional(),
   heightCm: z.coerce.number().positive().max(100_000).optional(),
   copies: z.coerce.number().int().min(1).max(100_000).optional(),
+  /** D-148: servicio de urgencia (+30%). Llega como texto del formulario: "true" o "false". */
+  urgent: z
+    .enum(["true", "false"])
+    .transform((v) => v === "true")
+    .optional(),
   })
   .refine((v) => v.kind === "receipt" || v.sector || v.job, { message: "Elegí un servicio o un pedido", path: ["sector"] });
 export type AppUploadInput = z.input<typeof appUploadSchema>;
