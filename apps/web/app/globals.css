@@ -2957,3 +2957,18 @@ table.data tfoot td {
   font-size: 13px;
   line-height: 1.45;
 }
+
+/* D-155: nombre de la máquina con su botón de editar, separados y en una línea. */
+.machine-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.machine-name .cell-title {
+  white-space: nowrap;
+}
+.machine-name-edit {
+  flex: none;
+  color: var(--color-text-muted);
+}
