@@ -27,15 +27,15 @@ const URGENCY_LOCK_ID = 151_001;
 
 type Db = PrismaService | Prisma.TransactionClient;
 
-/** Tablero que lleva el cupo: el sector, o el tablero del que es sub-servicio (D-082). */
+/** Sector que lleva el cupo. Desde D-156 cada servicio tiene el suyo, también los de Gran Formato. */
 export interface QuotaBoard {
   id: string;
   code: string;
 }
 
 /**
- * Cupo de urgencia en metros en curso, por tablero (D-151, D-153).
- * Un pedido ocupa cupo de su tablero mientras urgent=true, deletedAt=null y no pasó a READY, DELIVERED ni CANCELLED.
+ * Cupo de urgencia en metros en curso, por servicio (D-151, D-153, D-156).
+ * Un pedido ocupa cupo de su servicio mientras urgent=true, deletedAt=null y no pasó a READY, DELIVERED ni CANCELLED.
  */
 @Injectable()
 export class UrgencyQuotaService {
@@ -46,13 +46,9 @@ export class UrgencyQuotaService {
     return parseUrgencyQuotaSetting(row?.value);
   }
 
-  /** El tablero de un sector, buscado por id o por código. */
+  /** El sector que lleva el cupo, buscado por id o por código. */
   async boardOf(where: { id: string } | { code: string }, db: Db = this.prisma): Promise<QuotaBoard> {
-    const sector = await db.sector.findUniqueOrThrow({
-      where,
-      select: { id: true, code: true, parent: { select: { id: true, code: true } } },
-    });
-    return sector.parent ?? { id: sector.id, code: sector.code };
+    return db.sector.findUniqueOrThrow({ where, select: { id: true, code: true } });
   }
 
   async usedMeters(board: QuotaBoard, db: Db = this.prisma, excludeJobId?: string): Promise<number> {
@@ -61,7 +57,7 @@ export class UrgencyQuotaService {
         urgent: true,
         deletedAt: null,
         status: { notIn: [...URGENCY_FREE_STATUSES] },
-        OR: [{ sectorId: board.id }, { sector: { parentId: board.id } }],
+        sectorId: board.id,
         ...(excludeJobId ? { id: { not: excludeJobId } } : {}),
       },
       select: { measure: true, requestedSpecs: true },

@@ -97,7 +97,8 @@ export class CatalogController {
   async urgencyQuota() {
     const [setting, boards] = await Promise.all([
       this.urgency.readSetting(),
-      this.prisma.sector.findMany({ where: { active: true, parentId: null }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } }),
+      // D-156: todos los servicios, también los de Gran Formato, cada uno con su cupo.
+      this.prisma.sector.findMany({ where: { active: true }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } }),
     ]);
     return { ...setting, hoursLabel: formatUrgencyHours(setting), boards: await this.urgency.perBoard(boards) };
   }

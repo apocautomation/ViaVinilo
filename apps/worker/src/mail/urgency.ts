@@ -22,13 +22,10 @@ export const URGENCY_FULL_REASON = "Pidió urgencia y no hay cupo";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
-/** Lee el cupo del tablero del sector y sus metros urgentes en curso (D-151, D-153). */
+/** Lee el cupo del servicio y sus metros urgentes en curso (D-151, D-153, D-156). */
 export async function readUrgencyAvailability(db: Db, where: { id: string } | { code: string }, now = new Date()): Promise<UrgencyAvailability> {
-  const sector = await db.sector.findUniqueOrThrow({
-    where,
-    select: { id: true, code: true, parent: { select: { id: true, code: true } } },
-  });
-  const board = sector.parent ?? sector;
+  // D-156: cada servicio tiene su cupo, también los de Gran Formato.
+  const board = await db.sector.findUniqueOrThrow({ where, select: { id: true, code: true } });
   const [row, active] = await Promise.all([
     db.appSetting.findUnique({ where: { key: URGENCY_QUOTA_KEY } }),
     db.jobOrder.findMany({
@@ -36,7 +33,7 @@ export async function readUrgencyAvailability(db: Db, where: { id: string } | { 
         urgent: true,
         deletedAt: null,
         status: { notIn: [...URGENCY_FREE_STATUSES] },
-        OR: [{ sectorId: board.id }, { sector: { parentId: board.id } }],
+        sectorId: board.id,
       },
       select: { measure: true, requestedSpecs: true },
     }),

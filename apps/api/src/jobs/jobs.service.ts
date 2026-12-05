@@ -356,8 +356,9 @@ export class JobsService {
       };
     }
 
-    // D-153: cada tablero tiene su cupo; el inicio muestra el de los tableros que se ven.
-    const urgency = await this.urgency.perBoard(visible);
+    // D-153/D-156: cada servicio tiene su cupo; el inicio muestra el de los tableros que se ven y sus servicios.
+    const visibleIds = new Set(visible.map((s) => s.id));
+    const urgency = await this.urgency.perBoard(sectors.filter((s) => visibleIds.has(s.id) || (s.parentId !== null && visibleIds.has(s.parentId))));
 
     return { from: fromDay, to: toDay, period: { entered, delivered }, now, urgency, perBoard, canSeeAmounts, amounts, conversations };
   }
