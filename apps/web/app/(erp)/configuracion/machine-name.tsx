@@ -12,9 +12,9 @@ export function MachineName({ name, onRename }: { name: string; onRename: (next:
 
   if (draft === null) {
     return (
-      <span className="row" style={{ gap: 8 }}>
+      <span className="machine-name">
         <span className="cell-title">{name}</span>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDraft(name)}>
+        <button type="button" className="btn btn-ghost btn-sm machine-name-edit" onClick={() => setDraft(name)}>
           Editar nombre
         </button>
       </span>
@@ -32,7 +32,7 @@ export function MachineName({ name, onRename }: { name: string; onRename: (next:
   }
 
   return (
-    <form className="row" style={{ gap: 8 }} onSubmit={(e) => void save(e)}>
+    <form className="machine-name" onSubmit={(e) => void save(e)}>
       <input
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
