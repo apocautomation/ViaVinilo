@@ -16,6 +16,7 @@ const card = (over: Partial<Parameters<typeof dropIntent>[0]> = {}) => ({
   next: "QUOTED" as const,
   other: ["FILE_ERROR", "CANCELLED"] as const,
   quotedAmount: null,
+  skipDepositTo: null,
   ...over,
 });
 
@@ -44,12 +45,17 @@ describe("D-086: soltar una tarjeta en una columna", () => {
     expect(dropIntent(card(), "FILE_ERROR", false)).toEqual({ kind: "panel", mode: "error" });
   });
   it("en Impreso sin seña: el dueño lo autoriza, el resto recibe un aviso", () => {
-    const waiting = card({ status: "QUOTED", next: "DEPOSIT_RECEIVED", other: [] });
+    const waiting = card({ status: "QUOTED", next: "DEPOSIT_RECEIVED", other: [], skipDepositTo: "PRINTED" });
     expect(dropIntent(waiting, "PRINTED", true)).toEqual({ kind: "panel", mode: "force" });
     expect(dropIntent(waiting, "PRINTED", false)).toEqual({
       kind: "toast",
       message: "Primero hay que registrar la seña.",
     });
+  });
+  it("D-152: en Sublimación el dueño suelta sin seña en 'Impreso, listo para retirar'", () => {
+    const waiting = card({ status: "QUOTED", next: "DEPOSIT_RECEIVED", other: [], skipDepositTo: "READY" });
+    expect(dropIntent(waiting, "READY", true)).toEqual({ kind: "panel", mode: "force" });
+    expect(dropIntent(waiting, "PRINTED", true).kind).toBe("toast");
   });
   it("no deja saltear pasos", () => {
     expect(dropIntent(card(), "READY", true)).toEqual({
@@ -62,7 +68,7 @@ describe("D-086: soltar una tarjeta en una columna", () => {
     expect(dropVerdict(card(), "FILE_ERROR", false)).toBe("ok");
     expect(dropVerdict(card(), "READY", true)).toBe("no");
     expect(dropVerdict(card({ other: [] }), "FILE_ERROR", false)).toBe("no");
-    const waiting = card({ status: "QUOTED", next: "DEPOSIT_RECEIVED", other: [] });
+    const waiting = card({ status: "QUOTED", next: "DEPOSIT_RECEIVED", other: [], skipDepositTo: "PRINTED" });
     expect(dropVerdict(waiting, "PRINTED", true)).toBe("ok");
     expect(dropVerdict(waiting, "PRINTED", false)).toBe("no");
   });

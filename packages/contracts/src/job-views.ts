@@ -65,6 +65,8 @@ export interface BoardCard {
   createdAt: string;
   next: JobStatus | null;
   other: JobStatus[];
+  /** Paso al que lleva "Imprimir sin seña" (R-JOB-3, D-152); null si no espera seña. */
+  skipDepositTo: JobStatus | null;
 }
 
 export interface BoardColumn {
@@ -121,6 +123,7 @@ export interface JobDetail {
   createdAt: string;
   next: JobStatus | null;
   other: JobStatus[];
+  skipDepositTo: JobStatus | null;
   requestedSpecs: { subject?: string; body?: string; note?: string } | null;
   externalLinks: string[];
   files: { id: string; filename: string; sizeBytes: number; purgedAt: string | null }[];

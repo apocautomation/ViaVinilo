@@ -8,6 +8,7 @@ import {
   jobMeters,
   linearMetersOf,
   parseUrgencyQuotaSetting,
+  quotaForSector,
   quotaLeft,
   urgencyAvailability,
   urgencyQuotaSchema,
@@ -31,6 +32,7 @@ describe("configuración del cupo de urgencia (D-151)", () => {
       saturdayEnabled: true,
       saturdayFrom: "08:30",
       saturdayTo: "11:30",
+      bySector: {},
     });
 
     expect(
@@ -49,6 +51,7 @@ describe("configuración del cupo de urgencia (D-151)", () => {
       saturdayEnabled: false,
       saturdayFrom: null,
       saturdayTo: null,
+      bySector: {},
     });
 
     expect(urgencyQuotaSchema.safeParse({ maxMeters: -1 }).success).toBe(false);
@@ -74,6 +77,23 @@ describe("configuración del cupo de urgencia (D-151)", () => {
       ...DEFAULT_URGENCY_QUOTA,
       maxMeters: 12.5,
     });
+  });
+});
+
+describe("cupo de urgencia por sector (D-153)", () => {
+  it("D-153: cada tablero tiene su cupo; sin uno propio usa el general", () => {
+    const setting = parseUrgencyQuotaSetting({ maxMeters: 60, bySector: { DTF: "15", SUBLIMACION: 0 } });
+    expect(setting.bySector).toEqual({ DTF: 15, SUBLIMACION: 0 });
+    expect(quotaForSector(setting, "DTF").maxMeters).toBe(15);
+    expect(quotaForSector(setting, "SUBLIMACION").maxMeters).toBe(0);
+    expect(quotaForSector(setting, "CALANDRADO").maxMeters).toBe(60);
+    expect(urgencyAvailability(quotaForSector(setting, "DTF"), 15, new Date()).reason).toBe("full");
+    expect(urgencyAvailability(quotaForSector(setting, "CALANDRADO"), 15, new Date()).leftMeters).toBe(45);
+  });
+
+  it("D-153: un cupo de sector vacío se guarda como 'usa el general' y uno negativo no se acepta", () => {
+    expect(urgencyQuotaSchema.parse({ maxMeters: 60, bySector: { DTF: "", LATEX: null, TPU: "8" } }).bySector).toEqual({ TPU: 8 });
+    expect(urgencyQuotaSchema.safeParse({ maxMeters: 60, bySector: { DTF: -1 } }).success).toBe(false);
   });
 });
 

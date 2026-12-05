@@ -37,7 +37,6 @@ export default function EnviarPage() {
   const variantOk = variants.length === 0 || variant !== null;
   /** D-148 / D-151: servicio de urgencia (+30%), bloqueado si no hay cupo o es fuera de horario. */
   const [urgent, setUrgent] = useState(false);
-  const { availability, refresh: refreshUrgency } = useUrgencyAvailability();
   const [note, setNote] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const { progress, error, send: sendFile } = useUpload<{ job: { label: string } }>();
@@ -46,6 +45,7 @@ export default function EnviarPage() {
 
   const service = help.SERVICES.find((s) => s.id === serviceId);
   const sectorCode = sectorCodeFor(serviceId, extra);
+  const { availability, refresh: refreshUrgency } = useUrgencyAvailability(sectorCode);
   const branch = pickup ?? (sectorCode ? defaultPickupBranch(sectorCode) : null);
   const { widthCm, heightCm, measureOk, copiesOk, meters } = parseMeasureInputs(measure);
   const ready = !!sectorCode && variantOk && measureOk && copiesOk && !!branch && !!file && progress === null;

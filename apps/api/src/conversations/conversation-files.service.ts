@@ -204,7 +204,7 @@ export class ConversationFilesService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      if (input.urgent) await this.urgency.assertForCustomer(tx, requestedMeters);
+      if (input.urgent) await this.urgency.assertForCustomer(tx, sector.id, requestedMeters);
       const job = await tx.jobOrder.create({
         data: {
           customerId,

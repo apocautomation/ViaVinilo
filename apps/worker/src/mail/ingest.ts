@@ -268,7 +268,7 @@ async function decide(
   try {
     const created = await prisma.$transaction(async (tx) => {
       if (wantsUrgency) await tx.$executeRaw`SELECT pg_advisory_xact_lock(${URGENCY_LOCK_ID})`;
-      const urgency = wantsUrgency ? await decideMailUrgency(tx, mail, now) : { urgent: false, handoffReason: null };
+      const urgency = wantsUrgency ? await decideMailUrgency(tx, mail, target?.id ?? sector.id, now) : { urgent: false, handoffReason: null };
       const baseNote = pendingSignup ? "Ingreso por mail (cliente con alta pendiente de aprobación)" : "Ingreso por mail";
       const job = await tx.jobOrder.create({
         data: {

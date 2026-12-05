@@ -10,7 +10,7 @@ export type BoardIntent =
   | { kind: "panel"; mode: PanelMode }
   | { kind: "toast"; message: string };
 
-type Movable = Pick<BoardCard, "status" | "next" | "quotedAmount"> & { other: readonly JobStatus[] };
+type Movable = Pick<BoardCard, "status" | "next" | "quotedAmount" | "skipDepositTo"> & { other: readonly JobStatus[] };
 
 /** Texto del botón grande para pasar a cada estado: un clic, sin pensar. */
 const NEXT_ACTION: Partial<Record<JobStatus, string>> = {
@@ -19,7 +19,8 @@ const NEXT_ACTION: Partial<Record<JobStatus, string>> = {
   DEPOSIT_RECEIVED: "Registrar seña",
   PRINTED: "Marcar impreso",
   CALENDERING: "Pasar a calandra",
-  READY: "Marcar terminado",
+  // D-152: sirve para "Terminado, listo para retirar" y para "Impreso, listo para retirar" (Sublimación).
+  READY: "Listo para retirar",
   DELIVERED: "Entregar",
 };
 
@@ -42,13 +43,13 @@ export function nextIntent(card: Pick<Movable, "next" | "quotedAmount">): BoardI
 
 /**
  * Soltar una tarjeta en una columna (D-086). Vale lo mismo que el botón: solo al paso que sigue, a
- * "Archivo con error" (pide el motivo) o, para el dueño, a "Impreso" sin seña. No se saltean pasos.
+ * "Archivo con error" (pide el motivo) o, para el dueño, al paso que sigue a la seña sin seña. No se saltean pasos.
  */
 export function dropIntent(card: Movable, target: JobStatus, isOwner: boolean): BoardIntent {
   if (card.status === target) return { kind: "none" };
   if (target === card.next) return nextIntent(card);
   if (target === "FILE_ERROR" && card.other.includes("FILE_ERROR")) return { kind: "panel", mode: "error" };
-  if (target === "PRINTED" && card.next === "DEPOSIT_RECEIVED") {
+  if (card.next === "DEPOSIT_RECEIVED" && target === card.skipDepositTo) {
     return isOwner
       ? { kind: "panel", mode: "force" }
       : { kind: "toast", message: "Primero hay que registrar la seña." };

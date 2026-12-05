@@ -5,10 +5,18 @@ import { DEFAULT_URGENCY_QUOTA, formatMeters, type UrgencyQuotaSetting } from "@
 import { api } from "../../lib/api";
 import { errorText } from "../hooks";
 
-interface UrgencyQuotaResponse extends UrgencyQuotaSetting {
+/** Cupo de un tablero (D-153): `own` es el suyo; null = usa el general. */
+interface BoardQuota {
+  code: string;
+  name: string;
+  own: number | null;
+  maxMeters: number;
   usedMeters: number;
-  leftMeters: number;
+}
+
+interface UrgencyQuotaResponse extends UrgencyQuotaSetting {
   hoursLabel: string | null;
+  boards: BoardQuota[];
 }
 
 function toQuotaForm(data: UrgencyQuotaSetting): UrgencyQuotaSetting {
@@ -19,8 +27,13 @@ function toQuotaForm(data: UrgencyQuotaSetting): UrgencyQuotaSetting {
     saturdayEnabled: data.saturdayEnabled,
     saturdayFrom: data.saturdayFrom,
     saturdayTo: data.saturdayTo,
+    bySector: data.bySector,
   };
 }
+
+/** Lo que se escribió en cada sector; vacío = usa el general. */
+const sectorDrafts = (boards: BoardQuota[]): Record<string, string> =>
+  Object.fromEntries(boards.map((b) => [b.code, b.own === null ? "" : String(b.own)]));
 
 function applyWeekdayChange(
   prev: UrgencyQuotaSetting,
@@ -34,16 +47,63 @@ function applyWeekdayChange(
   return next;
 }
 
-function QuotaHeader({ maxMeters, usedMeters }: { maxMeters: number; usedMeters: number | null }) {
-  if (usedMeters === null) return null;
-  const label =
-    maxMeters > 0
-      ? `En curso ahora: ${formatMeters(usedMeters)} de ${formatMeters(maxMeters)} m`
-      : "Bloqueado (cupo en 0)";
+const usageLabel = (b: Pick<BoardQuota, "maxMeters" | "usedMeters">) =>
+  b.maxMeters > 0
+    ? `${formatMeters(b.usedMeters)} de ${formatMeters(b.maxMeters)} m en curso`
+    : "Bloqueado (cupo en 0)";
+
+/** D-153: una fila por tablero con su cupo. Vacío usa el general. */
+function BoardQuotaFields({
+  boards,
+  drafts,
+  general,
+  onChange,
+}: {
+  boards: BoardQuota[];
+  drafts: Record<string, string>;
+  general: string;
+  onChange: (code: string, value: string) => void;
+}) {
+  if (boards.length === 0) return null;
   return (
-    <span className="muted" style={{ fontSize: 13 }}>
-      {label}
-    </span>
+    <div className="field-wide">
+      <p style={{ margin: "0 0 6px", fontWeight: 600 }}>Cupo de cada sector (metros)</p>
+      <div className="table-wrap">
+        <table className="data">
+          <thead>
+            <tr>
+              <th>Sector</th>
+              <th>Cupo</th>
+              <th>Ahora</th>
+            </tr>
+          </thead>
+          <tbody>
+            {boards.map((b) => (
+              <tr key={b.code}>
+                <td>{b.name}</td>
+                <td>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10000}
+                    step="0.5"
+                    value={drafts[b.code] ?? ""}
+                    placeholder={`General: ${general || "0"}`}
+                    aria-label={`Cupo de urgencia de ${b.name}`}
+                    onChange={(e) => onChange(b.code, e.target.value)}
+                    style={{ width: 130 }}
+                  />
+                </td>
+                <td className="muted">{usageLabel(b)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <small className="muted">
+        Un sector sin número usa el cupo general. En 0 ese sector no toma urgencias.
+      </small>
+    </div>
   );
 }
 
@@ -98,13 +158,14 @@ function SaturdayHoursFields({
 }
 
 /**
- * Cupo global de urgencia en metros en curso y ventana horaria opcional (D-151).
- * Va dentro de Configuración → Tableros y máquinas (sin pestaña aparte).
+ * Cupo de urgencia en metros en curso, uno por sector con el general como respaldo (D-151, D-153), y
+ * ventana horaria opcional. Va dentro de Configuración → Tableros y máquinas (sin pestaña aparte).
  */
 export function UrgencyQuotaPanel() {
   const [form, setForm] = useState<UrgencyQuotaSetting>(DEFAULT_URGENCY_QUOTA);
   const [metersDraft, setMetersDraft] = useState(String(DEFAULT_URGENCY_QUOTA.maxMeters));
-  const [usedMeters, setUsedMeters] = useState<number | null>(null);
+  const [boards, setBoards] = useState<BoardQuota[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -112,7 +173,8 @@ export function UrgencyQuotaPanel() {
   function applyResponse(data: UrgencyQuotaResponse) {
     setForm(toQuotaForm(data));
     setMetersDraft(String(data.maxMeters));
-    setUsedMeters(data.usedMeters);
+    setBoards(data.boards);
+    setDrafts(sectorDrafts(data.boards));
   }
 
   useEffect(() => {
@@ -127,8 +189,18 @@ export function UrgencyQuotaPanel() {
     setError("");
     setNotice("");
     try {
-      const payload: UrgencyQuotaSetting = { ...form, maxMeters: Number(metersDraft) };
-      applyResponse(await api<UrgencyQuotaResponse>("/settings/urgency-quota", { method: "PUT", body: JSON.stringify(payload) }));
+      const bySector = Object.fromEntries(
+        Object.entries(drafts)
+          .filter(([, v]) => v.trim() !== "")
+          .map(([code, v]) => [code, Number(v)]),
+      );
+      const payload: UrgencyQuotaSetting = { ...form, maxMeters: Number(metersDraft), bySector };
+      applyResponse(
+        await api<UrgencyQuotaResponse>("/settings/urgency-quota", {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        }),
+      );
       setNotice("Cupo de urgencia guardado.");
     } catch (err) {
       setError(errorText(err));
@@ -141,11 +213,10 @@ export function UrgencyQuotaPanel() {
     <section className="panel">
       <div className="panel-head">
         <h2>Cupo de urgencia</h2>
-        <QuotaHeader maxMeters={form.maxMeters} usedMeters={usedMeters} />
       </div>
       <form className="panel-body form-grid" onSubmit={(e) => void save(e)}>
         <label className="field field-wide">
-          Cupo global en curso (metros)
+          Cupo general en curso (metros)
           <input
             type="number"
             min={0}
@@ -156,10 +227,17 @@ export function UrgencyQuotaPanel() {
             required
           />
           <small className="muted">
-            En 0 queda bloqueado para clientes y equipo. Se cuenta en metros lineales (alto/largo × copias) y se libera
-            cuando el pedido pasa a Listo para retirar, Entregado o Cancelado.
+            Lo usan los sectores que no tienen cupo propio. Se cuenta en metros lineales (alto/largo ×
+            copias), por sector, y se libera cuando el pedido pasa a Listo para retirar, Entregado o
+            Cancelado.
           </small>
         </label>
+        <BoardQuotaFields
+          boards={boards}
+          drafts={drafts}
+          general={metersDraft}
+          onChange={(code, value) => setDrafts((prev) => ({ ...prev, [code]: value }))}
+        />
         <label className="field">
           Horario clientes · Lunes a viernes desde
           <input
@@ -177,8 +255,8 @@ export function UrgencyQuotaPanel() {
           />
         </label>
         <p className="muted field-wide" style={{ margin: 0 }}>
-          Opcional: dejá el horario vacío para permitir urgencias a cualquier hora. En el ERP el equipo siempre puede
-          marcar un pedido como urgente mientras alcance el cupo en metros.
+          Opcional: dejá el horario vacío para permitir urgencias a cualquier hora. En el ERP el equipo
+          siempre puede marcar un pedido como urgente mientras alcance el cupo en metros.
         </p>
         <SaturdayHoursFields form={form} onChange={setForm} />
         {notice && <div className="notice field-wide">{notice}</div>}

@@ -70,9 +70,18 @@ const CALENDER_SEQUENCE = [
   "DELIVERED",
 ] as const satisfies readonly JobStatus[];
 
+/** D-152: en Sublimación lo impreso ya está para retirar; no pasa por calandra ni por "Terminado". */
+const PRINT_IS_READY_SEQUENCE = [
+  "RECEIVED",
+  "QUOTED",
+  "DEPOSIT_RECEIVED",
+  "READY",
+  "DELIVERED",
+] as const satisfies readonly JobStatus[];
+
 /**
  * Secuencia por defecto de cada sector. Se siembra en `SectorStage` y después es configurable.
- * "En proceso de calandra" solo en Sublimación y Calandrado (actualización §2.4).
+ * "En proceso de calandra" solo en Calandrado (actualización §2.4; Sublimación sin calandra desde D-152).
  * TODO(spec): I-11 — confirmar con Verónica las capturas de Runamatic por sector.
  */
 export const DEFAULT_SECTOR_SEQUENCES: Record<BaseSectorCode, readonly JobStatus[]> = {
@@ -86,8 +95,16 @@ export const DEFAULT_SECTOR_SEQUENCES: Record<BaseSectorCode, readonly JobStatus
   UV_RIGIDOS: BASE_SEQUENCE,
   CORTES: BASE_SEQUENCE,
   CALANDRADO: CALENDER_SEQUENCE,
-  SUBLIMACION: CALENDER_SEQUENCE,
+  SUBLIMACION: PRINT_IS_READY_SEQUENCE,
 };
+
+/** Nombre propio de un paso en un tablero (D-152). Sin uno propio, el nombre de siempre. */
+const SECTOR_STAGE_LABELS: Partial<Record<string, Partial<Record<JobStatus, string>>>> = {
+  SUBLIMACION: { READY: "Impreso, listo para retirar" },
+};
+
+export const stageLabel = (sectorCode: string, status: JobStatus): string =>
+  SECTOR_STAGE_LABELS[sectorCode]?.[status] ?? JOB_STATUS_LABELS[status];
 
 /** Secuencia de un tablero nuevo (D-064): la común, o con "En proceso de calandra". */
 export const sequenceForNewSector = (withCalender: boolean): readonly JobStatus[] => (withCalender ? CALENDER_SEQUENCE : BASE_SEQUENCE);

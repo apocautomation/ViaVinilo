@@ -55,11 +55,18 @@ describe("D-079: formulario del panel del pedido", () => {
       body: { to: "CANCELLED", note: "lo pidió el cliente" },
     });
   });
-  it("imprimir sin seña pasa directo a Impreso con force", () => {
-    expect(formIntent("force", fields({}), "DEPOSIT_RECEIVED")).toEqual({
+  it("imprimir sin seña pasa directo al paso que sigue a la seña, con force", () => {
+    expect(formIntent("force", fields({}), "PRINTED")).toEqual({
       kind: "move",
       body: { to: "PRINTED", force: true, note: undefined },
     });
+  });
+  it("D-152: en Sublimación imprimir sin seña deja el pedido listo para retirar", () => {
+    expect(formIntent("force", fields({}), "READY")).toEqual({
+      kind: "move",
+      body: { to: "READY", force: true, note: undefined },
+    });
+    expect(formIntent("force", fields({}), null)).toEqual({ kind: "none" });
   });
   it("eliminar manda el motivo", () => {
     expect(formIntent("delete", fields({ note: "duplicado" }), null)).toEqual({

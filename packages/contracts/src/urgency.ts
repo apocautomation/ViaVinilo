@@ -51,6 +51,14 @@ export const urgencyQuotaSchema = z
     saturdayEnabled: z.boolean().default(false),
     saturdayFrom: timeField,
     saturdayTo: timeField,
+    /**
+     * D-153: cupo propio de cada tablero (código del sector). Un tablero sin cupo propio usa `maxMeters`.
+     * Vacío o null en el formulario = usar el general.
+     */
+    bySector: z
+      .record(z.string(), z.union([z.literal(""), z.null(), z.coerce.number().min(0, "El cupo no puede ser negativo").max(10_000, "El cupo es demasiado alto")]))
+      .default({})
+      .transform((all) => Object.fromEntries(Object.entries(all).filter((e): e is [string, number] => typeof e[1] === "number"))),
   })
   .superRefine((v, ctx) => {
     checkTimeRange(v.weekdayFrom, v.weekdayTo, "weekdayTo", ctx);
@@ -69,7 +77,13 @@ export const DEFAULT_URGENCY_QUOTA: UrgencyQuotaSetting = {
   saturdayEnabled: false,
   saturdayFrom: null,
   saturdayTo: null,
+  bySector: {},
 };
+
+/** D-153: la configuración con el cupo del tablero `sectorCode` como cupo vigente. */
+export function quotaForSector(setting: UrgencyQuotaSetting, sectorCode: string): UrgencyQuotaSetting {
+  return { ...setting, maxMeters: setting.bySector[sectorCode] ?? setting.maxMeters };
+}
 
 export function parseUrgencyQuotaSetting(value: unknown): UrgencyQuotaSetting {
   return parseSetting(value, urgencyQuotaSchema, DEFAULT_URGENCY_QUOTA);

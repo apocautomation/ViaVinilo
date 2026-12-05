@@ -1,9 +1,10 @@
-import { BadRequestException, ConflictException, Controller, Get, NotFoundException, Param, Patch, Post, Put } from "@nestjs/common";
+import { BadRequestException, ConflictException, Controller, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import {
   FILE_CHECK_NOTICES_KEY,
   fileCheckNoticesEnabled,
   fileCheckNoticesSchema,
+  formatUrgencyHours,
   nextFileCheckNoticesSetting,
   parseFileCheckNoticesSetting,
   URGENCY_QUOTA_KEY,
@@ -11,7 +12,7 @@ import {
   type FileCheckNotices,
   type UrgencyQuotaSetting,
 } from "@viavinilo/contracts";
-import { botToggleSchema, createSectorSchema, createVariantSchema, updateVariantSchema, JOB_STATUS_LABELS, sectorCodeFromName, sequenceForNewSector, updateSectorSchema } from "@viavinilo/contracts";
+import { botToggleSchema, createSectorSchema, createVariantSchema, updateVariantSchema, sectorCodeFromName, sequenceForNewSector, stageLabel, updateSectorSchema } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
 import { BranchCanRead, CurrentUser, CustomerAuth, Roles, type AuthUser } from "../auth/decorators";
 import { UrgencyQuotaService } from "../common/urgency-quota.service";
@@ -91,16 +92,14 @@ export class CatalogController {
     return this.fileCheckNotices();
   }
 
-  /** D-151: cupo global de urgencia en metros en curso, ventana horaria y consumo actual. */
+  /** Cupo de urgencia (D-151): el general, el de cada tablero con lo que tiene en curso (D-153) y el horario. */
   @Get("settings/urgency-quota")
   async urgencyQuota() {
-    const { setting, availability } = await this.urgency.snapshot();
-    return {
-      ...setting,
-      usedMeters: availability.usedMeters,
-      leftMeters: availability.leftMeters,
-      hoursLabel: availability.hoursLabel,
-    };
+    const [setting, boards] = await Promise.all([
+      this.urgency.readSetting(),
+      this.prisma.sector.findMany({ where: { active: true, parentId: null }, select: { id: true, code: true, name: true }, orderBy: { name: "asc" } }),
+    ]);
+    return { ...setting, hoursLabel: formatUrgencyHours(setting), boards: await this.urgency.perBoard(boards) };
   }
 
   /** Solo el dueño cambia el cupo y el horario del servicio de urgencia (D-151). Queda auditado. */
@@ -119,11 +118,15 @@ export class CatalogController {
     return this.urgencyQuota();
   }
 
-  /** Disponibilidad del servicio de urgencia para la app de clientes (D-151). */
+  /** Disponibilidad del servicio de urgencia para la app de clientes, en el tablero del servicio elegido (D-151, D-153). */
   @Get("app/urgency")
   @CustomerAuth()
-  async appUrgency() {
-    const { availability } = await this.urgency.snapshot();
+  async appUrgency(@Query("sector") sector?: string) {
+    if (!sector) throw new BadRequestException("Elegí el servicio");
+    const board = await this.urgency.boardOf({ code: sector }).catch(() => {
+      throw new NotFoundException("No encontramos ese servicio");
+    });
+    const { availability } = await this.urgency.snapshot(board);
     return {
       available: availability.available,
       reason: availability.reason,
@@ -155,7 +158,7 @@ export class CatalogController {
       inboxEmail: s.inboxEmail,
       active: s.active,
       jobs: s._count.jobs,
-      stages: s.stages.map((st) => JOB_STATUS_LABELS[st.status]),
+      stages: s.stages.map((st) => stageLabel(s.code, st.status)),
       /** Materiales u opciones de impresión (D-095), también los desactivados. */
       variants: s.variants,
     }));
@@ -316,7 +319,7 @@ export class CatalogController {
       code: s.code,
       name: s.name,
       services: s.children.filter((c) => allowed === "all" || allowed.includes(c.id)).map((c) => ({ code: c.code, name: c.name })),
-      stages: s.stages.map((st) => ({ status: st.status, label: JOB_STATUS_LABELS[st.status] })),
+      stages: s.stages.map((st) => ({ status: st.status, label: stageLabel(s.code, st.status) })),
     }));
   }
 

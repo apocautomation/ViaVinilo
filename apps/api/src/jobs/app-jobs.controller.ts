@@ -183,7 +183,7 @@ export class AppJobsService {
   async reorder(customerId: string, number: number, input: ReorderInput) {
     const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { status: true } });
     if (customer?.status === "BLOCKED") throw new ForbiddenException("Tu cuenta no puede enviar trabajos. Escribinos por el chat.");
-    const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null }, select: { id: true, status: true, number: true, urgent: true, measure: true, requestedSpecs: true } });
+    const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null }, select: { id: true, sectorId: true, status: true, number: true, urgent: true, measure: true, requestedSpecs: true } });
     if (!job) throw new NotFoundException("No encontramos ese pedido");
     if (job.status !== "CANCELLED") throw new ConflictException("Este pedido no está cancelado.");
 
@@ -199,7 +199,7 @@ export class AppJobsService {
       // D-151: al volver a pedir, el cliente elige si va normal o urgente (respetando horario y cupo).
       if (wantUrgent) {
         const meters = jobMeters({ measure: measure ?? job.measure, requestedSpecs: nextSpecs });
-        await this.urgency.assertForCustomer(tx, meters, { excludeJobId: job.id });
+        await this.urgency.assertForCustomer(tx, job.sectorId, meters, { excludeJobId: job.id });
       }
       const { count } = await tx.jobOrder.updateMany({
         where: { id: job.id, status: "CANCELLED" },
