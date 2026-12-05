@@ -1969,6 +1969,11 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Decisión**: se borran en producción todos los pedidos (con sus archivos registrados y su historial de estados), las conversaciones con sus mensajes, los mails salientes y el log de ingesta de mails. Quedan los clientes con sus mails, teléfonos y acceso a la app, los usuarios, los tableros, materiales, máquinas, configuraciones y el log de auditoría.
 - **Cuidados**: antes se guarda un `pg_dump` completo fuera de la carpeta del deploy. No se toca el estado de las casillas (`MailboxState.lastUid`), así los mails viejos no vuelven a entrar como pedidos nuevos. La numeración `VV-` sigue desde donde estaba, para que un mail viejo que nombra un pedido (D-121) no se pegue a uno nuevo con el mismo número. Los archivos en disco no se borran.
 
+### D-155 · 05/12/2026 · Ezequiel · editar el nombre de las máquinas
+- **Pedido**: poder cambiar el nombre de las máquinas desde Configuración (las sembradas se llaman "DTF 1", "DTF 2"…; I-10 sigue esperando los nombres reales).
+- **Decisión**: cada fila de Máquinas tiene "Editar nombre", que se edita en el lugar (Guardar o Cancelar, Esc cancela). Usa el `PATCH /admin/machines/:id` que ya existía: solo el dueño, sin nombres repetidos y queda en la auditoría. Los pedidos siguen asignados a la misma máquina con el nombre nuevo.
+- **Hecho el 05/12 (D-154)**: se borraron en producción todos los pedidos, conversaciones, mensajes, mails salientes y el log de ingesta, con backup previo en el VPS (`~/backups/pre-reset-20261205.dump`).
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

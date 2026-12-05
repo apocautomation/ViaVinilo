@@ -212,6 +212,19 @@ describe("Configuración: máquinas y motivos de error (D-067)", () => {
     expect((await prisma.machine.findUniqueOrThrow({ where: { id: created.body.id } })).active).toBe(false);
   });
 
+  it("D-155: el dueño cambia el nombre de una máquina; un nombre repetido no se acepta y queda auditado", async () => {
+    const a = await as("owner").post("/admin/machines", { name: "Plotter viejo", sectorIds: [dtfId] });
+    await as("owner").post("/admin/machines", { name: "Mimaki 1", sectorIds: [dtfId] });
+    expect((await as("owner").patch(`/admin/machines/${a.body.id}`, { name: "  Roland 64  " })).status).toBe(200);
+    expect((await prisma.machine.findUniqueOrThrow({ where: { id: a.body.id } })).name).toBe("Roland 64");
+    const dup = await as("owner").patch(`/admin/machines/${a.body.id}`, { name: "Mimaki 1" });
+    expect(dup.status).toBe(409);
+    expect(dup.body.message).toBe("Ya hay una máquina con ese nombre");
+    expect((await as("attention").patch(`/admin/machines/${a.body.id}`, { name: "Otra" })).status).toBe(403);
+    const audit = await prisma.auditLog.findFirst({ where: { entity: "Machine", entityId: a.body.id, action: "update" }, orderBy: { createdAt: "desc" } });
+    expect(audit?.after).toMatchObject({ name: "Roland 64" });
+  });
+
   it("D-067: el dueño agrega un motivo de error y aparece en el tablero; desactivado deja de aparecer", async () => {
     const created = await as("owner").post("/admin/error-reasons", { label: "Falta el fondo transparente" });
     expect(created.status).toBe(201);

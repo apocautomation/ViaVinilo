@@ -10,6 +10,7 @@ import { Badge, OwnerGate, PageHead, TableMessage } from "../ui";
 import { AccessFields, SectorChecks, useAccess, type SectorRef } from "./access-fields";
 import { BranchContactsPanel } from "./branch-contacts";
 import { FileCheckNoticesPanel } from "./file-check-notices";
+import { MachineName } from "./machine-name";
 import { UrgencyQuotaPanel } from "./urgency-quota";
 
 /**
@@ -208,6 +209,21 @@ export default function ConfiguracionPage() {
     }
   }
 
+  /** D-155: cambia el nombre de una máquina; devuelve si se guardó para cerrar la edición. */
+  async function renameMachine(id: string, name: string): Promise<boolean> {
+    setError("");
+    setNotice("");
+    try {
+      await api(`/admin/machines/${id}`, { method: "PATCH", body: JSON.stringify({ name }) });
+      setNotice("Nombre de la máquina guardado.");
+      await load();
+      return true;
+    } catch (e) {
+      setError(errorText(e));
+      return false;
+    }
+  }
+
   if (!isOwner) return <OwnerGate isOwner={isOwner} title="Configuración" denied="La configuración la maneja el dueño." />;
 
   return (
@@ -353,7 +369,9 @@ export default function ConfiguracionPage() {
                 <tbody>
                   {machines?.map((m) => (
                     <tr key={m.id}>
-                      <td className="cell-title">{m.name}</td>
+                      <td>
+                        <MachineName name={m.name} onRename={(name) => renameMachine(m.id, name)} />
+                      </td>
                       <td>{m.sectors.map((s) => s.name).join(", ") || <span className="muted">Ninguno</span>}</td>
                       <td className="num">{m.jobs}</td>
                       <td>
