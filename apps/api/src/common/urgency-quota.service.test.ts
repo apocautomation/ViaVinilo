@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { UrgencyQuotaService } from "./urgency-quota.service";
 
 type FakeJob = { id: string; sectorId?: string; measure: string | null; requestedSpecs?: unknown };
-type JobWhere = { id?: { not?: string }; OR?: [{ sectorId: string }, unknown] };
+type JobWhere = { id?: { not?: string }; sectorId?: string };
 
 const SECTORS: Record<string, { id: string; code: string; parent: { id: string; code: string } | null }> = {
   dtf: { id: "dtf", code: "DTF", parent: null },
@@ -21,13 +21,13 @@ function makeFakeDb(settingValue: unknown, jobs: FakeJob[]) {
       findUniqueOrThrow: vi.fn().mockImplementation(async ({ where }: { where: { id?: string; code?: string } }) => {
         const found = Object.values(SECTORS).find((s) => s.id === where.id || s.code === where.code);
         if (!found) throw new Error("not found");
-        return found;
+        return { id: found.id, code: found.code };
       }),
     },
     jobOrder: {
       findMany: vi.fn().mockImplementation(async (args?: { where?: JobWhere }) => {
         const excluded = args?.where?.id?.not;
-        const board = args?.where?.OR?.[0].sectorId;
+        const board = args?.where?.sectorId;
         return jobs.filter((j) => j.id !== excluded && (!board || (j.sectorId ?? "dtf") === board));
       }),
     },
@@ -93,10 +93,12 @@ describe("UrgencyQuotaService (D-151, D-153)", () => {
     ]);
   });
 
-  it("D-153: un sub-servicio usa el cupo del tablero que lo contiene", async () => {
-    const db = makeFakeDb({ maxMeters: 60, bySector: { GRAN_FORMATO: 5, LATEX: 1 } }, []);
+  it("D-156: cada servicio de Gran Formato tiene su cupo y solo cuenta sus urgentes", async () => {
+    const db = makeFakeDb({ maxMeters: 60, bySector: { GRAN_FORMATO: 5, LATEX: 1 } }, [{ id: "g1", sectorId: "gf", measure: "100 x 400 cm" }]);
     const svc = new UrgencyQuotaService(db as never);
-    expect(await svc.boardOf({ id: "latex" })).toEqual({ id: "gf", code: "GRAN_FORMATO" });
-    await expect(svc.assertForStaff(db as never, "latex", 4)).resolves.toBeUndefined();
+    expect(await svc.boardOf({ id: "latex" })).toEqual({ id: "latex", code: "LATEX" });
+    // Los 4 m de Gran Formato no le sacan lugar a Látex, que tiene 1 m propio.
+    await expect(svc.assertForStaff(db as never, "latex", 1)).resolves.toBeUndefined();
+    await expect(svc.assertForStaff(db as never, "latex", 1.5)).rejects.toThrow(ConflictException);
   });
 });

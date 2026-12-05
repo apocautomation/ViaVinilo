@@ -1974,6 +1974,11 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Decisión**: cada fila de Máquinas tiene "Editar nombre", que se edita en el lugar (Guardar o Cancelar, Esc cancela). Usa el `PATCH /admin/machines/:id` que ya existía: solo el dueño, sin nombres repetidos y queda en la auditoría. Los pedidos siguen asignados a la misma máquina con el nombre nuevo.
 - **Hecho el 05/12 (D-154)**: se borraron en producción todos los pedidos, conversaciones, mensajes, mails salientes y el log de ingesta, con backup previo en el VPS (`~/backups/pre-reset-20261205.dump`).
 
+### D-156 · 05/12/2026 · Ezequiel · cupo de urgencia propio para cada servicio · cambia D-153
+- **Pedido**: que el cupo quede configurable por servicio o tablero, con 60 m de arranque en cada uno y que lo editen si quieren. Después: separar también los servicios de Gran Formato.
+- **Decisión**: cada servicio tiene su cupo y solo cuenta sus propios urgentes, también Látex, Ecosolvente, UV rollo a rollo, UV rígidos y Cortes, que antes compartían el de Gran Formato. La tabla de Configuración → Tableros y máquinas lista todos los servicios. En Inicio, con Gran Formato elegido se ve la suma de Gran Formato y sus servicios.
+- **Carga inicial**: 60 m en cada servicio, cargados en producción el 05/12 (queda en la auditoría). El general sigue en 60 para un servicio nuevo que no tenga número.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
