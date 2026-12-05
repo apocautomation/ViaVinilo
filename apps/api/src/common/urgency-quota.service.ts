@@ -10,6 +10,7 @@ import {
   formatMeters,
   jobMeters,
   parseUrgencyQuotaSetting,
+  quotaForSector,
   quotaLeft,
   roundMeters,
   URGENCY_FREE_STATUSES,
@@ -26,9 +27,15 @@ const URGENCY_LOCK_ID = 151_001;
 
 type Db = PrismaService | Prisma.TransactionClient;
 
+/** Tablero que lleva el cupo: el sector, o el tablero del que es sub-servicio (D-082). */
+export interface QuotaBoard {
+  id: string;
+  code: string;
+}
+
 /**
- * Cupo global de urgencia en metros en curso (D-151).
- * Un pedido ocupa cupo mientras urgent=true, deletedAt=null y no pasó a READY, DELIVERED ni CANCELLED.
+ * Cupo de urgencia en metros en curso, por tablero (D-151, D-153).
+ * Un pedido ocupa cupo de su tablero mientras urgent=true, deletedAt=null y no pasó a READY, DELIVERED ni CANCELLED.
  */
 @Injectable()
 export class UrgencyQuotaService {
@@ -39,12 +46,22 @@ export class UrgencyQuotaService {
     return parseUrgencyQuotaSetting(row?.value);
   }
 
-  async usedMeters(db: Db = this.prisma, excludeJobId?: string): Promise<number> {
+  /** El tablero de un sector, buscado por id o por código. */
+  async boardOf(where: { id: string } | { code: string }, db: Db = this.prisma): Promise<QuotaBoard> {
+    const sector = await db.sector.findUniqueOrThrow({
+      where,
+      select: { id: true, code: true, parent: { select: { id: true, code: true } } },
+    });
+    return sector.parent ?? { id: sector.id, code: sector.code };
+  }
+
+  async usedMeters(board: QuotaBoard, db: Db = this.prisma, excludeJobId?: string): Promise<number> {
     const rows = await db.jobOrder.findMany({
       where: {
         urgent: true,
         deletedAt: null,
         status: { notIn: [...URGENCY_FREE_STATUSES] },
+        OR: [{ sectorId: board.id }, { sector: { parentId: board.id } }],
         ...(excludeJobId ? { id: { not: excludeJobId } } : {}),
       },
       select: { measure: true, requestedSpecs: true },
@@ -53,12 +70,27 @@ export class UrgencyQuotaService {
     return roundMeters(total);
   }
 
+  /** Cupo vigente del tablero y cuánto queda (D-153). */
   async snapshot(
+    board: QuotaBoard,
     now = new Date(),
     db: Db = this.prisma,
   ): Promise<{ setting: UrgencyQuotaSetting; availability: UrgencyAvailability }> {
-    const [setting, used] = await Promise.all([this.readSetting(db), this.usedMeters(db)]);
+    const [all, used] = await Promise.all([this.readSetting(db), this.usedMeters(board, db)]);
+    const setting = quotaForSector(all, board.code);
     return { setting, availability: urgencyAvailability(setting, used, now) };
+  }
+
+  /** Cupo y consumo de cada tablero, para el inicio y la configuración (D-153). */
+  async perBoard(boards: (QuotaBoard & { name: string })[], db: Db = this.prisma) {
+    const all = await this.readSetting(db);
+    return Promise.all(
+      boards.map(async (b) => {
+        const used = await this.usedMeters(b, db);
+        const maxMeters = quotaForSector(all, b.code).maxMeters;
+        return { code: b.code, name: b.name, own: all.bySector[b.code] ?? null, maxMeters, usedMeters: used, leftMeters: quotaLeft({ maxMeters }, used) };
+      }),
+    );
   }
 
   private async lock(tx: Prisma.TransactionClient): Promise<void> {
@@ -78,11 +110,14 @@ export class UrgencyQuotaService {
    */
   async assertForCustomer(
     tx: Prisma.TransactionClient,
+    sectorId: string,
     requestedMeters: number | null,
     opts: { excludeJobId?: string; checkHours?: boolean; now?: Date } = {},
   ): Promise<void> {
     await this.lock(tx);
-    const [setting, used] = await Promise.all([this.readSetting(tx), this.usedMeters(tx, opts.excludeJobId)]);
+    const board = await this.boardOf({ id: sectorId }, tx);
+    const [all, used] = await Promise.all([this.readSetting(tx), this.usedMeters(board, tx, opts.excludeJobId)]);
+    const setting = quotaForSector(all, board.code);
     const avail = urgencyAvailability(setting, used, opts.now ?? new Date());
     const closedOrOff = setting.maxMeters <= 0 || ((opts.checkHours ?? true) && avail.reason === "closed");
     if (closedOrOff) throw new ConflictException(avail.message ?? URGENCY_FULL_MESSAGE);
@@ -100,6 +135,7 @@ export class UrgencyQuotaService {
    */
   async assertForStaff(
     tx: Prisma.TransactionClient,
+    sectorId: string,
     requestedMeters: number | null,
     opts: { excludeJobId?: string } = {},
   ): Promise<void> {
@@ -107,16 +143,18 @@ export class UrgencyQuotaService {
     if (requestedMeters === null || requestedMeters <= 0) {
       throw new UnprocessableEntityException("Cargá la medida del pedido antes de marcarlo como urgente");
     }
-    const [setting, used] = await Promise.all([this.readSetting(tx), this.usedMeters(tx, opts.excludeJobId)]);
+    const board = await this.boardOf({ id: sectorId }, tx);
+    const [all, used] = await Promise.all([this.readSetting(tx), this.usedMeters(board, tx, opts.excludeJobId)]);
+    const setting = quotaForSector(all, board.code);
     if (setting.maxMeters <= 0) {
       throw new ConflictException(
-        "El cupo de urgencia está en 0. Para marcar pedidos urgentes, configurá un cupo en Configuración → Tableros y máquinas.",
+        "El cupo de urgencia de este sector está en 0. Para marcar pedidos urgentes, configurá un cupo en Configuración → Tableros y máquinas.",
       );
     }
     const left = quotaLeft(setting, used);
     if (!fitsUrgencyQuota({ available: left > 0, leftMeters: left }, requestedMeters)) {
       throw new ConflictException(
-        `No alcanza el cupo de urgencia (${formatMeters(used)} de ${formatMeters(setting.maxMeters)} m en curso; este pedido suma ${formatMeters(requestedMeters)} m). Para habilitarlo, ampliá el cupo en Configuración → Tableros y máquinas.`,
+        `No alcanza el cupo de urgencia del sector (${formatMeters(used)} de ${formatMeters(setting.maxMeters)} m en curso; este pedido suma ${formatMeters(requestedMeters)} m). Para habilitarlo, ampliá el cupo en Configuración → Tableros y máquinas.`,
       );
     }
   }

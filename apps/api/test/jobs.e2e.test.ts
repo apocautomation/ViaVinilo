@@ -664,11 +664,11 @@ describe("cambios de estado", () => {
     expect(back.body.status).toBe("RECEIVED");
   });
 
-  it("recorrido completo de Sublimación: pasa por calandra; al entregar corre la retención (D-015)", async () => {
+  it("D-152: recorrido completo de Sublimación sin calandra; al entregar corre la retención (D-015)", async () => {
     const job = await newJob("SUBLIMACION");
-    const steps: [string, object?][] = [
-      ["QUOTED", { quotedAmount: "5000" }], ["PRINTED"], ["CALENDERING"], ["READY"], ["DELIVERED"],
-    ];
+    expect((await http("owner").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "5000" })).status).toBe(200);
+    expect((await http("owner").post(`/jobs/${job.id}/transition`, { to: "PRINTED" })).status).toBe(422);
+    const steps: [string, object?][] = [["READY"], ["DELIVERED"]];
     for (const [to, extra] of steps) {
       const res = await http("owner").post(`/jobs/${job.id}/transition`, { to, ...extra });
       expect(res.status, `pasar a ${to}`).toBe(200);
@@ -676,6 +676,9 @@ describe("cambios de estado", () => {
     const row = await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } });
     expect(row.deliveredAt).not.toBeNull();
     const board = await http("owner").get("/jobs/board?sector=SUBLIMACION");
+    const labels = board.body.columns.map((c: { label: string }) => c.label);
+    expect(labels).toContain("Impreso, listo para retirar");
+    expect(labels).not.toContain("En proceso de calandra");
     const delivered = board.body.columns.find((c: { status: string }) => c.status === "DELIVERED");
     expect(delivered.cards.map((c: { id: string }) => c.id)).toContain(job.id);
     const closed = await http("owner").post(`/jobs/${job.id}/transition`, { to: "CANCELLED", note: "x" });

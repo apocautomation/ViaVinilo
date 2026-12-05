@@ -11,6 +11,8 @@ import { Prisma, type JobStatus } from "@prisma/client";
 import {
   JOB_STATUS_LABELS,
   allowedTransitions,
+  skipDepositTarget,
+  stageLabel,
   checkTransition,
   formatJobCode,
   formatJobNumber,
@@ -142,7 +144,8 @@ export class JobsService {
 
   /** `readOnly`: la sucursal consulta sin acciones (D-133). */
   private toCard(row: CardRow, sequence: JobStatus[], sameMaterial: Map<string, number>, readOnly: boolean) {
-    const allowed = readOnly ? { next: null, other: [] } : allowedTransitions({ sequence, status: row.status, depositRequired: row.depositRequired });
+    const ctx = { sequence, status: row.status, depositRequired: row.depositRequired };
+    const allowed = readOnly ? { next: null, other: [] } : allowedTransitions(ctx);
     const name = [row.customer.firstName, row.customer.lastName].filter(Boolean).join(" ");
     return {
       id: row.id,
@@ -151,7 +154,7 @@ export class JobsService {
       /** Código en el ERP (D-109): "SET-000002" con la opción elegida; si no, el VV-. */
       code: formatJobCode(row.number, row.variant?.code),
       status: row.status,
-      statusLabel: JOB_STATUS_LABELS[row.status],
+      statusLabel: stageLabel(row.sector.code, row.status),
       customer: { id: row.customer.id, number: row.customer.customerNumber, name: name || null },
       description: row.description,
       measure: row.measure,
@@ -181,6 +184,7 @@ export class JobsService {
       updatedAt: row.updatedAt,
       next: allowed.next,
       other: allowed.other,
+      skipDepositTo: readOnly ? null : skipDepositTarget(ctx),
     };
   }
 
@@ -352,12 +356,8 @@ export class JobsService {
       };
     }
 
-    const { setting: urgencySetting, availability: urgencyAvail } = await this.urgency.snapshot();
-    const urgency = {
-      maxMeters: urgencySetting.maxMeters,
-      usedMeters: urgencyAvail.usedMeters,
-      leftMeters: urgencyAvail.leftMeters,
-    };
+    // D-153: cada tablero tiene su cupo; el inicio muestra el de los tableros que se ven.
+    const urgency = await this.urgency.perBoard(visible);
 
     return { from: fromDay, to: toDay, period: { entered, delivered }, now, urgency, perBoard, canSeeAmounts, amounts, conversations };
   }
@@ -557,7 +557,7 @@ export class JobsService {
             column(AWAITING_DEPOSIT_COLUMN, "Esperando seña", own.filter(waiting)),
           ];
         }
-        return [column(status, JOB_STATUS_LABELS[status], own)];
+        return [column(status, stageLabel(sector.code, status), own)];
       }),
       version: await this.version(sector.id),
       readOnly,
@@ -882,7 +882,7 @@ export class JobsService {
     if (job.urgent !== urgent) {
       const meters = jobMeters(job);
       await this.prisma.$transaction(async (tx) => {
-        if (urgent) await this.urgency.assertForStaff(tx, meters, { excludeJobId: id });
+        if (urgent) await this.urgency.assertForStaff(tx, job.sectorId, meters, { excludeJobId: id });
         await tx.jobOrder.update({ where: { id }, data: { urgent } });
         await tx.jobEvent.create({
           data: {

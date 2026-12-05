@@ -113,7 +113,7 @@ export function useOrderPanel({
     e.preventDefault();
     if (!job) return;
     const form = new FormData(e.currentTarget);
-    const intent = formIntent(mode, (name) => String(form.get(name) || "").trim(), job.next);
+    const intent = formIntent(mode, (name) => String(form.get(name) || "").trim(), job.skipDepositTo);
     if (intent.kind === "invalid") setError(intent.message);
     else if (intent.kind === "move") void move(intent.body);
     else if (intent.kind === "delete") remove(intent.reason);

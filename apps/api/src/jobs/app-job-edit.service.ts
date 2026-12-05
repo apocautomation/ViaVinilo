@@ -83,7 +83,7 @@ export class AppJobEditService {
       // D-151: si el pedido es urgente y el cambio agranda los metros/copias, se valida contra el cupo en curso.
       if (changesMeters) {
         const nextMeters = jobMeters({ measure: plan.measure ?? job.measure, requestedSpecs: updatedSpecs });
-        await this.urgency.assertForCustomer(tx, nextMeters, { excludeJobId: job.id, checkHours: false });
+        await this.urgency.assertForCustomer(tx, job.sectorId, nextMeters, { excludeJobId: job.id, checkHours: false });
       }
       // Solo si sigue en el mismo estado: si el taller lo movió mientras tanto, gana el taller.
       const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: job.status }, data: jobUpdate(updatedSpecs, plan, variant?.id ?? null) });

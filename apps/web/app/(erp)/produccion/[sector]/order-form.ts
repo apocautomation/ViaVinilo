@@ -45,25 +45,20 @@ function quoteIntent(text: FieldReader): FormIntent {
 
 const optionalNote = (text: FieldReader) => text("note") || undefined;
 
-const INTENTS: Record<PanelMode, (text: FieldReader, next: JobStatus | null) => FormIntent> = {
+const INTENTS: Record<PanelMode, (text: FieldReader, skipDepositTo: JobStatus | null) => FormIntent> = {
   quote: quoteIntent,
   error: (text) =>
     text("reason") ? { kind: "move", body: { to: "FILE_ERROR", reasonId: text("reason"), note: optionalNote(text) } } : { kind: "invalid", message: "Elegí el motivo del error." },
   cancel: (text) => ({ kind: "move", body: { to: "CANCELLED", note: text("note") } }),
-  // Imprimir sin seña saltea "Seña recibida"; sin paso siguiente no hay a dónde forzar.
-  force: (text, next) =>
-    next
-      ? {
-          kind: "move",
-          body: { to: next === "DEPOSIT_RECEIVED" ? "PRINTED" : next, force: true, note: optionalNote(text) },
-        }
-      : { kind: "none" },
+  // Imprimir sin seña saltea "Seña recibida" y va al paso que le sigue en ese tablero (D-152).
+  force: (text, skipDepositTo) =>
+    skipDepositTo ? { kind: "move", body: { to: skipDepositTo, force: true, note: optionalNote(text) } } : { kind: "none" },
   // D-088: al eliminar no queda pedido que mostrar.
   delete: (text) => ({ kind: "delete", reason: text("note") }),
   view: () => ({ kind: "none" }),
 };
 
-/** Traduce el formulario de cada modo al pedido a la API. `next` es el paso siguiente del pedido. */
-export function formIntent(mode: PanelMode, text: FieldReader, next: JobStatus | null): FormIntent {
-  return INTENTS[mode](text, next);
+/** Traduce el formulario de cada modo al pedido a la API. `skipDepositTo`: a dónde lleva imprimir sin seña. */
+export function formIntent(mode: PanelMode, text: FieldReader, skipDepositTo: JobStatus | null): FormIntent {
+  return INTENTS[mode](text, skipDepositTo);
 }

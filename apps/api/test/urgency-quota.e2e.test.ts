@@ -102,7 +102,7 @@ describe("cupo de urgencia en curso (D-151)", () => {
   it("D-151: el dueño cambia el cupo y el horario; producción solo lo lee y queda auditado", async () => {
     const initial = await asUser("production").get("/settings/urgency-quota");
     expect(initial.status).toBe(200);
-    expect(initial.body).toMatchObject({ maxMeters: 20, usedMeters: 0, leftMeters: 20 });
+    expect(initial.body).toMatchObject({ maxMeters: 20, bySector: {}, boards: [{ code: "DTF", own: null, maxMeters: 20, usedMeters: 0, leftMeters: 20 }] });
 
     const denied = await asUser("production").put("/settings/urgency-quota", { maxMeters: 5 });
     expect(denied.status).toBe(403);
@@ -145,23 +145,32 @@ describe("cupo de urgencia en curso (D-151)", () => {
       ],
     });
 
-    const appState = await asUser("ana").get("/app/urgency");
+    const appState = await asUser("ana").get("/app/urgency?sector=DTF");
     expect(appState.status).toBe(200);
     expect(appState.body).toMatchObject({ available: true, leftMeters: 3.5 });
 
     const summary = await asUser("owner").get("/jobs/summary");
     expect(summary.status).toBe(200);
-    expect(summary.body.urgency).toEqual({ maxMeters: 5, usedMeters: 1.5, leftMeters: 3.5 });
+    expect(summary.body.urgency).toEqual([{ code: "DTF", name: expect.any(String), own: null, maxMeters: 5, usedMeters: 1.5, leftMeters: 3.5 }]);
 
     // Al pasar el activo a READY, libera los 1,5 m.
     await prisma.jobOrder.update({ where: { id: active.id }, data: { status: "READY" } });
-    const freed = await asUser("ana").get("/app/urgency");
+    const freed = await asUser("ana").get("/app/urgency?sector=DTF");
     expect(freed.body).toMatchObject({ available: true, leftMeters: 5 });
+  });
+
+  it("D-153: el cupo propio del sector manda sobre el general; la app pregunta por el servicio elegido", async () => {
+    const saved = await asUser("owner").put("/settings/urgency-quota", { maxMeters: 50, bySector: { DTF: "1", OTRO: "" } });
+    expect(saved.body.bySector).toEqual({ DTF: 1 });
+    expect(saved.body.boards).toEqual([expect.objectContaining({ code: "DTF", own: 1, maxMeters: 1 })]);
+    expect((await asUser("ana").get("/app/urgency?sector=DTF")).body).toMatchObject({ available: true, leftMeters: 1 });
+    expect((await asUser("ana").get("/app/urgency")).status).toBe(400);
+    expect((await asUser("ana").get("/app/urgency?sector=NOEXISTE")).status).toBe(404);
   });
 
   it("D-151: sin cupo o con cupo en 0, la app no puede crear un urgente", async () => {
     await asUser("owner").put("/settings/urgency-quota", { maxMeters: 0 });
-    expect((await asUser("ana").get("/app/urgency")).body).toMatchObject({ available: false, reason: "disabled", leftMeters: 0 });
+    expect((await asUser("ana").get("/app/urgency?sector=DTF")).body).toMatchObject({ available: false, reason: "disabled", leftMeters: 0 });
     expect((await uploadJob("ana", { widthCm: 58, heightCm: 50, copies: 1, urgent: true })).status).toBe(409);
 
     // Como Normal sí puede entrar aunque el cupo de urgencia esté en 0.

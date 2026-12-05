@@ -25,7 +25,7 @@ export default function PedidoPage() {
   const [measure, setMeasure] = useState("");
   const [note, setNote] = useState("");
   const [reorderUrgent, setReorderUrgent] = useState(false);
-  const { availability: urgency, refresh: refreshUrgency } = useUrgencyAvailability(reordering);
+  const { availability: urgency, refresh: refreshUrgency } = useUrgencyAvailability(o?.sectorCode, reordering);
   const [sending, setSending] = useState(false);
   const [editing, setEditing] = useState(false);
   const [edited, setEdited] = useState("");

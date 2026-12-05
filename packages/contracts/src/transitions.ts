@@ -27,8 +27,11 @@ export interface AllowedTransitions {
 }
 
 const TERMINAL: JobStatus[] = ["DELIVERED", "CANCELLED"];
-/** Hasta acá se puede detectar un error en el archivo: después ya está impreso. */
-const ERROR_BEFORE: JobStatus = "PRINTED";
+/**
+ * Desde el primero de estos pasos el trabajo ya está impreso y no se puede marcar error de archivo.
+ * D-152: Sublimación no tiene "Impreso"; ahí el corte es "listo para retirar".
+ */
+const PRINTED_OR_LATER: readonly JobStatus[] = ["PRINTED", "CALENDERING", "READY", "DELIVERED"];
 
 function nextInSequence(ctx: TransitionContext): JobStatus | null {
   const steps = ctx.sequence.filter((s) => s !== "DEPOSIT_RECEIVED" || ctx.depositRequired);
@@ -46,10 +49,19 @@ export function allowedTransitions(ctx: TransitionContext): AllowedTransitions {
 
   const other: JobStatus[] = [];
   const pos = sequence.indexOf(status);
-  const errorLimit = sequence.indexOf(ERROR_BEFORE);
+  const errorLimit = sequence.findIndex((s) => PRINTED_OR_LATER.includes(s));
   if (pos !== -1 && (errorLimit === -1 || pos < errorLimit)) other.push("FILE_ERROR");
   other.push("CANCELLED");
   return { next: nextInSequence(ctx), other };
+}
+
+/**
+ * A dónde lleva "Imprimir sin seña" (R-JOB-3): el paso que sigue a la seña en ese tablero (D-152).
+ * Null si el pedido no está esperando la seña.
+ */
+export function skipDepositTarget(ctx: TransitionContext): JobStatus | null {
+  if (!ctx.depositRequired || allowedTransitions(ctx).next !== "DEPOSIT_RECEIVED") return null;
+  return nextInSequence({ ...ctx, depositRequired: false });
 }
 
 export type TransitionCheck =
@@ -64,10 +76,7 @@ export function checkTransition(ctx: TransitionContext, to: JobStatus, force = f
   if (allowed.next === to || allowed.other.includes(to)) return { ok: true, skipsDeposit: false };
 
   // R-JOB-3: el dueño puede imprimir sin la seña registrada.
-  if (force && ctx.depositRequired && ctx.status !== "DEPOSIT_RECEIVED") {
-    const withoutDeposit = nextInSequence({ ...ctx, depositRequired: false });
-    if (withoutDeposit === to && allowed.next === "DEPOSIT_RECEIVED") return { ok: true, skipsDeposit: true };
-  }
+  if (force && skipDepositTarget(ctx) === to) return { ok: true, skipsDeposit: true };
 
   if (ctx.depositRequired && allowed.next === "DEPOSIT_RECEIVED" && to !== "DEPOSIT_RECEIVED") {
     return { ok: false, reason: "Primero hay que registrar la seña" };

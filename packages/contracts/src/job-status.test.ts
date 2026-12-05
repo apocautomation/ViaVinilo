@@ -33,23 +33,24 @@ describe("estados de la orden", () => {
     }
   });
 
-  it("D-013: Seña recibida va después de Cotizado y antes de Impreso en todos los sectores", () => {
+  it("D-013: Seña recibida va después de Cotizado y antes de imprimir en todos los sectores", () => {
     for (const code of SECTOR_CODES) {
       const seq = DEFAULT_SECTOR_SEQUENCES[code];
       const quoted = seq.indexOf("QUOTED");
       const deposit = seq.indexOf("DEPOSIT_RECEIVED");
-      const printed = seq.indexOf("PRINTED");
+      // D-152: en Sublimación lo que sigue a la seña es "Impreso, listo para retirar" (READY).
+      const printed = seq.indexOf(code === "SUBLIMACION" ? "READY" : "PRINTED");
       expect(quoted).toBeGreaterThanOrEqual(0);
       expect(deposit).toBe(quoted + 1);
       expect(printed).toBe(deposit + 1);
     }
   });
 
-  it("la calandra solo existe en Sublimación y Calandrado, después de Impreso", () => {
+  it("D-152: la calandra solo existe en Calandrado, después de Impreso", () => {
     for (const code of SECTOR_CODES) {
       const seq = DEFAULT_SECTOR_SEQUENCES[code];
       const hasCalender = seq.includes("CALENDERING");
-      expect(hasCalender).toBe(code === "SUBLIMACION" || code === "CALANDRADO");
+      expect(hasCalender).toBe(code === "CALANDRADO");
       if (hasCalender) {
         expect(seq.indexOf("CALENDERING")).toBe(seq.indexOf("PRINTED") + 1);
       }

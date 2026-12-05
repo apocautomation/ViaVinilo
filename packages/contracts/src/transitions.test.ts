@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SECTOR_SEQUENCES } from "./job-status";
-import { allowedTransitions, checkTransition, transitionSchema } from "./transitions";
+import { DEFAULT_SECTOR_SEQUENCES, stageLabel } from "./job-status";
+import { allowedTransitions, checkTransition, skipDepositTarget, transitionSchema } from "./transitions";
 
 const dtf = DEFAULT_SECTOR_SEQUENCES.DTF;
 const subli = DEFAULT_SECTOR_SEQUENCES.SUBLIMACION;
+const calandra = DEFAULT_SECTOR_SEQUENCES.CALANDRADO;
 
 describe("transiciones de estado", () => {
   it("actualización §2.4: se avanza de a un paso y no se puede saltear", () => {
@@ -32,9 +33,30 @@ describe("transiciones de estado", () => {
     expect(checkTransition({ ...ctx, status: "RECEIVED" }, "PRINTED", true).ok).toBe(false);
   });
 
-  it("Sublimación pasa por calandra después de Impreso", () => {
-    expect(allowedTransitions({ sequence: subli, status: "PRINTED", depositRequired: false }).next).toBe("CALENDERING");
+  it("Calandrado pasa por calandra después de Impreso", () => {
+    expect(allowedTransitions({ sequence: calandra, status: "PRINTED", depositRequired: false }).next).toBe("CALENDERING");
     expect(allowedTransitions({ sequence: dtf, status: "PRINTED", depositRequired: false }).next).toBe("READY");
+  });
+
+  it("D-152: en Sublimación se pasa de la seña a 'Impreso, listo para retirar', sin calandra", () => {
+    expect(subli).toEqual(["RECEIVED", "QUOTED", "DEPOSIT_RECEIVED", "READY", "DELIVERED"]);
+    expect(allowedTransitions({ sequence: subli, status: "DEPOSIT_RECEIVED", depositRequired: true }).next).toBe("READY");
+    expect(allowedTransitions({ sequence: subli, status: "QUOTED", depositRequired: false }).next).toBe("READY");
+    expect(stageLabel("SUBLIMACION", "READY")).toBe("Impreso, listo para retirar");
+    expect(stageLabel("DTF", "READY")).toBe("Terminado, listo para retirar");
+  });
+
+  it("D-152: el error de archivo se corta al imprimir aunque el tablero no tenga el paso 'Impreso'", () => {
+    expect(allowedTransitions({ sequence: subli, status: "QUOTED", depositRequired: false }).other).toContain("FILE_ERROR");
+    expect(allowedTransitions({ sequence: subli, status: "READY", depositRequired: false }).other).not.toContain("FILE_ERROR");
+  });
+
+  it("R-JOB-3 / D-152: imprimir sin seña lleva al paso que sigue a la seña en cada tablero", () => {
+    expect(skipDepositTarget({ sequence: dtf, status: "QUOTED", depositRequired: true })).toBe("PRINTED");
+    expect(skipDepositTarget({ sequence: subli, status: "QUOTED", depositRequired: true })).toBe("READY");
+    expect(checkTransition({ sequence: subli, status: "QUOTED", depositRequired: true }, "READY", true)).toEqual({ ok: true, skipsDeposit: true });
+    expect(skipDepositTarget({ sequence: dtf, status: "RECEIVED", depositRequired: true })).toBeNull();
+    expect(skipDepositTarget({ sequence: dtf, status: "QUOTED", depositRequired: false })).toBeNull();
   });
 
   it("el error de archivo se marca antes de imprimir y vuelve a 'Archivo recibido'", () => {

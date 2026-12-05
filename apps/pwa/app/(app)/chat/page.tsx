@@ -50,7 +50,6 @@ function SendFile({ onClose, onSent, initialJob }: { onClose: () => void; onSent
   const targetOrder = orders.find((o) => o.id === jobId);
   const [measure, setMeasure] = useState<MeasureDraft>({ width: "", height: "", unit: "cm", copies: "1" });
   const [urgent, setUrgent] = useState(false);
-  const { availability, refresh: refreshUrgency } = useUrgencyAvailability(kind === "job" && jobId === null);
   const [note, setNote] = useState("");
   /** D-083: dónde lo retira. Se propone la sucursal del servicio y el cliente la puede cambiar. */
   const [pickup, setPickup] = useState<PickupBranch | null>(null);
@@ -62,6 +61,7 @@ function SendFile({ onClose, onSent, initialJob }: { onClose: () => void; onSent
   const service = help.SERVICES.find((s) => s.id === serviceId);
   const extra = useExtraBoards();
   const sectorCode = sectorCodeFor(serviceId, extra);
+  const { availability, refresh: refreshUrgency } = useUrgencyAvailability(sectorCode, kind === "job" && jobId === null);
   const { widthCm, heightCm, measureOk, copiesOk, meters } = parseMeasureInputs(measure);
 
   async function send(e: FormEvent) {

@@ -24,12 +24,22 @@ interface Summary {
   to: string;
   period: { entered: number; delivered: number };
   now: Counts;
-  urgency: { maxMeters: number; usedMeters: number; leftMeters: number };
+  /** D-153: cupo de urgencia de cada tablero que se ve. */
+  urgency: { code: string; name: string; maxMeters: number; usedMeters: number }[];
   perBoard: ({ code: string; name: string } & Counts)[];
   canSeeAmounts: boolean;
   amounts: { quoted: string; quotedCount: number; delivered: string; deposits: string } | null;
   conversations: { unread: number; latest: { id: string; name: string; preview: string | null; at: string | null; unread: number }[] } | null;
 }
+/** D-153: con un sector elegido, su cupo; con todos, la suma de los cupos de cada sector. */
+function urgencyKpi(boards: Summary["urgency"]): { value: string; foot: string } {
+  const max = boards.reduce((sum, b) => sum + b.maxMeters, 0);
+  const used = boards.reduce((sum, b) => sum + b.usedMeters, 0);
+  if (max === 0) return { value: "Apagado", foot: "cupo en 0" };
+  const foot = boards.length === 1 ? `cupo de ${boards[0]!.name} · se libera al pasar a Listo` : "suma de los sectores · elegí uno para ver el suyo";
+  return { value: `${formatMeters(used)} de ${formatMeters(max)} m`, foot };
+}
+
 interface LateJob {
   id: string;
   number: string;
@@ -118,6 +128,7 @@ export default function InicioPage() {
   const periodLabel = data ? (data.from === data.to ? showDay(data.from) : `${showDay(data.from)} al ${showDay(data.to)}`) : "";
   const totalOf = (c: Counts) => c.toQuote + c.fileError + c.waitingDeposit + c.inProduction + c.ready;
   const max = Math.max(1, ...(data?.perBoard.map(totalOf) ?? []));
+  const urgency = data ? urgencyKpi(data.urgency) : null;
 
   return (
     <div className="page">
@@ -156,15 +167,9 @@ export default function InicioPage() {
         <Kpi label="Demorados" value={String(lateTotal)} icon={AlertTriangle} foot={`más de ${lateHours} h en el mismo paso`} />
         <Kpi
           label="Urgencia en curso"
-          value={
-            data
-              ? data.urgency.maxMeters > 0
-                ? `${formatMeters(data.urgency.usedMeters)} de ${formatMeters(data.urgency.maxMeters)} m`
-                : "Apagado"
-              : "…"
-          }
+          value={urgency?.value ?? "…"}
           icon={Flame}
-          foot={data && data.urgency.maxMeters === 0 ? "cupo en 0" : "se libera al pasar a Listo"}
+          foot={urgency?.foot ?? ""}
         />
       </div>
 

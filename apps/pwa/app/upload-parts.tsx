@@ -110,11 +110,18 @@ export function UploadProgress({ progress }: { progress: number | null }) {
   );
 }
 
-/** Consulta si hay cupo y horario para pedir el servicio de urgencia (D-151). */
-export function useUrgencyAvailability(enabled = true) {
+/**
+ * Consulta si hay cupo y horario para pedir el servicio de urgencia (D-151) en el sector elegido (D-153).
+ * Sin sector todavía no hay nada que consultar.
+ */
+export function useUrgencyAvailability(sectorCode: string | null | undefined, enabled = true) {
   const [availability, setAvailability] = useState<AppUrgencyState | null>(null);
   const refresh = useCallback(() => {
-    api<AppUrgencyState>("/app/urgency")
+    if (!sectorCode) {
+      setAvailability(null);
+      return;
+    }
+    api<AppUrgencyState>(`/app/urgency?sector=${encodeURIComponent(sectorCode)}`)
       .then(setAvailability)
       .catch(() =>
         setAvailability({
@@ -125,7 +132,7 @@ export function useUrgencyAvailability(enabled = true) {
           message: "No pudimos consultar el cupo de urgencia. Probá de nuevo o mandalo como Normal.",
         }),
       );
-  }, []);
+  }, [sectorCode]);
 
   useEffect(() => {
     if (enabled) refresh();

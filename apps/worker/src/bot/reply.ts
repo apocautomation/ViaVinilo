@@ -251,7 +251,8 @@ export async function processBotReplies(
     const [notices, contacts, urgency] = await Promise.all([
       noticesOn(prisma),
       branchContacts(prisma),
-      readUrgencyAvailability(prisma, now()),
+      // D-153: el cupo es por tablero; el bot responde por el del último pedido. Sin pedidos, el texto de ayuda.
+      jobs[0] ? readUrgencyAvailability(prisma, { code: jobs[0].sector.code }, now()) : Promise.resolve(undefined),
     ]);
     const alreadyTalking = history.some((m) => m.direction === "OUT");
     const botJobs = jobs.map((j) => ({
