@@ -102,8 +102,12 @@ Para actualizar el VPS, desde la raíz del repo y con la clave SSH del proyecto:
 
 ```bash
 git archive HEAD | ssh deploy@<vps> "cd /srv/viavinilo && tar -xf -"
-ssh deploy@<vps> "cd /srv/viavinilo && docker compose -f deploy/docker-compose.prod.yml build api && docker compose -f deploy/docker-compose.prod.yml up -d"
+ssh deploy@<vps> "cd /srv/viavinilo && sh deploy/deploy.sh api web worker pwa"
 ```
+
+`deploy.sh` compila y levanta los servicios que se le pasan y después borra las imágenes viejas sin etiqueta y la caché de build de más de un día (D-163).
+
+- **Disco:** los archivos de pedidos viven en el volumen `storage`. Todas las noches, a las 03:30, el worker borra los de pedidos entregados hace más de 30 días (D-015) y los que no usa ningún pedido, mensaje ni mail (D-163). Para ver qué borraría sin esperar: `docker compose -f deploy/docker-compose.prod.yml exec worker node dist/purge-orphans.js --dry-run`.
 
 - **Secretos:** solo en `deploy/.env` del VPS. La plantilla es `deploy/.env.prod.example`.
 - **Caddy:** si cambia `deploy/Caddyfile`, copiarlo a `/etc/caddy/Caddyfile` y hacer `sudo systemctl reload caddy`.
