@@ -10,14 +10,15 @@ import {
 import { Prisma, type JobStatus } from "@prisma/client";
 import {
   JOB_STATUS_LABELS,
-  allowedTransitions,
-  skipDepositTarget,
   stageLabel,
   checkTransition,
   previousStep,
   formatJobCode,
   formatJobNumber,
+  BRANCH_MOVE_ONLY,
   isBranchUser,
+  jobActions,
+  type JobActor,
   jobDestination,
   jobMeters,
   normalizeSearch,
@@ -37,6 +38,15 @@ import { StorageService } from "../files/storage.service";
 import { SectorAccess, branchJobsWhere } from "./sector-access";
 
 const BUSINESS_TZ = "America/Argentina/Salta";
+
+const actorOf = (user: AuthUser): JobActor => (isBranchUser(user) ? "branch" : "staff");
+
+const transitionCtx = (job: { status: JobStatus; depositRequired: boolean; depositPaidAt: Date | null }, sequence: JobStatus[]) => ({
+  sequence,
+  status: job.status,
+  depositRequired: job.depositRequired,
+  depositPaid: job.depositPaidAt !== null,
+});
 
 /**
  * Con qué se agrupan los pedidos del mismo material (D-095): la opción elegida o, si no, el producto. D-117:
@@ -160,11 +170,10 @@ export class JobsService {
     return sector;
   }
 
-  /** `readOnly`: la sucursal consulta sin acciones (D-133). */
-  private toCard(row: CardRow, sequence: JobStatus[], sameMaterial: Map<string, number>, readOnly: boolean) {
-    const ctx = { sequence, status: row.status, depositRequired: row.depositRequired };
-    const allowed = readOnly ? { next: null, other: [] } : allowedTransitions(ctx);
-    const previous = readOnly ? null : previousStep({ ...ctx, depositPaid: row.depositPaidAt !== null });
+  /** Los botones dependen de quién mira: la sucursal solo tiene los de entregar (D-164). */
+  private toCard(row: CardRow, sequence: JobStatus[], sameMaterial: Map<string, number>, actor: JobActor) {
+    const ctx = { sequence, status: row.status, depositRequired: row.depositRequired, depositPaid: row.depositPaidAt !== null };
+    const actions = jobActions(ctx, actor);
     const name = [row.customer.firstName, row.customer.lastName].filter(Boolean).join(" ");
     return {
       id: row.id,
@@ -204,10 +213,10 @@ export class JobsService {
       urgent: row.urgent,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
-      next: allowed.next,
-      other: allowed.other,
-      skipDepositTo: readOnly ? null : skipDepositTarget(ctx),
-      previous: previous && { status: previous, label: stageLabel(row.sector.code, previous) },
+      next: actions.next,
+      other: actions.other,
+      skipDepositTo: actions.skipDepositTo,
+      previous: actions.previous && { status: actions.previous, label: stageLabel(row.sector.code, actions.previous) },
     };
   }
 
@@ -557,7 +566,7 @@ export class JobsService {
     all.splice(1, 0, "FILE_ERROR");
     const columns = visible ? all.filter((c) => visible.includes(c)) : all;
     const readOnly = isBranchUser(user);
-    const cards = rows.map((r) => this.toCard(r, sequence, sameMaterial, readOnly));
+    const cards = rows.map((r) => this.toCard(r, sequence, sameMaterial, actorOf(user)));
 
     return {
       sector: { id: sector.id, code: sector.code, name: sector.name },
@@ -677,9 +686,10 @@ export class JobsService {
     const sequence = job.sector.stages.map((s) => s.status);
     const rootId = job.sector.parentId ?? job.sector.id;
     const family = await this.family(user, rootId).catch(() => []);
+    const branch = isBranchUser(user);
     return {
-      ...this.toCard(job, sequence, new Map(), isBranchUser(user)),
-      readOnly: isBranchUser(user),
+      ...this.toCard(job, sequence, new Map(), actorOf(user)),
+      readOnly: branch,
       sector: { id: job.sector.id, code: job.sector.code, name: job.sector.name },
       /** Materiales del tablero del pedido, para elegir o corregir (D-095). */
       variants: await this.prisma.sectorVariant.findMany({
@@ -691,7 +701,7 @@ export class JobsService {
       services: family.length > 1 ? family.map((f) => ({ code: f.code, name: f.id === rootId ? `${f.name} (sin sub-servicio)` : f.name })) : [],
       requestedSpecs: job.requestedSpecs,
       // D-133: la sucursal no descarga archivos, tampoco por los links de WeTransfer o Drive del cliente.
-      externalLinks: isBranchUser(user) ? [] : job.externalLinks,
+      externalLinks: branch ? [] : job.externalLinks,
       files: job.files.map((f) => ({ ...f, sizeBytes: Number(f.sizeBytes) })),
       events: job.events.map((e) => ({
         id: e.id,
@@ -709,17 +719,20 @@ export class JobsService {
   /** Cambio de estado con las reglas de la secuencia del sector (pasos obligatorios, R-JOB-2, R-JOB-3). */
   async transition(user: AuthUser, id: string, body: TransitionBody) {
     const job = await this.prisma.jobOrder.findFirst({
-      where: { id, deletedAt: null },
+      where: { id, deletedAt: null, AND: [branchJobsWhere(user)] },
       include: { sector: { include: { stages: { orderBy: { position: "asc" } } } } },
     });
     if (!job) throw new NotFoundException("No encontramos esa orden");
     await this.access.assert(user, job.sectorId);
     await this.access.assertStatus(user, job.status);
+    const sequence = job.sector.stages.map((s) => s.status);
+    if (isBranchUser(user) && jobActions(transitionCtx(job, sequence), "branch").next !== body.to) {
+      throw new ForbiddenException(BRANCH_MOVE_ONLY);
+    }
 
     if (body.force && !user.roles.includes("OWNER")) {
       throw new ForbiddenException("Solo el dueño puede imprimir sin la seña registrada");
     }
-    const sequence = job.sector.stages.map((s) => s.status);
     const check = checkTransition({ sequence, status: job.status, depositRequired: job.depositRequired }, body.to, body.force);
     if (!check.ok) throw new UnprocessableEntityException(check.reason);
 
@@ -798,15 +811,17 @@ export class JobsService {
    */
   async stepBack(user: AuthUser, id: string) {
     const job = await this.prisma.jobOrder.findFirst({
-      where: { id, deletedAt: null },
+      where: { id, deletedAt: null, AND: [branchJobsWhere(user)] },
       include: { sector: { include: { stages: { orderBy: { position: "asc" } } } } },
     });
     if (!job) throw new NotFoundException("No encontramos esa orden");
     await this.access.assert(user, job.sectorId);
     await this.access.assertStatus(user, job.status);
     const sequence = job.sector.stages.map((s) => s.status);
-    const to = previousStep({ sequence, status: job.status, depositRequired: job.depositRequired, depositPaid: job.depositPaidAt !== null });
+    const ctx = transitionCtx(job, sequence);
+    const to = previousStep(ctx);
     if (!to) throw new UnprocessableEntityException("Este pedido no tiene un paso anterior al que volver");
+    if (isBranchUser(user) && jobActions(ctx, "branch").previous !== to) throw new ForbiddenException(BRANCH_MOVE_ONLY);
 
     const data: Prisma.JobOrderUpdateManyMutationInput = { status: to, ...UNDO_ON_LEAVE[job.status] };
     await this.prisma.$transaction(async (tx) => {

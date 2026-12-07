@@ -10,13 +10,16 @@ export const Public = () => SetMetadata(IS_PUBLIC, true);
 /** Roles que pueden usar la ruta. OWNER siempre puede (D-017). */
 export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES, roles);
 
-export const BRANCH_READ = "branchRead";
+export const BRANCH_ROUTE = "branchRoute";
 
 /**
- * D-133: el usuario de sucursal solo consulta. Entra únicamente a las rutas marcadas con esto (ver
- * pedidos, tableros y trabajos por cliente); todo lo demás le da 403, también lo que se agregue después.
+ * D-133: el usuario de sucursal entra únicamente a las rutas marcadas con esto; todo lo demás le da 403,
+ * también lo que se agregue después. Para consultar: pedidos, tableros y trabajos por cliente.
  */
-export const BranchCanRead = () => SetMetadata(BRANCH_READ, true);
+export const BranchCanRead = () => SetMetadata(BRANCH_ROUTE, "read");
+
+/** D-164: rutas con las que la sucursal entrega pedidos. Qué paso puede dar lo decide `jobActions`. */
+export const BranchCanDeliver = () => SetMetadata(BRANCH_ROUTE, "deliver");
 
 export interface AuthUser {
   id: string;

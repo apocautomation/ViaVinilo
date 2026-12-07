@@ -6,7 +6,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import {
   CUSTOMER_TOKEN_KIND,
   IS_CUSTOMER_ROUTE,
-  BRANCH_READ,
+  BRANCH_ROUTE,
   IS_PUBLIC,
   ROLES,
   toAuthUser,
@@ -83,11 +83,10 @@ export class RolesGuard implements CanActivate {
       ctx.getClass(),
     ]);
     const user: AuthUser | undefined = ctx.switchToHttp().getRequest().user;
-    // D-133: la sucursal solo consulta; antes de mirar los roles pedidos, porque casi todo el ERP no los pide.
+    // D-133, D-164: la sucursal consulta y entrega; antes de mirar los roles pedidos, porque casi todo el ERP no los pide.
     if (user && isBranchUser(user)) {
-      const readable = this.reflector.getAllAndOverride<boolean>(BRANCH_READ, [ctx.getHandler(), ctx.getClass()]);
-      if (readable) return true;
-      throw new ForbiddenException("Tu usuario es para consultar pedidos: no puede hacer esto");
+      if (this.reflector.getAllAndOverride<string>(BRANCH_ROUTE, [ctx.getHandler(), ctx.getClass()])) return true;
+      throw new ForbiddenException("Tu usuario de sucursal no puede hacer esto");
     }
     if (!required?.length) return true;
     if (!user) return false;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SECTOR_SEQUENCES, stageLabel, type JobStatus } from "./job-status";
-import { allowedTransitions, checkTransition, previousStep, skipDepositTarget, transitionSchema } from "./transitions";
+import { allowedTransitions, checkTransition, jobActions, previousStep, skipDepositTarget, transitionSchema } from "./transitions";
 
 const dtf = DEFAULT_SECTOR_SEQUENCES.DTF;
 const subli = DEFAULT_SECTOR_SEQUENCES.SUBLIMACION;
@@ -112,5 +112,39 @@ describe("volver al paso anterior (D-160)", () => {
   it("D-152, D-160: en Sublimación desde 'Impreso, listo para retirar' vuelve a la seña o a Cotizado", () => {
     expect(previousStep({ sequence: subli, status: "READY", depositRequired: false, depositPaid: false })).toBe("QUOTED");
     expect(previousStep({ sequence: subli, status: "READY", depositRequired: true, depositPaid: true })).toBe("DEPOSIT_RECEIVED");
+  });
+});
+
+describe("la sucursal entrega (D-164)", () => {
+  const branch = (sequence: readonly JobStatus[], status: JobStatus) => {
+    const a = jobActions({ sequence, status, depositRequired: false, depositPaid: false }, "branch");
+    return { next: a.next, previous: a.previous };
+  };
+
+  it("D-164: de Impreso a listo para retirar y de ahí a Entregado; vuelve solo esos dos pasos", () => {
+    expect(branch(dtf, "PRINTED")).toEqual({ next: "READY", previous: null });
+    expect(branch(dtf, "READY")).toEqual({ next: "DELIVERED", previous: "PRINTED" });
+    expect(branch(dtf, "DELIVERED")).toEqual({ next: null, previous: "READY" });
+  });
+
+  it.each(["RECEIVED", "QUOTED", "FILE_ERROR", "PENDING_SIGNUP", "CANCELLED"] as const)("D-164: en %s no tiene botones: es del taller", (status) => {
+    expect(jobActions({ sequence: dtf, status, depositRequired: false, depositPaid: false }, "branch")).toEqual({ next: null, other: [], previous: null, skipDepositTo: null });
+  });
+
+  it("D-152, D-164: en Sublimación 'listo para retirar' es imprimir: lo marca el taller; la sucursal entrega", () => {
+    expect(branch(subli, "QUOTED").next).toBeNull();
+    expect(branch(subli, "READY")).toEqual({ next: "DELIVERED", previous: null });
+  });
+
+  it("D-164: en Calandrado 'Terminado' lo marca quien calandra", () => {
+    const calander = DEFAULT_SECTOR_SEQUENCES.CALANDRADO;
+    expect(branch(calander, "PRINTED").next).toBeNull();
+    expect(branch(calander, "CALENDERING").next).toBeNull();
+    expect(branch(calander, "READY")).toEqual({ next: "DELIVERED", previous: null });
+  });
+
+  it("D-164: el taller ve lo de siempre", () => {
+    const ctx = { sequence: dtf, status: "QUOTED" as const, depositRequired: true, depositPaid: false };
+    expect(jobActions(ctx, "staff")).toEqual({ ...allowedTransitions(ctx), previous: previousStep(ctx), skipDepositTo: skipDepositTarget(ctx) });
   });
 });

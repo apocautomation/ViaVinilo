@@ -78,6 +78,39 @@ export function skipDepositTarget(ctx: TransitionContext): JobStatus | null {
   return nextInSequence({ ...ctx, depositRequired: false });
 }
 
+/**
+ * D-164: lo que mueve la sucursal, cuando el taller ya terminó: de "Impreso" a "listo para retirar" y de
+ * ahí a "Entregado". Los pares se buscan en la secuencia de cada tablero: en Sublimación no hay "Impreso"
+ * (D-152), así que ahí "listo para retirar" lo marca el taller; en Calandrado lo marca quien calandra.
+ */
+const BRANCH_MOVES: ReadonlyArray<readonly [JobStatus, JobStatus]> = [
+  ["PRINTED", "READY"],
+  ["READY", "DELIVERED"],
+];
+
+const isBranchMove = (from: JobStatus, to: JobStatus) => BRANCH_MOVES.some(([f, t]) => f === from && t === to);
+
+export const BRANCH_MOVE_ONLY = "La sucursal solo marca los pedidos impresos como listos para retirar y los entrega";
+
+/** Quién mueve el pedido: el personal del taller y atención, o la sucursal (D-133, D-164). */
+export type JobActor = "staff" | "branch";
+
+/**
+ * Los botones de un pedido para quien lo mira: avanzar, otras salidas, volver un paso y saltear la seña.
+ * La API valida con esto mismo, así el tablero y el servidor no se separan. La sucursal solo tiene sus pasos (D-164).
+ */
+export function jobActions(ctx: TransitionContext & { depositPaid: boolean }, actor: JobActor) {
+  const { next, other } = allowedTransitions(ctx);
+  const previous = previousStep(ctx);
+  if (actor === "staff") return { next, other, previous, skipDepositTo: skipDepositTarget(ctx) };
+  return {
+    next: next && isBranchMove(ctx.status, next) ? next : null,
+    other: [] as JobStatus[],
+    previous: previous && isBranchMove(previous, ctx.status) ? previous : null,
+    skipDepositTo: null,
+  };
+}
+
 export type TransitionCheck =
   | { ok: true; skipsDeposit: boolean }
   | { ok: false; reason: string };

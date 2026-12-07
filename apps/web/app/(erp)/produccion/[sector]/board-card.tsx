@@ -45,7 +45,7 @@ export interface CardContext {
   busy: boolean;
   dragging: boolean;
   isOwner: boolean;
-  /** La sucursal consulta sin cambiar nada (D-133): no arrastra, no asigna máquina ni descarga. */
+  /** La sucursal consulta (D-133): no arrastra, no asigna máquina ni descarga. Entrega con el botón (D-164). */
   readOnly: boolean;
   /** Pasos de la secuencia del tablero, para la barra de avance. */
   flow: readonly JobStatus[];

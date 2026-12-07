@@ -67,7 +67,7 @@ type Access = ReturnType<typeof useAccess>;
 
 function BoardsChoice({ a, sectors }: { a: Access; sectors: SectorRef[] }) {
   if (a.onlyProduction) return <SectorChecks sectors={sectors} value={a.sectorIds} onChange={a.setSectorIds} />;
-  if (a.isBranch) return <span className="muted">Todos, pero solo los pedidos que se retiran en su sucursal. Consulta sin cambiar nada.</span>;
+  if (a.isBranch) return <span className="muted">Todos, pero solo los pedidos que se retiran en su sucursal. Consulta y entrega: pasa los impresos a listos para retirar y a entregados.</span>;
   return <span className="muted">Dueño y Atención ven todos los tableros.</span>;
 }
 

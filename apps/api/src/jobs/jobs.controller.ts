@@ -2,7 +2,7 @@ import { Controller, Delete, Get, HttpCode, MessageEvent, Param, Patch, Post, Ss
 import { listJobsSchema, pickupBranchSchema, priceSchema, sectorCodeSchema, transitionSchema, type PickupBranch } from "@viavinilo/contracts";
 import { Observable, distinctUntilChanged, from, interval, map, merge, startWith, switchMap } from "rxjs";
 import { z } from "zod";
-import { BranchCanRead, CurrentUser, Roles, type AuthUser } from "../auth/decorators";
+import { BranchCanDeliver, BranchCanRead, CurrentUser, Roles, type AuthUser } from "../auth/decorators";
 import { ZodBody, ZodQuery } from "../common/zod";
 import { JobAdjustmentsService } from "./job-adjustments.service";
 import { JobsService, type BoardQuery, type TransitionBody } from "./jobs.service";
@@ -125,6 +125,7 @@ export class JobsController {
   }
 
   @Post(":id/transition")
+  @BranchCanDeliver()
   @HttpCode(200)
   transition(@Param("id") id: string, @ZodBody(transitionSchema) body: TransitionBody, @CurrentUser() user: AuthUser) {
     return this.jobs.transition(user, id, body);
@@ -132,6 +133,7 @@ export class JobsController {
 
   /** D-160: vuelve el pedido al paso anterior, para cuando se avanzó por error. */
   @Post(":id/step-back")
+  @BranchCanDeliver()
   @HttpCode(200)
   stepBack(@Param("id") id: string, @CurrentUser() user: AuthUser) {
     return this.jobs.stepBack(user, id);
