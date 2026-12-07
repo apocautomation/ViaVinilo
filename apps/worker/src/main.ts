@@ -12,6 +12,7 @@ import { processLinkDownloads } from "./links/process";
 import { processNotices } from "./notices";
 import { processPush, webPushSender } from "./push";
 import { archiveBeforeGoLive } from "./go-live";
+import { purgeOrphanFiles } from "./orphans";
 import { purgeOldFiles } from "./retention";
 import { hostingerSender, sendOutbox, smtpSender, type MailSender } from "./mail/outbox";
 import { pollAllMailboxes } from "./mail/poll";
@@ -122,13 +123,17 @@ async function main() {
   noticesWorker.on("failed", (_job, err) => console.error("[avisos] falló", err.message));
   await noticesQueue.upsertJobScheduler("status-notices", { every: 30_000 }, { name: "notices" });
 
-  // Retención (D-015): todos los días a las 03:30 de Salta borra los archivos de órdenes entregadas hace más de 30 días.
+  // Retención (D-015): todos los días a las 03:30 de Salta borra los archivos de órdenes entregadas hace más de 30 días
+  // y los archivos huérfanos (D-163).
   const retentionQueue = new Queue(QUEUES.fileRetention, { connection });
   const retentionWorker = new Worker(
     QUEUES.fileRetention,
     async () => {
       const r = await purgeOldFiles(prisma, deps.storage);
       if (r.purged || r.failed) console.log(`[retención] ${r.purged} archivos borrados de ${r.jobs} órdenes, ${r.failed} con error`);
+      // D-163: después, los archivos que no usa ningún pedido, mensaje ni mail.
+      const o = await purgeOrphanFiles(prisma, deps.storage);
+      if (o.files || o.failed) console.log(`[retención] ${o.files} archivos huérfanos borrados (${(o.bytes / 1e9).toFixed(1)} GB), ${o.failed} con error`);
     },
     { connection, concurrency: 1 },
   );

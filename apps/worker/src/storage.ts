@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createWriteStream } from "node:fs";
-import { mkdir, open, readFile, rm, statfs, writeFile } from "node:fs/promises";
-import { dirname, resolve, sep } from "node:path";
+import { mkdir, open, readdir, readFile, rm, stat, statfs, writeFile } from "node:fs/promises";
+import { dirname, join, relative, resolve, sep } from "node:path";
 
 /** Almacenamiento de archivos de órdenes. En la E1 es disco local del VPS; después puede ser S3. */
 export interface FileStorage {
@@ -19,6 +19,14 @@ export interface FileStorage {
   putStream(key: string, body: ReadableStream<Uint8Array>, opts?: { maxBytes?: number }): Promise<{ size: number; checksum: string }>;
   /** Espacio libre en el disco donde se guardan los archivos, en bytes. */
   freeBytes(): Promise<number>;
+  /** Todos los archivos guardados, con su tamaño y su última modificación (D-163). */
+  list(): AsyncIterable<StoredFile>;
+}
+
+export interface StoredFile {
+  key: string;
+  size: number;
+  modifiedAt: Date;
 }
 
 /** No hay lugar en el disco para terminar de guardar el archivo. */
@@ -98,6 +106,16 @@ export class LocalDiskStorage implements FileStorage {
     await mkdir(this.root, { recursive: true });
     const s = await statfs(this.root);
     return Number(s.bavail) * Number(s.bsize);
+  }
+
+  async *list(): AsyncIterable<StoredFile> {
+    const entries = await readdir(this.root, { recursive: true, withFileTypes: true }).catch(() => []);
+    for (const e of entries) {
+      if (!e.isFile()) continue;
+      const path = join(e.parentPath, e.name);
+      const s = await stat(path).catch(() => null);
+      if (s) yield { key: relative(this.root, path).split(sep).join("/"), size: s.size, modifiedAt: s.mtime };
+    }
   }
 
   async remove(key: string): Promise<void> {

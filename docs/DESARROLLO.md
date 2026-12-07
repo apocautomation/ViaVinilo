@@ -2022,6 +2022,16 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Tarjeta**: la etiqueta dice "Envío", "Retira en San Juan" si lo eligió el cliente, o la sucursal donde se produce.
 - **Abierto**: el cliente de un pedido con envío igual recibe el aviso de "listo para retirar" (I-38).
 
+### D-163 · 07/12/2026 · Ezequiel · limpieza del disco del VPS
+- **Pedido**: "para mejorar el espacio en el VPS, ¿qué podemos hacer?". El disco estaba al 93 %: de 166 GB de archivos, solo 7,8 GB eran de pedidos de la base. El resto (unos 158 GB) eran archivos de pedidos borrados en el reinicio del 05/12, que vació la base y dejó los archivos.
+- **Decisión**: todas las noches, después de la retención (D-015), el worker borra los archivos que no usa ningún pedido (`JobFile`), mensaje del chat (`Message.attachments`) ni mail (`OutboundEmail.attachments`). No toca archivos de menos de 24 h, que pueden estar guardándose. Los de pedidos eliminados (D-088) siguen en la base y no se borran. Queda en la auditoría (`orphans_purged`, con cantidad y bytes). Se puede ver qué borraría con `dist/purge-orphans.js --dry-run`.
+- **Resguardos**: solo mira las carpetas de archivos (`mail/`, `links/`, `app/`, `conversations/`). No borra nada si la base no tiene archivos registrados. Si fuera a borrar más del 20 % del espacio se frena, porque la base puede estar vacía o restaurada; a mano se pasa con `--force`. Si un archivo falla, sigue con el resto. La auditoría guarda la lista de lo borrado.
+- **Cambia D-154**: los archivos de los pedidos borrados en el reinicio ya no quedan en el disco, y el dump de D-154 no los trae de vuelta.
+- **Restaurar la base (D-063)**: parar el worker antes del `pg_restore`. Después de restaurar un dump viejo, revisar con `--dry-run` antes de la corrida de la noche: los archivos que llegaron después del dump quedarían huérfanos.
+- **Docker**: `deploy/deploy.sh` compila, levanta y borra las imágenes viejas sin etiqueta y la caché de build de más de un día. No toca imágenes en uso ni volúmenes.
+- **Descartado**: poner un tope de tamaño a los links de WeTransfer y Drive. Ezequiel prefirió no limitarlos.
+- **Primera corrida**: el 07/12, a mano, con la lista guardada antes en el VPS.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
