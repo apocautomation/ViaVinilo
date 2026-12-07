@@ -334,7 +334,7 @@ describe("usuario de sucursal (D-133)", () => {
     expect(ids.sort()).toEqual([j.dtfRaro.id, j.dtfSinElegir.id, j.latexEnSanJuan.id].sort());
   });
 
-  it("D-133: la sucursal no cambia nada, no descarga archivos y no entra a otras pantallas", async () => {
+  it("D-133: la sucursal no cotiza ni cambia datos del pedido, no descarga archivos y no entra a otras pantallas", async () => {
     const j = await branchJobs();
     const id = j.dtfEnChile.id;
     expect((await http("chile").post(`/jobs/${id}/transition`, { to: "QUOTED", quotedAmount: "1000" })).status).toBe(403);
@@ -348,6 +348,51 @@ describe("usuario de sucursal (D-133)", () => {
     expect(me.body).toMatchObject({ roles: ["BRANCH"], branch: "chile" });
     expect((await http("chile").get("/sectors")).status).toBe(200);
     expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id } })).status).toBe("RECEIVED");
+  });
+});
+
+describe("la sucursal entrega los pedidos (D-164)", () => {
+  type Card = { id: string; next: string | null; other: string[]; previous: { status: string } | null };
+  const cardOf = async (id: string) =>
+    ((await http("sanJuan").get("/jobs/board?sector=DTF")).body.columns as { cards: Card[] }[]).flatMap((c) => c.cards).find((c) => c.id === id);
+  // Cancelar pide el motivo: sin él daría 400 antes de llegar al permiso.
+  const move = (id: string, to: string, extra: object = {}) =>
+    http("sanJuan").post(`/jobs/${id}/transition`, { to, ...(to === "CANCELLED" ? { note: "No lo quiere" } : {}), ...extra });
+
+  it("D-164: de Impreso la pasa a listo para retirar y a Entregado, y puede volver esos pasos", async () => {
+    const job = await newJob("DTF", { status: "PRINTED" });
+    expect(await cardOf(job.id)).toMatchObject({ next: "READY", other: [], previous: null });
+
+    const ready = await move(job.id, "READY");
+    expect(ready.status).toBe(200);
+    expect(ready.body).toMatchObject({ status: "READY", next: "DELIVERED", other: [], previous: { status: "PRINTED" }, readOnly: true });
+    expect((await move(job.id, "DELIVERED")).body.status).toBe("DELIVERED");
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } })).deliveredAt).not.toBeNull();
+    const events = await prisma.jobEvent.findMany({ where: { jobId: job.id }, include: { user: true } });
+    expect(events.map((e) => e.user?.name)).toEqual(["Sucursal San Juan", "Sucursal San Juan"]);
+
+    expect((await http("sanJuan").post(`/jobs/${job.id}/step-back`, {})).body.status).toBe("READY");
+    expect((await http("sanJuan").post(`/jobs/${job.id}/step-back`, {})).body.status).toBe("PRINTED");
+    expect((await http("sanJuan").post(`/jobs/${job.id}/step-back`, {})).status).toBe(403);
+  });
+
+  it("D-164: lo del taller no lo mueve (cotizar, imprimir, cancelar) y el pedido de la otra sucursal no lo toca", async () => {
+    const received = await newJob("DTF");
+    expect((await move(received.id, "QUOTED")).status).toBe(403);
+    expect((await move(received.id, "CANCELLED")).status).toBe(403);
+    const ready = await newJob("DTF", { status: "READY" });
+    expect((await move(ready.id, "CANCELLED")).status).toBe(403);
+    // Sin "Impreso" antes (Sublimación) o con calandra en el medio, "listo para retirar" es del taller.
+    // Los dos se producen en Av. Chile.
+    const chileMove = async (sector: string, status: JobStatus) =>
+      (await http("chile").post(`/jobs/${(await newJob(sector, { status })).id}/transition`, { to: "READY" })).status;
+    expect(await chileMove("SUBLIMACION", "QUOTED")).toBe(403);
+    expect(await chileMove("CALANDRADO", "CALENDERING")).toBe(403);
+    // Con un paso suyo tampoco puede forzar nada.
+    expect((await move((await newJob("DTF", { status: "PRINTED" })).id, "READY", { force: true })).status).toBe(403);
+    expect((await http("chile").post(`/jobs/${ready.id}/transition`, { to: "DELIVERED" })).status).toBe(404);
+    expect((await http("chile").post(`/jobs/${ready.id}/step-back`, {})).status).toBe(404);
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: ready.id } })).status).toBe("READY");
   });
 });
 

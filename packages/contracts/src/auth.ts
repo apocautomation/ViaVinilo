@@ -13,16 +13,16 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
   BRANCH: "Sucursal",
 };
 
-/** D-133: usuario de una sucursal, que solo consulta pedidos. */
+/** D-133: usuario de una sucursal, que consulta pedidos y los entrega (D-164). */
 export const isBranchUser = (user: { roles: readonly UserRole[] }) => user.roles.includes("BRANCH");
 
 /**
- * D-133: el usuario de una sucursal solo consulta los pedidos que se retiran ahí, para informar al
- * cliente. Ese rol va solo (combinado con otro vería y cambiaría más) y con la sucursal elegida.
+ * D-133: el usuario de una sucursal consulta los pedidos que se retiran ahí, para informar al cliente, y
+ * los entrega (D-164). Ese rol va solo (combinado con otro vería y cambiaría más) y con la sucursal elegida.
  */
 export function branchRoleError(roles: readonly UserRole[], branch: string | null | undefined): string | null {
   if (!isBranchUser({ roles })) return null;
-  if (roles.length > 1) return "El rol Sucursal va solo: es para consultar y no se combina con otros";
+  if (roles.length > 1) return "El rol Sucursal va solo: no se combina con otros";
   return isPickupBranch(branch) ? null : "Elegí la sucursal";
 }
 

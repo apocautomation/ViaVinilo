@@ -2032,6 +2032,17 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Descartado**: poner un tope de tamaño a los links de WeTransfer y Drive. Ezequiel prefirió no limitarlos.
 - **Primera corrida**: el 07/12, a mano, con la lista guardada antes en el VPS.
 
+### D-164 · 07/12/2026 · Equipo de Via Vinilo (WhatsApp) + Ezequiel · la sucursal entrega los pedidos
+- **Pedido**: "una vez que está impreso, ya los de impresión terminaron su trabajo, pasa al sector de ventas [...] necesito que ellos puedan cliquear el botón que pasa terminado y listo para retirar, y el de entregado". Lo mismo para la caja de Av. Chile, que entrega los trabajos.
+- **Qué se hizo**:
+  - El usuario de sucursal (D-133) ve en la tarjeta y en el panel del pedido el botón «Listo para retirar» cuando el pedido está en Impreso, y «Entregar» cuando está listo para retirar. Es el mismo botón que usa el taller y avisa al cliente igual que siempre.
+  - Puede volver esos dos pasos con «Volver a…» (D-160), por si tocó el botón por error.
+  - Lo demás sigue siendo del taller: cotizar, registrar la seña, imprimir, calandrar, marcar error de archivo y cancelar. En Sublimación «Impreso, listo para retirar» es imprimir (D-152), así que lo marca el taller y la sucursal solo entrega. En Calandrado «Terminado» lo marca quien calandra.
+  - Solo en los pedidos de su sucursal: uno de la otra no se encuentra, tampoco por la API.
+  - No arrastra tarjetas, no cambia datos del pedido ni descarga archivos, como en D-133.
+- **Porqué**: ventas cotiza en Tango y entrega en el mostrador; hasta que esté la facturación (E2) son ellos los que saben cuándo un trabajo está cobrado y retirado.
+- **Impacto**: `POST /jobs/:id/transition` y `POST /jobs/:id/step-back` aceptan al usuario de sucursal (`@BranchCanDeliver`). `jobActions` (contratos) decide los botones según quién mira, y la API valida con esa misma función. Esas dos rutas ahora también filtran por sucursal. Sin migración. Queda para otro PR: el campo `readOnly` ya no quiere decir "sin acciones" sino "sin cambiar datos del pedido"; conviene renombrarlo.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
