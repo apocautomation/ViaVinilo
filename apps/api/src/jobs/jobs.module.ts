@@ -5,6 +5,7 @@ import { AppJobEditService } from "./app-job-edit.service";
 import { AppJobsController, AppJobsService } from "./app-jobs.controller";
 import { CatalogController } from "./catalog.controller";
 import { JobAdjustmentsService } from "./job-adjustments.service";
+import { JobSectorMoveService } from "./job-sector-move.service";
 import { JobsController } from "./jobs.controller";
 import { JobsService } from "./jobs.service";
 import { SectorAccess } from "./sector-access";
@@ -12,6 +13,6 @@ import { TimesController, TimesService } from "./times.controller";
 
 @Module({
   controllers: [TimesController, JobsController, CatalogController, AppJobsController],
-  providers: [JobsService, JobAdjustmentsService, AppJobsService, AppJobEditService, TimesService, SectorAccess, AuditService, UrgencyQuotaService],
+  providers: [JobsService, JobAdjustmentsService, JobSectorMoveService, AppJobsService, AppJobEditService, TimesService, SectorAccess, AuditService, UrgencyQuotaService],
 })
 export class JobsModule {}

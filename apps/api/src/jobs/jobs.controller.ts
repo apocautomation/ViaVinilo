@@ -5,6 +5,7 @@ import { z } from "zod";
 import { BranchCanDeliver, BranchCanRead, CurrentUser, Roles, type AuthUser } from "../auth/decorators";
 import { ZodBody, ZodQuery } from "../common/zod";
 import { JobAdjustmentsService } from "./job-adjustments.service";
+import { JobSectorMoveService } from "./job-sector-move.service";
 import { JobsService, type BoardQuery, type TransitionBody } from "./jobs.service";
 
 const boardQuerySchema = z.object({
@@ -47,7 +48,7 @@ const byCustomerSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(30),
 });
 const machineSchema = z.object({ machineId: z.string().min(1).nullable() });
-const serviceSchema = z.object({ sector: sectorCodeSchema });
+const sectorBodySchema = z.object({ sector: sectorCodeSchema });
 const variantSchema = z.object({ variantId: z.string().min(1).nullable() });
 const pickupSchema = z.object({ branch: pickupBranchSchema.nullable() });
 const removeSchema = z.object({ reason: z.string().trim().min(3, "Indicá por qué se elimina").max(300) });
@@ -63,6 +64,7 @@ export class JobsController {
   constructor(
     private readonly jobs: JobsService,
     private readonly adjustments: JobAdjustmentsService,
+    private readonly sectorMove: JobSectorMoveService,
   ) {}
 
   @Get()
@@ -141,8 +143,14 @@ export class JobsController {
 
   /** Cambia el sub-servicio de un pedido dentro de su tablero (D-082). */
   @Patch(":id/service")
-  moveService(@Param("id") id: string, @ZodBody(serviceSchema) body: { sector: string }, @CurrentUser() user: AuthUser) {
-    return this.jobs.moveService(user, id, body.sector);
+  moveService(@Param("id") id: string, @ZodBody(sectorBodySchema) body: { sector: string }, @CurrentUser() user: AuthUser) {
+    return this.sectorMove.moveService(user, id, body.sector);
+  }
+
+  /** D-165: el pedido llegó al mail de otro tablero y se pasa al que va. */
+  @Patch(":id/board")
+  moveBoard(@Param("id") id: string, @ZodBody(sectorBodySchema) body: { sector: string }, @CurrentUser() user: AuthUser) {
+    return this.sectorMove.moveBoard(user, id, body.sector);
   }
 
   /** Elimina un pedido (D-088). Solo el dueño; no se borra de la base y queda auditado. */

@@ -2043,6 +2043,19 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Porqué**: ventas cotiza en Tango y entrega en el mostrador; hasta que esté la facturación (E2) son ellos los que saben cuándo un trabajo está cobrado y retirado.
 - **Impacto**: `POST /jobs/:id/transition` y `POST /jobs/:id/step-back` aceptan al usuario de sucursal (`@BranchCanDeliver`). `jobActions` (contratos) decide los botones según quién mira, y la API valida con esa misma función. Esas dos rutas ahora también filtran por sucursal. Sin migración. Queda para otro PR: el campo `readOnly` ya no quiere decir "sin acciones" sino "sin cambiar datos del pedido"; conviene renombrarlo.
 
+### D-165 · 07/12/2026 · Equipo de Via Vinilo (WhatsApp) + Ezequiel · pedido que llegó al mail de otro tablero
+- **Pedido**: los clientes confunden `dtf@` (DTF Textil) con el mail de DTF UV, y a DTF Textil llegan archivos para la máquina de UV. El taller no tenía cómo sacarlo: no es un error del archivo y eliminar es solo del dueño. Ezequiel propuso la opción «no va en este servicio» para pasarlo al que corresponde; el cliente: "Me gusta". Por la app no pasa, porque el cliente elige el servicio.
+- **Qué se hizo**:
+  - En el panel del pedido, junto a «Error de archivo» y «Cancelar», está **No va en este tablero**. Se elige el tablero de una lista y el pedido pasa ahí con el mismo número. Desaparece del tablero de origen.
+  - Lo puede hacer quien ve el pedido (el impresor de DTF Textil lo pasa a DTF UV aunque no tenga ese tablero). La sucursal no.
+  - Solo antes de cotizar (Archivo recibido, Archivo con error o Alta pendiente), porque el precio, la seña y la máquina son de cada tablero. Si ya estaba cotizado, primero se vuelve a «Archivo recibido» (D-160).
+  - Se pasa a un tablero, no a un sub-servicio: el sub-servicio (Látex, Ecosolvente…) se elige después en el tablero nuevo (D-082). Se saca la máquina si no trabaja ahí y la opción si el tablero nuevo no la tiene. Un pedido con «Archivo con error» vuelve a «Archivo recibido»: el error se marcó con las reglas del tablero equivocado (la resolución mínima cambia) y el archivo se controla de nuevo en el nuevo. Con alta pendiente sigue igual.
+  - Si alguien lo cotizó en el mismo momento, no se pisa: pide actualizar. Si el cliente mandó el mismo mail a las dos casillas y el otro tablero ya tiene ese pedido, lo avisa: hay que eliminar este.
+  - La marca de urgencia pasa como está; no se vuelve a mirar el cupo del tablero nuevo.
+  - Queda en el historial ("No iba en DTF Textil: pasado a DTF UV") y en la auditoría (`board`). No le avisa nada al cliente.
+- **Fase 2 (backlog, no se implementa sin priorizar)**: mandarle al cliente un mail automático diciendo que lo mandó al mail equivocado y que el pedido ya se pasó al área que corresponde. Mientras tanto, el panel le recuerda al taller avisarle.
+- **Impacto**: `PATCH /jobs/:id/board` con `{ sector }`. `GET /jobs/:id` devuelve `boards` (vacío si no se puede pasar). Mover de servicio (D-082) y de tablero quedan en `JobSectorMoveService`. Sin migración.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

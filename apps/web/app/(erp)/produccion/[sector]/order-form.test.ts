@@ -81,3 +81,10 @@ describe("D-079: formulario del panel del pedido", () => {
     expect(formIntent("error", fields({}), "QUOTED")).toEqual({ kind: "invalid", message: "Elegí el motivo del error." });
   });
 });
+
+describe("D-165: pasar el pedido a otro tablero", () => {
+  it("D-165: manda el tablero elegido; sin elegir, lo pide", () => {
+    expect(formIntent("board", fields({ board: "DTF_UV" }), null)).toEqual({ kind: "board", sector: "DTF_UV" });
+    expect(formIntent("board", fields({}), null)).toEqual({ kind: "invalid", message: "Elegí a qué tablero va." });
+  });
+});

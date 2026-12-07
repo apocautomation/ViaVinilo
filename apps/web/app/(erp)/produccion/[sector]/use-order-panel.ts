@@ -66,11 +66,11 @@ function useJobMutations({ jobId, load, setMode, setError, onChanged, onClose }:
   const move = (body: TransitionInput) =>
     run(() => api(`/jobs/${jobId}/transition`, { method: "POST", body: JSON.stringify(body) }));
 
-  /** D-088: al eliminar no queda pedido que mostrar: se avisa al tablero y se cierra el panel. */
-  function remove(reason: string) {
+  /** Eliminar (D-088) o pasar a otro tablero (D-165): el pedido sale de este tablero y se cierra el panel. */
+  function leave(request: () => Promise<unknown>) {
     setBusy(true);
     setError(null);
-    api(`/jobs/${jobId}`, { method: "DELETE", body: JSON.stringify({ reason }) })
+    request()
       .then(() => {
         onChanged();
         onClose();
@@ -81,10 +81,13 @@ function useJobMutations({ jobId, load, setMode, setError, onChanged, onClose }:
       });
   }
 
+  const remove = (reason: string) => leave(() => api(`/jobs/${jobId}`, { method: "DELETE", body: JSON.stringify({ reason }) }));
+  const moveBoard = (sector: string) => leave(() => api(`/jobs/${jobId}/board`, { method: "PATCH", body: JSON.stringify({ sector }) }));
+
   /** D-160: volver al paso anterior, para cuando se avanzó por error. */
   const stepBack = () => run(() => api(`/jobs/${jobId}/step-back`, { method: "POST" }));
 
-  return { busy, patch, move, remove, stepBack };
+  return { busy, patch, move, remove, moveBoard, stepBack };
 }
 
 /** Estado y acciones del panel del pedido (D-079). */
@@ -102,7 +105,7 @@ export function useOrderPanel({
   const [mode, setMode] = useState<PanelMode>(initialMode);
   const [error, setError] = useState<string | null>(null);
   const { job, load } = useJobDetail(jobId, setError);
-  const { busy, patch, move, remove, stepBack } = useJobMutations({
+  const { busy, patch, move, remove, moveBoard, stepBack } = useJobMutations({
     jobId,
     load,
     setMode,
@@ -117,9 +120,20 @@ export function useOrderPanel({
     if (!job) return;
     const form = new FormData(e.currentTarget);
     const intent = formIntent(mode, (name) => String(form.get(name) || "").trim(), job.skipDepositTo);
-    if (intent.kind === "invalid") setError(intent.message);
-    else if (intent.kind === "move") void move(intent.body);
-    else if (intent.kind === "delete") remove(intent.reason);
+    switch (intent.kind) {
+      case "invalid":
+        return setError(intent.message);
+      case "move":
+        return void move(intent.body);
+      case "delete":
+        return remove(intent.reason);
+      case "board":
+        return moveBoard(intent.sector);
+      case "none":
+        return;
+      default:
+        return intent satisfies never;
+    }
   }
 
   /** El botón de avance del panel; solo se muestra con el pedido cargado. */

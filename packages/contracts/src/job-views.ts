@@ -115,6 +115,8 @@ export interface JobDetail {
   sector: SectorRef;
   /** Tablero y sub-servicios entre los que se puede mover el pedido (D-082). */
   services: SectorRef[];
+  /** D-165: otros tableros a los que se puede pasar el pedido (llegó al mail equivocado). Vacío si ya no se puede. */
+  boards: SectorRef[];
   variant: VariantRef | null;
   variants: VariantRef[];
   customer: { id: string; number: number; name: string | null };

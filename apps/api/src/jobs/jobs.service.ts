@@ -16,6 +16,7 @@ import {
   formatJobCode,
   formatJobNumber,
   BRANCH_MOVE_ONLY,
+  canChangeBoard,
   isBranchUser,
   jobActions,
   type JobActor,
@@ -35,11 +36,11 @@ import { FILE_NAMES, jobTitle } from "./job-title";
 import { UrgencyQuotaService } from "../common/urgency-quota.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../files/storage.service";
-import { SectorAccess, branchJobsWhere } from "./sector-access";
+import { SectorAccess, branchJobsWhere, rootOf } from "./sector-access";
 
 const BUSINESS_TZ = "America/Argentina/Salta";
 
-const actorOf = (user: AuthUser): JobActor => (isBranchUser(user) ? "branch" : "staff");
+export const actorOf = (user: AuthUser): JobActor => (isBranchUser(user) ? "branch" : "staff");
 
 const transitionCtx = (job: { status: JobStatus; depositRequired: boolean; depositPaidAt: Date | null }, sequence: JobStatus[]) => ({
   sequence,
@@ -324,11 +325,11 @@ export class JobsService {
     ]);
 
     // Cada pedido cuenta en el tablero raíz (los sub-servicios suman en Gran Formato).
-    const rootOf = new Map(sectors.map((s) => [s.id, s.parentId ?? s.id]));
+    const rootBySector = new Map(sectors.map((s) => [s.id, rootOf(s)]));
     const empty = () => ({ toQuote: 0, fileError: 0, waitingDeposit: 0, inProduction: 0, ready: 0 });
     const boards = new Map<string, ReturnType<typeof empty>>();
     const bucket = (sectorId: string) => {
-      const root = rootOf.get(sectorId) ?? sectorId;
+      const root = rootBySector.get(sectorId) ?? sectorId;
       if (!boards.has(root)) boards.set(root, empty());
       return boards.get(root)!;
     };
@@ -636,37 +637,6 @@ export class JobsService {
     return visible;
   }
 
-  /**
-   * Cambia el sub-servicio de un pedido (D-082): por ejemplo, un mail que entró a la casilla general de
-   * Gran Formato y era de Látex. Solo dentro del mismo tablero; queda auditado.
-   */
-  async moveService(user: AuthUser, id: string, code: string) {
-    const job = await this.prisma.jobOrder.findFirst({ where: { id, deletedAt: null }, include: { sector: true, variant: { select: { code: true } } } });
-    if (!job) throw new NotFoundException("No encontramos esa orden");
-    await this.access.assert(user, job.sectorId);
-    const target = await this.prisma.sector.findFirst({ where: { code, active: true }, include: { stages: true, machines: true } });
-    const root = (s: { id: string; parentId: string | null }) => s.parentId ?? s.id;
-    if (!target || root(target) !== root(job.sector)) throw new BadRequestException("Ese servicio no es de este tablero");
-    await this.access.assert(user, target.id);
-    if (target.id === job.sectorId) return this.detail(user, id);
-    if (job.status !== "PENDING_SIGNUP" && job.status !== "FILE_ERROR" && job.status !== "CANCELLED" && !target.stages.some((s) => s.status === job.status)) {
-      throw new UnprocessableEntityException("Ese servicio no tiene el paso en el que está el pedido");
-    }
-    // La máquina se conserva solo si también trabaja en el servicio nuevo; la opción, si el servicio nuevo
-    // tiene la misma (D-117: el mismo vinilo está en Látex y en Ecosolvente).
-    const keepsMachine = !job.machineId || target.machines.some((m) => m.machineId === job.machineId);
-    const variant = job.variant ? await this.prisma.sectorVariant.findFirst({ where: { sectorId: target.id, code: job.variant.code, active: true }, select: { id: true } }) : null;
-    await this.prisma.$transaction(async (tx) => {
-      // fileCheck en null: el mínimo de resolución puede ser otro, se vuelve a controlar.
-      await tx.jobOrder.update({
-        where: { id },
-        data: { sectorId: target.id, ...(keepsMachine ? {} : { machineId: null }), variantId: variant?.id ?? null, ...(job.status === "RECEIVED" ? { fileCheck: Prisma.DbNull } : {}) },
-      });
-      await this.audit.log({ entity: "JobOrder", entityId: id, action: "service", userId: user.id, before: { sector: job.sector.code }, after: { sector: target.code } }, tx);
-    });
-    return this.detail(user, id);
-  }
-
   async detail(user: AuthUser, id: string) {
     const job = await this.prisma.jobOrder.findFirst({
       // D-133: un pedido de la otra sucursal no se encuentra.
@@ -684,7 +654,7 @@ export class JobsService {
     if (!job) throw new NotFoundException("No encontramos esa orden");
     await this.access.assert(user, job.sectorId);
     const sequence = job.sector.stages.map((s) => s.status);
-    const rootId = job.sector.parentId ?? job.sector.id;
+    const rootId = rootOf(job.sector);
     const family = await this.family(user, rootId).catch(() => []);
     const branch = isBranchUser(user);
     return {
@@ -699,6 +669,10 @@ export class JobsService {
       }),
       /** Tablero y sub-servicios entre los que se puede mover el pedido (D-082). */
       services: family.length > 1 ? family.map((f) => ({ code: f.code, name: f.id === rootId ? `${f.name} (sin sub-servicio)` : f.name })) : [],
+      /** D-165: los otros tableros a los que se puede pasar el pedido; vacío si ya no se puede. */
+      boards: !canChangeBoard(job.status, actorOf(user))
+        ? []
+        : await this.prisma.sector.findMany({ where: { parentId: null, active: true, id: { not: rootId } }, orderBy: { name: "asc" }, select: { code: true, name: true } }),
       requestedSpecs: job.requestedSpecs,
       // D-133: la sucursal no descarga archivos, tampoco por los links de WeTransfer o Drive del cliente.
       externalLinks: branch ? [] : job.externalLinks,
