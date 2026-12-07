@@ -23,6 +23,9 @@ export function branchJobsWhere(user: AuthUser): Prisma.JobOrderWhereInput {
   return user.branch ? pickupBranchWhere(user.branch) : { id: { in: [] } };
 }
 
+/** El tablero de un sector: él mismo, o del que cuelga si es un sub-servicio (D-082). */
+export const rootOf = (s: { id: string; parentId: string | null }) => s.parentId ?? s.id;
+
 /** Dueño, atención y sucursal ven todos los tableros y todos sus pasos. */
 const seesAllBoards = (user: AuthUser) => user.roles.some((r) => r === "OWNER" || r === "ATTENTION" || r === "BRANCH");
 

@@ -266,6 +266,80 @@ describe("sub-servicios de un tablero (D-082)", () => {
   });
 });
 
+describe("pedido que no va en este tablero (D-165)", () => {
+  const codes = (refs: { code: string }[]) => refs.map((r) => r.code);
+  const moveBoard = (id: string, sector: string, who: Parameters<typeof http>[0] = "production") => http(who).patch(`/jobs/${id}/board`, { sector });
+  const order = (id: string) => prisma.jobOrder.findUniqueOrThrow({ where: { id }, include: { sector: true } });
+
+  it("D-165: quien recibe el archivo en el mail equivocado lo pasa al tablero que va, aunque no sea suyo; queda en el historial y en la auditoría", async () => {
+    const job = await newJob("DTF");
+    const detail = await http("production").get(`/jobs/${job.id}`);
+    expect(codes(detail.body.boards)).toContain("DTF_UV");
+    expect(codes(detail.body.boards)).not.toContain("DTF");
+    // Solo tableros: el sub-servicio se elige después, en el tablero nuevo.
+    expect(codes(detail.body.boards)).not.toContain("LATEX");
+
+    // El impresor de DTF Textil no tiene DTF UV y lo pasa igual.
+    const res = await moveBoard(job.id, "DTF_UV");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ok: true, sector: { code: "DTF_UV", name: "DTF UV" } });
+    expect(await order(job.id)).toMatchObject({ status: "RECEIVED", sector: { code: "DTF_UV" } });
+    const event = await prisma.jobEvent.findFirstOrThrow({ where: { jobId: job.id, note: { startsWith: "No iba" } } });
+    expect(event).toMatchObject({ fromStatus: "RECEIVED", toStatus: "RECEIVED", notifiedCustomer: true, note: "No iba en DTF Textil: pasado a DTF UV" });
+    expect(await prisma.auditLog.findFirst({ where: { entityId: job.id, action: "board" } })).toMatchObject({ before: { sector: "DTF" }, after: { sector: "DTF_UV" } });
+    // Ya no es de su tablero.
+    expect((await http("production").get(`/jobs/${job.id}`)).status).toBe(403);
+  });
+
+  it("D-165: con archivo con error vuelve a 'Archivo recibido' para controlarlo en el tablero nuevo; la app no muestra la nota como error", async () => {
+    const job = await newJob("DTF", { status: "FILE_ERROR" });
+    await prisma.jobEvent.create({ data: { jobId: job.id, fromStatus: "RECEIVED", toStatus: "FILE_ERROR", reasonId } });
+    expect((await moveBoard(job.id, "DTF_UV")).status).toBe(200);
+    expect(await order(job.id)).toMatchObject({ status: "RECEIVED", fileCheck: null });
+    const events = await prisma.jobEvent.findMany({ where: { jobId: job.id }, orderBy: { createdAt: "asc" } });
+    expect(events.at(-1)).toMatchObject({ fromStatus: "FILE_ERROR", toStatus: "RECEIVED", reasonId: null });
+  });
+
+  it("D-165: conserva la máquina si también trabaja en el tablero nuevo; con alta pendiente también se pasa", async () => {
+    const machine = await prisma.machine.findFirstOrThrow({ where: { sectors: { some: { sectorId: sectors.DTF_UV!.id } } } });
+    const job = await prisma.jobOrder.update({ where: { id: (await newJob("DTF")).id }, data: { machineId: machine.id } });
+    await moveBoard(job.id, "DTF_UV");
+    expect((await order(job.id)).machineId).toBe(machine.id);
+    const pending = await newJob("DTF", { status: "PENDING_SIGNUP" });
+    expect((await moveBoard(pending.id, "DTF_UV")).status).toBe(200);
+    expect((await order(pending.id)).status).toBe("PENDING_SIGNUP");
+  });
+
+  it("D-165: ya cotizado no (el precio es del otro tablero)", async () => {
+    const quoted = await newJob("DTF", { status: "QUOTED" });
+    expect((await http("production").get(`/jobs/${quoted.id}`)).body.boards).toEqual([]);
+    const res = await moveBoard(quoted.id, "DTF_UV");
+    expect(res.status).toBe(422);
+    expect(res.body.message).toBe("Solo se pasa a otro tablero antes de cotizar. Volvelo a «Archivo recibido» primero.");
+  });
+
+  it("D-165: si el cliente mandó el mismo mail a las dos casillas, avisa en vez de fallar", async () => {
+    const job = await newJob("DTF");
+    await prisma.jobOrder.create({ data: { customerId, sectorId: sectors.DTF_UV!.id, status: "RECEIVED", source: "EMAIL", sourceMessageId: job.sourceMessageId } });
+    const res = await moveBoard(job.id, "DTF_UV");
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe("Ese mail ya tiene un pedido en DTF UV: eliminá este.");
+  });
+
+  it("D-165: a un sub-servicio o al mismo tablero no", async () => {
+    const job = await newJob("DTF");
+    expect((await moveBoard(job.id, "LATEX", "owner")).status).toBe(400);
+    expect((await moveBoard(job.id, "DTF", "owner")).status).toBe(400);
+  });
+
+  it("D-165: la sucursal no lo hace ni ve la opción", async () => {
+    const job = await newJob("DTF");
+    expect((await moveBoard(job.id, "DTF_UV", "sanJuan")).status).toBe(403);
+    expect((await http("sanJuan").get(`/jobs/${job.id}`)).body.boards).toEqual([]);
+    expect((await order(job.id)).sector.code).toBe("DTF");
+  });
+});
+
 describe("sucursal de retiro (D-083)", () => {
   it("D-083: el taller ve y corrige dónde retira el cliente; queda auditado", async () => {
     const job = await newJob();

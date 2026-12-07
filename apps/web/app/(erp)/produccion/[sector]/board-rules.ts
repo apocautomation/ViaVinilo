@@ -1,7 +1,7 @@
 import { isClosedStatus, type BoardCard, type BoardColumn, type FileCheckSummary, type JobStatus } from "@viavinilo/contracts";
 
 /** Qué se abre del panel del pedido (D-079). */
-export type PanelMode = "view" | "quote" | "error" | "cancel" | "force" | "delete";
+export type PanelMode = "view" | "quote" | "error" | "cancel" | "force" | "delete" | "board";
 
 /** Lo que hace el tablero después de un clic o de soltar una tarjeta. */
 export type BoardIntent =

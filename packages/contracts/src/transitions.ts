@@ -111,6 +111,13 @@ export function jobActions(ctx: TransitionContext & { depositPaid: boolean }, ac
   };
 }
 
+/**
+ * D-165: un pedido se pasa a otro tablero solo antes de cotizar, porque el precio, la seña y la máquina
+ * son de cada tablero. Lo hace el taller o atención; la sucursal no.
+ */
+const BOARD_CHANGE_STATUSES: readonly JobStatus[] = ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR"];
+export const canChangeBoard = (status: JobStatus, actor: JobActor) => actor === "staff" && BOARD_CHANGE_STATUSES.includes(status);
+
 export type TransitionCheck =
   | { ok: true; skipsDeposit: boolean }
   | { ok: false; reason: string };

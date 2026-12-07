@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2, Undo2, X } from "lucide-react";
+import { ArrowRightLeft, Trash2, Undo2, X } from "lucide-react";
 import { URGENT_TAG, type FileErrorReason, type JobDetail, type MachineRef } from "@viavinilo/contracts";
 import type { PanelMode } from "./board-rules";
 import { NextButton, SideActions } from "./job-actions";
@@ -89,7 +89,7 @@ function PanelHead({ job, onClose }: { job: JobDetail | null; onClose: () => voi
   );
 }
 
-/** Avance, acciones del costado, volver un paso (D-160) y, para el dueño, eliminar el pedido. */
+/** Avance, acciones del costado, pasar a otro tablero (D-165), volver un paso (D-160) y, para el dueño, eliminar el pedido. */
 function ViewActions({ job, p, isOwner }: { job: JobDetail; p: OrderPanelState; isOwner: boolean }) {
   return (
     <>
@@ -104,6 +104,11 @@ function ViewActions({ job, p, isOwner }: { job: JobDetail; p: OrderPanelState; 
               disabled={p.busy}
               onPick={p.setMode}
             />
+            {job.boards.length > 0 && (
+              <button className="btn btn-ghost" disabled={p.busy} onClick={() => p.setMode("board")}>
+                <ArrowRightLeft size={14} aria-hidden /> No va en este tablero
+              </button>
+            )}
             {job.previous && (
               <button className="btn btn-ghost" disabled={p.busy} onClick={() => void p.stepBack()}>
                 <Undo2 size={14} aria-hidden /> Volver a «{job.previous.label}»

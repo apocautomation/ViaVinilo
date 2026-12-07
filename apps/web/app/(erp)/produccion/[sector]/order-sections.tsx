@@ -18,6 +18,7 @@ import {
 import { ars, MoneyInput } from "../../ui";
 import { FILE_CHECK_TITLE, isOpenJob, type PanelMode } from "./board-rules";
 import { LinkNote } from "./job-actions";
+import { SUBMIT_LABELS } from "./order-form";
 import type { OrderPanelState } from "./use-order-panel";
 
 const TZ = "America/Argentina/Salta";
@@ -470,6 +471,29 @@ function ModeFields({
           </label>
         </>
       );
+    case "board":
+      return (
+        <>
+          <h3>No va en este tablero</h3>
+          <label className="field">
+            ¿A qué tablero va?
+            <select name="board" required defaultValue="" autoFocus>
+              <option value="" disabled>
+                Elegí el tablero
+              </option>
+              {job.boards.map((b) => (
+                <option key={b.code} value={b.code}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="muted">
+            El pedido sale de {job.sector.name} y entra al otro tablero, donde se vuelve a controlar el archivo. Al cliente no le llega aviso:
+            decile vos que la próxima vez lo mande al mail de ese tablero.
+          </p>
+        </>
+      );
     case "delete":
       return (
         <>
@@ -509,7 +533,7 @@ function ModeFields({
   }
 }
 
-/** El formulario del modo abierto: cotizar, error de archivo, cancelar, eliminar o imprimir sin seña. */
+/** El formulario del modo abierto: cotizar, error de archivo, cancelar, eliminar, imprimir sin seña o pasar a otro tablero. */
 export function ModeForm({
   job,
   p,
@@ -528,7 +552,7 @@ export function ModeForm({
           Volver
         </button>
         <button className={deleting ? "btn btn-danger" : "btn btn-primary"} disabled={p.busy}>
-          {deleting ? "Eliminar el pedido" : "Confirmar"}
+          {SUBMIT_LABELS[p.mode] ?? "Confirmar"}
         </button>
       </div>
     </form>
