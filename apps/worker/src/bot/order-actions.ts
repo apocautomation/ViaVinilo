@@ -30,12 +30,12 @@ export function cancelAnswer(text: string, jobs: BotJob[]): string | null {
 }
 
 /**
- * Respuesta fija cuando el cliente quiere cambiar su pedido (D-120): si todavía se puede, cómo hacerlo en
- * la app. Si ya está en producción o no se sabe cuál, devuelve null y lo ve una persona (D-057).
+ * Respuesta fija cuando el cliente quiere cambiar su pedido (D-120): si todavía se puede (D-159: solo en
+ * "Archivo recibido"), cómo hacerlo en la app. Si no, o no se sabe cuál, devuelve null y lo ve una persona (D-057).
  */
 export function editAnswer(text: string, jobs: BotJob[]): string | null {
   if (!EDIT.test(text)) return null;
   const target = targetOf(text, jobs);
-  if (!target || target.cancelBlocked !== null || closed(target)) return null;
+  if (!target?.canEdit) return null;
   return `El pedido ${target.label} lo podés modificar vos desde la app: entrá a Pedidos, abrí el ${target.label} y tocá "Modificar este pedido". Ahí cambiás la medida, las copias, la opción de impresión o el archivo.`;
 }

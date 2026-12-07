@@ -167,6 +167,7 @@ export function useBoard(sector: string) {
       void onCard(card, () =>
         api(`/jobs/${card.id}/transition`, { method: "POST", body: JSON.stringify({ to: intent.to }) }),
       );
+    else if (intent.kind === "back") void onCard(card, () => api(`/jobs/${card.id}/step-back`, { method: "POST" }));
     else if (intent.kind === "panel") setPanel({ id: card.id, mode: intent.mode });
     else if (intent.kind === "toast") setToast(intent.message);
   }

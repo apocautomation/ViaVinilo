@@ -311,7 +311,7 @@ export default function PedidoPage() {
           <MessageCircle size={18} /> Consultar por este pedido
         </Link>
 
-        {/* D-120: modificar el pedido en las mismas etapas en que se puede cancelar. */}
+        {/* D-120, D-159: modificar el pedido solo en "Archivo recibido". */}
         {edited && (
           <div className="alert alert-ok">
             <Check size={18} />
@@ -330,7 +330,7 @@ export default function PedidoPage() {
             onDone={(next) => {
               setOrder(next);
               setEditing(false);
-              setEdited(next.status === "RECEIVED" && o.status === "QUOTED" ? "Listo: guardamos los cambios. Te pasamos el precio de nuevo." : "Listo: guardamos los cambios.");
+              setEdited("Listo: guardamos los cambios.");
             }}
           />
         )}

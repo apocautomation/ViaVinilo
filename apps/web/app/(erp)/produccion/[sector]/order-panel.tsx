@@ -1,6 +1,6 @@
 "use client";
 
-import { Trash2, X } from "lucide-react";
+import { Trash2, Undo2, X } from "lucide-react";
 import { URGENT_TAG, type FileErrorReason, type JobDetail, type MachineRef } from "@viavinilo/contracts";
 import type { PanelMode } from "./board-rules";
 import { NextButton, SideActions } from "./job-actions";
@@ -89,11 +89,11 @@ function PanelHead({ job, onClose }: { job: JobDetail | null; onClose: () => voi
   );
 }
 
-/** Avance, acciones del costado y, para el dueño, eliminar el pedido. */
+/** Avance, acciones del costado, volver un paso (D-160) y, para el dueño, eliminar el pedido. */
 function ViewActions({ job, p, isOwner }: { job: JobDetail; p: OrderPanelState; isOwner: boolean }) {
   return (
     <>
-      {(job.next || job.other.length > 0) && (
+      {(job.next || job.other.length > 0 || job.previous) && (
         <section className="order-block">
           <NextButton next={job.next} size="big" disabled={p.busy} onClick={() => p.clickNext(job)} />
           <div className="order-actions">
@@ -104,6 +104,11 @@ function ViewActions({ job, p, isOwner }: { job: JobDetail; p: OrderPanelState; 
               disabled={p.busy}
               onPick={p.setMode}
             />
+            {job.previous && (
+              <button className="btn btn-ghost" disabled={p.busy} onClick={() => void p.stepBack()}>
+                <Undo2 size={14} aria-hidden /> Volver a «{job.previous.label}»
+              </button>
+            )}
           </div>
         </section>
       )}

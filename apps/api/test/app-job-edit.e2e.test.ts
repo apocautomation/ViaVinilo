@@ -53,16 +53,15 @@ afterAll(async () => {
   rmSync(storageDir, { recursive: true, force: true });
 });
 
-const quotedJob = () =>
+const receivedJob = () =>
   prisma.jobOrder.create({
     data: {
       customerId: anaId,
       sectorId,
       variantId: variants.glitter,
-      status: "QUOTED",
+      status: "RECEIVED",
       source: "API",
       measure: "58 x 100 cm",
-      quotedAmount: "15000",
       fileCheck: { verdict: "ok" },
       requestedSpecs: { channel: "app", copies: 1, note: "primera" },
       files: { create: { filename: "viejo.png", storageKey: `test/${Math.random()}/viejo.png`, sizeBytes: 10n, mime: "image/png", checksum: "x" } },
@@ -70,8 +69,8 @@ const quotedJob = () =>
   });
 
 describe("el cliente modifica su pedido desde la app (D-120)", () => {
-  it("D-120: cambia medida, material y archivo de un pedido cotizado: vuelve a 'Archivo recibido' con el precio anterior de referencia", async () => {
-    const job = await quotedJob();
+  it("D-120: cambia medida, material y archivo de un pedido en 'Archivo recibido', y el archivo se vuelve a controlar", async () => {
+    const job = await receivedJob();
     const res = await edit("ana", job.number)
       .field("widthCm", "58")
       .field("heightCm", "200")
@@ -79,7 +78,7 @@ describe("el cliente modifica su pedido desde la app (D-120)", () => {
       .field("fileMode", "replace")
       .attach("file", png, "logo nuevo.png");
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ status: "RECEIVED", measure: "58 x 200 cm", material: "Dorado", amount: "15000", files: [{ name: "logo nuevo.png" }] });
+    expect(res.body).toMatchObject({ status: "RECEIVED", measure: "58 x 200 cm", material: "Dorado", files: [{ name: "logo nuevo.png" }] });
 
     const after = await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id }, include: { files: true, events: true } });
     expect(after).toMatchObject({ status: "RECEIVED", measure: "58 x 200 cm", variantId: variants.dorado, fileCheck: null });
@@ -87,8 +86,9 @@ describe("el cliente modifica su pedido desde la app (D-120)", () => {
     expect(after.files.map((f) => [f.filename, f.deletedAt !== null]).sort()).toEqual([["logo nuevo.png", false], ["viejo.png", true]]);
     expect(after.requestedSpecs).toMatchObject({ note: "primera", measures: [{ raw: "58 x 200 cm", widthCm: 58, heightCm: 200 }] });
     expect(after.events.at(-1)).toMatchObject({
-      fromStatus: "QUOTED",
+      fromStatus: "RECEIVED",
       toStatus: "RECEIVED",
+      notifiedCustomer: true,
       note: "Modificado por el cliente desde la app: Medida: 58 x 200 cm · Opción de impresión: Dorado · Archivo nuevo: logo nuevo.png (reemplaza a viejo.png)",
     });
     expect(await prisma.auditLog.count({ where: { entity: "JobOrder", entityId: job.id, action: "customer_edit" } })).toBe(1);
@@ -98,11 +98,11 @@ describe("el cliente modifica su pedido desde la app (D-120)", () => {
     expect(conv.messages.at(-1)!.body).toMatch(/^Modifiqué el pedido VV-\d{6}:\nMedida: 58 x 200 cm\n/);
   });
 
-  it("D-120: una aclaración sola queda en el pedido sin sacarlo de 'Cotizado'; sumar un archivo no saca los otros", async () => {
-    const job = await quotedJob();
+  it("D-120: una aclaración queda en el pedido; sumar un archivo no saca los otros", async () => {
+    const job = await receivedJob();
     expect((await edit("ana", job.number).field("note", "el fondo va blanco")).status).toBe(200);
     let after = await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } });
-    expect(after.status).toBe("QUOTED");
+    expect(after.status).toBe("RECEIVED");
     expect(after.requestedSpecs).toMatchObject({ note: "primera\nel fondo va blanco" });
 
     expect((await edit("ana", job.number).field("fileMode", "add").attach("file", png, "dorso.png")).status).toBe(200);
@@ -111,21 +111,25 @@ describe("el cliente modifica su pedido desde la app (D-120)", () => {
     expect(await prisma.jobFile.count({ where: { jobId: job.id, deletedAt: null } })).toBe(2);
   });
 
-  it("D-120: solo el dueño del pedido, en las tres primeras etapas, con un material de ese servicio y con algún cambio", async () => {
-    const job = await quotedJob();
+  it("D-159: solo el dueño del pedido, en 'Archivo recibido', con un material de ese servicio y con algún cambio", async () => {
+    const job = await receivedJob();
     expect((await edit("beto", job.number).field("note", "x")).status).toBe(404);
     expect((await edit("ana", job.number).field("variant", variants.otherSector)).status).toBe(400);
     expect((await edit("ana", job.number).field("widthCm", "58").field("heightCm", "100")).status).toBe(400);
     expect((await edit("ana", job.number).attach("file", png, "sin-modo.png")).status).toBe(400);
-    await prisma.jobOrder.update({ where: { id: job.id }, data: { status: "DEPOSIT_RECEIVED" } });
-    const late = await edit("ana", job.number).field("note", "x");
-    expect(late.status).toBe(409);
-    expect(late.body.message).toBe("Este pedido ya no se puede modificar desde la app: escribinos por el chat.");
-    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("DEPOSIT_RECEIVED");
+    for (const status of ["QUOTED", "FILE_ERROR", "DEPOSIT_RECEIVED"] as const) {
+      await prisma.jobOrder.update({ where: { id: job.id }, data: { status } });
+      const late = await edit("ana", job.number).field("note", "x");
+      expect(late.status).toBe(409);
+      expect(late.body.message).toBe("Este pedido ya no se puede modificar desde la app: escribinos por el chat.");
+      expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } })).status).toBe(status);
+      const shown = (await request(app.getHttpServer()).get(`/app/jobs/${job.number}`).set("Authorization", `Bearer ${tokens.ana}`)).body;
+      expect(shown).toMatchObject({ canEdit: false, canCancel: status !== "DEPOSIT_RECEIVED" });
+    }
   });
 
   it("D-120: una cuenta bloqueada no modifica pedidos: la sesión de la app ya no la deja entrar", async () => {
-    const job = await quotedJob();
+    const job = await receivedJob();
     await prisma.customer.update({ where: { id: anaId }, data: { status: "BLOCKED" } });
     expect((await edit("ana", job.number).field("note", "x")).status).toBe(401);
     await prisma.customer.update({ where: { id: anaId }, data: { status: "ACTIVE" } });

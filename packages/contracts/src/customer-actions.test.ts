@@ -3,26 +3,31 @@ import {
   branchContactsSchema,
   cancelBlock,
   cancelBlockedText,
+  CUSTOMER_CANCELLABLE,
   CUSTOMER_EDITABLE,
   DEFAULT_BRANCH_CONTACTS,
   FILE_OPEN_STATUSES,
+  isCustomerCancellable,
   isCustomerEditable,
   jobEditSchema,
   parseSetting,
   planJobEdit,
   whatsappUrl,
 } from "./customer-actions";
-import { JOB_STATUSES } from "./job-status";
 
 const contact = { whatsapp: "+5493875550100", phone: "387 555-0101" };
 
 describe("qué puede hacer el cliente con su pedido según el estado (D-119)", () => {
-  it("D-119: cancela y modifica solo en Archivo recibido, Archivo con error y Cotizado", () => {
-    expect(CUSTOMER_EDITABLE).toEqual(["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED"]);
-    for (const s of CUSTOMER_EDITABLE) expect(cancelBlock(s)).toBeNull();
+  it("D-119: cancela solo en Archivo recibido, Archivo con error y Cotizado", () => {
+    expect(CUSTOMER_CANCELLABLE).toEqual(["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED"]);
+    for (const s of CUSTOMER_CANCELLABLE) expect(cancelBlock(s)).toBeNull();
     expect(cancelBlock("CANCELLED")).toBeNull();
-    // La lista y la tabla dicen lo mismo.
-    expect(JOB_STATUSES.filter(isCustomerEditable)).toEqual([...CUSTOMER_EDITABLE]);
+    expect(isCustomerCancellable("DEPOSIT_RECEIVED")).toBe(false);
+  });
+
+  it("D-159: modifica solo en 'Archivo recibido' (con el alta pendiente lo ve igual); cotizado ya no", () => {
+    expect(CUSTOMER_EDITABLE).toEqual(["PENDING_SIGNUP", "RECEIVED"]);
+    expect(isCustomerEditable("QUOTED")).toBe(false);
   });
 
   it("D-094, D-119: el archivo se suma hasta 'Seña recibida', aunque cancelar ya no se pueda", () => {
@@ -57,33 +62,25 @@ describe("qué puede hacer el cliente con su pedido según el estado (D-119)", (
 });
 
 describe("el cliente modifica su pedido (D-120)", () => {
-  const quoted = { status: "QUOTED" as const, measure: "58 x 100 cm", copies: 1, variant: { id: "v1", name: "Glitter" } };
+  const received = { measure: "58 x 100 cm", copies: 1, variant: { id: "v1", name: "Glitter" } };
 
-  it("D-120: cambiar medida, copias, material o archivo de un pedido cotizado lo vuelve a 'Archivo recibido' para cotizarlo de nuevo", () => {
-    const plan = planJobEdit(quoted, { widthCm: 58, heightCm: 200, copies: 3, variant: { id: "v2", name: "Dorado" }, file: { name: "logo.png", mode: "replace" }, replacedFiles: ["viejo.png"] });
+  it("D-120: lista lo que cambió de medida, copias, material y archivo, y pide controlar el archivo otra vez", () => {
+    const plan = planJobEdit(received, { widthCm: 58, heightCm: 200, copies: 3, variant: { id: "v2", name: "Dorado" }, file: { name: "logo.png", mode: "replace" }, replacedFiles: ["viejo.png"] });
     expect(plan).toEqual({
-      nextStatus: "RECEIVED",
       measure: "58 x 200 cm",
       recheckFile: true,
       changes: ["Medida: 58 x 200 cm", "Copias: 3", "Opción de impresión: Dorado", "Archivo nuevo: logo.png (reemplaza a viejo.png)"],
     });
+    expect(planJobEdit(received, { file: { name: "ok.pdf", mode: "add" } })).toMatchObject({ recheckFile: true, changes: ["Archivo sumado: ok.pdf"] });
   });
 
-  it("D-120: una aclaración sola no lo saca de 'Cotizado'; lo que no cambió no cuenta", () => {
-    expect(planJobEdit(quoted, { widthCm: 58, heightCm: 100, copies: 1, variant: quoted.variant, note: "que el fondo sea blanco" })).toEqual({
-      nextStatus: "QUOTED",
+  it("D-120: una aclaración sola no pide otro control; lo que no cambió no cuenta", () => {
+    expect(planJobEdit(received, { widthCm: 58, heightCm: 100, copies: 1, variant: received.variant, note: "que el fondo sea blanco" })).toEqual({
       measure: null,
       recheckFile: false,
       changes: ["Aclaración: que el fondo sea blanco"],
     });
-    expect(planJobEdit(quoted, {}).changes).toEqual([]);
-  });
-
-  it("D-120: un archivo nuevo en un pedido con error lo vuelve a 'Archivo recibido'; sumar uno no reemplaza", () => {
-    const plan = planJobEdit({ ...quoted, status: "FILE_ERROR" }, { file: { name: "ok.pdf", mode: "add" } });
-    expect(plan).toMatchObject({ nextStatus: "RECEIVED", recheckFile: true, changes: ["Archivo sumado: ok.pdf"] });
-    // En "Archivo recibido" sigue ahí, con el control otra vez.
-    expect(planJobEdit({ ...quoted, status: "RECEIVED" }, { widthCm: 1.5, heightCm: 2 })).toMatchObject({ nextStatus: "RECEIVED", measure: "1,5 x 2 cm", recheckFile: true });
+    expect(planJobEdit(received, {}).changes).toEqual([]);
   });
 
   it("D-120: el formulario valida medidas, copias y que el archivo diga si reemplaza o se suma", () => {

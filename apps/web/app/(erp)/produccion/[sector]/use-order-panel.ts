@@ -81,7 +81,10 @@ function useJobMutations({ jobId, load, setMode, setError, onChanged, onClose }:
       });
   }
 
-  return { busy, patch, move, remove };
+  /** D-160: volver al paso anterior, para cuando se avanzó por error. */
+  const stepBack = () => run(() => api(`/jobs/${jobId}/step-back`, { method: "POST" }));
+
+  return { busy, patch, move, remove, stepBack };
 }
 
 /** Estado y acciones del panel del pedido (D-079). */
@@ -99,7 +102,7 @@ export function useOrderPanel({
   const [mode, setMode] = useState<PanelMode>(initialMode);
   const [error, setError] = useState<string | null>(null);
   const { job, load } = useJobDetail(jobId, setError);
-  const { busy, patch, move, remove } = useJobMutations({
+  const { busy, patch, move, remove, stepBack } = useJobMutations({
     jobId,
     load,
     setMode,
@@ -136,7 +139,7 @@ export function useOrderPanel({
     setError(null);
   };
 
-  return { job, mode, setMode, backToView, busy, error, patch, submit, clickNext, download };
+  return { job, mode, setMode, backToView, busy, error, patch, submit, clickNext, download, stepBack };
 }
 
 export type OrderPanelState = ReturnType<typeof useOrderPanel>;

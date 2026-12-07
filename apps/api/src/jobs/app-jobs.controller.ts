@@ -9,13 +9,14 @@ import {
   branchContactsSchema,
   canAddFile,
   cancelBlockedFor,
-  CUSTOMER_EDITABLE,
+  CUSTOMER_CANCELLABLE,
   DEFAULT_ALERT_SETTINGS,
   DEFAULT_BRANCH_CONTACTS,
   jobBranch,
   jobMeters,
   formatBytes,
   formatJobNumber,
+  isCustomerCancellable,
   isCustomerEditable,
   jobEditSchema,
   MAX_UPLOAD_BYTES,
@@ -96,8 +97,8 @@ export class AppJobsService {
       readyAt: job.estimatedReadyAt,
       /** Dónde lo retira (D-083): lo que eligió o, si no eligió, la sucursal del servicio. */
       pickup: PICKUP_LABELS[jobBranch({ pickupBranch: job.pickupBranch, sectorCode: job.sector.code })],
-      canCancel: isCustomerEditable(job.status),
-      /** "Modificar este pedido" (D-120): en las mismas etapas en que se puede cancelar. */
+      canCancel: isCustomerCancellable(job.status),
+      /** "Modificar este pedido" (D-120): solo en "Archivo recibido" (D-159). */
       canEdit: isCustomerEditable(job.status),
       /** Para elegir otro material del mismo servicio (D-120). */
       sectorCode: job.sector.code,
@@ -158,11 +159,11 @@ export class AppJobsService {
       const blocked = cancelBlockedFor(status, job.sector.code, await this.contacts());
       return new ConflictException(blocked?.text ?? "Este pedido ya no se puede cancelar desde la app.");
     };
-    if (!isCustomerEditable(job.status)) throw await refuse(job.status);
+    if (!isCustomerCancellable(job.status)) throw await refuse(job.status);
 
     const cancelled = await this.prisma.$transaction(async (tx) => {
       // Solo si sigue en un estado cancelable: si justo lo imprimieron, no se pisa.
-      const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: { in: [...CUSTOMER_EDITABLE] } }, data: { status: "CANCELLED" } });
+      const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: { in: [...CUSTOMER_CANCELLABLE] } }, data: { status: "CANCELLED" } });
       if (count === 0) return false;
       await tx.jobEvent.create({ data: { jobId: job.id, fromStatus: job.status, toStatus: "CANCELLED", note: "Cancelado por el cliente desde la app" } });
       await tx.auditLog.create({ data: { entity: "JobOrder", entityId: job.id, action: "customer_cancel", before: { status: job.status }, after: { status: "CANCELLED", customerId } } });

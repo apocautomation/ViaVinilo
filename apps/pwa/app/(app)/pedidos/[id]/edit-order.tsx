@@ -8,7 +8,7 @@ import { VariantPicker } from "../../../variant-picker";
 
 /**
  * "Modificar este pedido" (D-120): medida, copias, material, archivo y aclaración. Lo que se deja vacío
- * no cambia. Si estaba cotizado y cambia algo del precio, el taller lo cotiza de nuevo.
+ * no cambia. Solo en "Archivo recibido" (D-159): todavía no tiene precio.
  */
 export function EditOrder({ order, onDone, onClose }: { order: AppOrder; onDone: (next: AppOrder) => void; onClose: () => void }) {
   const [width, setWidth] = useState("");
@@ -37,7 +37,7 @@ export function EditOrder({ order, onDone, onClose }: { order: AppOrder; onDone:
   return (
     <form className="card card-pad compose" onSubmit={submit} aria-label={`Modificar ${order.num}`}>
       <strong>Modificar {order.num}</strong>
-      <span className="muted">Completá solo lo que cambia. {order.status === "QUOTED" ? "Si cambiás la medida, las copias, la opción o el archivo, te pasamos el precio de nuevo." : ""}</span>
+      <span className="muted">Completá solo lo que cambia.</span>
 
       <h2 className="section-title">Medida{order.measure ? ` (hoy: ${order.measure})` : ""}</h2>
       <div className="compose-measure">
