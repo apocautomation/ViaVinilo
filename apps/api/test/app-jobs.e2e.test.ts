@@ -132,6 +132,14 @@ describe("pedidos del cliente en la app (D-069)", () => {
     expect(o.history).toHaveLength(1);
   });
 
+  it("D-158: un pedido que llegó por mail sin asunto se ve con el nombre de su archivo", async () => {
+    const file = { filename: "Logo Remera Club.pdf", storageKey: "d158-app", sizeBytes: 100n, mime: "application/pdf", checksum: "x" };
+    const job = await prisma.jobOrder.create({ data: { customerId: betoId, sectorId, status: "RECEIVED", source: "EMAIL", files: { create: file } } });
+    expect((await get("beto", `/app/jobs/${job.number}`)).body.desc).toBe("Logo Remera Club.pdf");
+    const listed = (await get("beto", "/app/jobs")).body.orders.find((o: { num: string }) => o.num === `VV-${String(job.number).padStart(6, "0")}`);
+    expect(listed.desc).toBe("Logo Remera Club.pdf");
+  });
+
   it("D-069: con el archivo con error ve el motivo que eligió el operador", async () => {
     const reason = await prisma.fileErrorReason.create({ data: { code: "BAJA_RES", label: "Baja resolución", sortOrder: 1 } });
     const job = await prisma.jobOrder.create({

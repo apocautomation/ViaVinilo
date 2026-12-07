@@ -1979,6 +1979,18 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Decisión**: cada servicio tiene su cupo y solo cuenta sus propios urgentes, también Látex, Ecosolvente, UV rollo a rollo, UV rígidos y Cortes, que antes compartían el de Gran Formato. La tabla de Configuración → Tableros y máquinas lista todos los servicios. En Inicio, con Gran Formato elegido se ve la suma de Gran Formato y sus servicios.
 - **Carga inicial**: 60 m en cada servicio, cargados en producción el 05/12 (queda en la auditoría). El general sigue en 60 para un servicio nuevo que no tenga número.
 
+### D-157 · 07/12/2026 · Verónica (vía Ezequiel) · los mails de WeTransfer entran al tablero
+- **Reporte**: "Los correos que envían por medio de WeTransfer no aparecen en el tablero" (también con .zip y .rar).
+- **Causa**: WeTransfer manda el aviso desde `noreply@wetransfer.com` y pone al cliente en "Responder a". La ingesta tomaba `noreply@` como respuesta automática y lo descartaba: 16 avisos entre el 05/12 y el 07/12 quedaron en el log como `SKIPPED_AUTO_REPLY`.
+- **Decisión**: si el mail viene de WeTransfer, el remitente del pedido es el de "Responder a", y el pedido entra como cualquier otro: el aviso nunca cuenta como respuesta automática. De los links del aviso se guarda una vez el de la transferencia, sin los parámetros de seguimiento; los de ayuda, cuenta o explorar del pie no.
+- **Descarga**: el link del aviso por mail trae el destinatario en el medio (`/downloads/<transferencia>/<destinatario>/<clave>`, visto en los avisos reales del 07/12). La descarga automática (D-076) lo acepta y se lo manda a la API de WeTransfer; antes solo aceptaba el link sin destinatario.
+- **Los 16 avisos descartados** no se reprocesan solos: quedaron en el log y en la casilla.
+
+### D-158 · 07/12/2026 · Verónica (vía Ezequiel) · pedido sin asunto: se ve con el nombre del archivo
+- **Reporte**: "Salen sin nombre los archivos; mandé uno por correo y en la aplicación no sale el nombre que le puse, en el mail sí se ve."
+- **Causa**: el nombre del archivo se guardaba bien. El pedido se muestra con el asunto del mail, y un mail sin asunto dejaba el pedido sin nombre en el tablero, en el detalle y en la app del cliente (9 pedidos el 07/12).
+- **Decisión**: sin asunto, el pedido se muestra con los nombres de sus archivos (los tres primeros y "y N más"), en el tablero, el detalle, la lista de Pedidos, Por cliente, Conversaciones y la app. En la lista de Pedidos también se busca por nombre de archivo. Se resuelve al mostrarlo y no se guarda como descripción, así sirve también para los pedidos que ya entraron y no pisa la indicación que llega en otro mail (D-145).
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

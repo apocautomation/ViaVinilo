@@ -33,6 +33,7 @@ import { ZodBody } from "../common/zod";
 import type { UploadedFileLike } from "../files/upload";
 import { PrismaService } from "../prisma/prisma.service";
 import { AppJobEditService } from "./app-job-edit.service";
+import { jobTitle } from "./job-title";
 import { tellTeam } from "./tell-team";
 
 /** Estados que nunca se le muestran al cliente como un paso del recorrido. */
@@ -82,7 +83,7 @@ export class AppJobsService {
       id: String(job.number),
       num: formatJobNumber(job.number),
       sector: job.sector.name,
-      desc: job.description ?? "",
+      desc: jobTitle(job) ?? "",
       measure: job.measure ?? "",
       /** Material u opción de impresión (D-095). */
       material: job.variant?.name ?? null,

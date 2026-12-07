@@ -76,6 +76,15 @@ function detectAutoReply(headers: Map<string, HeaderValue>, fromEmail: string | 
   return false;
 }
 
+/**
+ * D-157: WeTransfer avisa desde su casilla noreply y pone al cliente que mandó los archivos en Reply-To.
+ * Ese cliente es el remitente del pedido, y el aviso no es una respuesta automática.
+ */
+function isWeTransferNotice(address: string | undefined): boolean {
+  const domain = address?.toLowerCase().split("@")[1] ?? "";
+  return domain === "wetransfer.com" || domain.endsWith(".wetransfer.com");
+}
+
 function safeFilename(name: string | undefined, index: number, mime: string): string {
   // Caracteres no válidos en nombres de archivo de Windows y Linux, y de control (< 0x20).
   const base = [...(name ?? "")]
@@ -89,7 +98,9 @@ function safeFilename(name: string | undefined, index: number, mime: string): st
 
 export async function parseMail(raw: Buffer): Promise<ParsedMail> {
   const mail = await simpleParser(raw, { skipHtmlToText: false, skipTextToHtml: true });
-  const from = mail.from?.value[0];
+  const header = mail.from?.value[0];
+  const relayed = isWeTransferNotice(header?.address) ? mail.replyTo?.value[0] : undefined;
+  const from = relayed?.address ? relayed : header;
   const fromEmail = from?.address ? normalizeEmail(from.address) : null;
   const text = mail.text ?? "";
 
@@ -114,9 +125,10 @@ export async function parseMail(raw: Buffer): Promise<ParsedMail> {
     sentAt: mail.date ?? null,
     text,
     // D-112: los avisos de "no entregado" también son automáticos (aunque lleguen sin remitente).
+    // D-157: el aviso de WeTransfer no, aunque venga de noreply o con encabezados de envío automático.
     isAutoReply:
-      detectAutoReply(mail.headers, fromEmail) ||
-      isBounce(mail.subject, fromEmail, mail.attachments.some((a) => /^message\/(delivery-status|disposition-notification)/i.test(a.contentType))),
+      !relayed?.address && (detectAutoReply(mail.headers, fromEmail) ||
+      isBounce(mail.subject, fromEmail, mail.attachments.some((a) => /^message\/(delivery-status|disposition-notification)/i.test(a.contentType)))),
     files,
     links: extractTransferLinks(text, typeof mail.html === "string" ? mail.html : undefined),
     measures: extractMeasures(`${mail.subject ?? ""}\n${text}`),

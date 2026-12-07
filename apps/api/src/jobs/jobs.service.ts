@@ -28,6 +28,7 @@ import {
 } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
 import type { AuthUser } from "../auth/decorators";
+import { FILE_NAMES, jobTitle } from "./job-title";
 import { UrgencyQuotaService } from "../common/urgency-quota.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../files/storage.service";
@@ -95,6 +96,7 @@ const cardInclude = {
   /** D-082: para decir de qué sub-servicio es el pedido en el tablero del padre. */
   sector: { select: { id: true, code: true, name: true, parentId: true } },
   _count: { select: { files: true } },
+  files: FILE_NAMES,
 } satisfies Prisma.JobOrderInclude;
 
 type CardRow = Prisma.JobOrderGetPayload<{ include: typeof cardInclude }>;
@@ -156,7 +158,7 @@ export class JobsService {
       status: row.status,
       statusLabel: stageLabel(row.sector.code, row.status),
       customer: { id: row.customer.id, number: row.customer.customerNumber, name: name || null },
-      description: row.description,
+      description: jobTitle(row),
       measure: row.measure,
       quotedAmount: row.quotedAmount?.toString() ?? null,
       depositRequired: row.depositRequired,
@@ -213,6 +215,8 @@ export class JobsService {
       where.OR = [
         { customer: { AND: terms.map((t) => ({ searchText: { contains: t } })) } },
         { description: { contains: q.search, mode: "insensitive" } },
+        // D-158: un pedido sin asunto se ve con el nombre de su archivo; se busca también por ahí.
+        { files: { some: { deletedAt: null, filename: { contains: q.search, mode: "insensitive" } } } },
         ...(digits && digits.length <= 9 ? [{ number: Number(digits) }, { customer: { customerNumber: Number(digits) } }] : []),
       ];
     }
@@ -237,6 +241,7 @@ export class JobsService {
           createdAt: true,
           sector: { select: { code: true, name: true } },
           customer: { select: { id: true, customerNumber: true, firstName: true, lastName: true, businessName: true, status: true } },
+          files: FILE_NAMES,
         },
       }),
     ]);
@@ -244,8 +249,9 @@ export class JobsService {
       total,
       page: q.page,
       pageSize: q.pageSize,
-      items: rows.map((r) => ({
+      items: rows.map(({ files, ...r }) => ({
         ...r,
+        description: jobTitle({ ...r, files }),
         label: formatJobNumber(r.number),
         statusLabel: JOB_STATUS_LABELS[r.status],
         quotedAmount: r.quotedAmount?.toString() ?? null,
@@ -400,6 +406,7 @@ export class JobsService {
         createdAt: true,
         sector: { select: { code: true, name: true, parent: { select: { code: true, name: true } } } },
         customer: { select: { id: true, customerNumber: true, firstName: true, lastName: true, businessName: true } },
+        files: FILE_NAMES,
       },
     });
 
@@ -436,7 +443,7 @@ export class JobsService {
             /** Tablero donde se mueve el pedido y, si tiene, el sub-servicio (D-082). */
             board: { code: j.sector.parent?.code ?? j.sector.code, name: j.sector.parent?.name ?? j.sector.name },
             service: j.sector.parent ? j.sector.name : null,
-            description: j.description,
+            description: jobTitle(j),
             measure: j.measure,
             quotedAmount: j.quotedAmount?.toString() ?? null,
             depositAmount: j.depositRequired ? (j.depositAmount?.toString() ?? null) : null,

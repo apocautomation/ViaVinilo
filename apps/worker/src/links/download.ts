@@ -117,6 +117,12 @@ async function driveFolderTargets(id: string, doFetch: Fetch): Promise<LinkTarge
 }
 
 /** WeTransfer: el link corto lleva a la página de la transferencia; su API entrega la descarga directa. */
+/**
+ * Página de descarga de WeTransfer: `/downloads/<transferencia>/<clave>`. La del aviso que llega por
+ * mail suma el destinatario en el medio (D-157): `/downloads/<transferencia>/<destinatario>/<clave>`.
+ */
+export const WETRANSFER_DOWNLOAD_PATH = /^\/downloads\/([A-Za-z0-9]{10,80})(?:\/([A-Za-z0-9]{10,80}))?\/([A-Za-z0-9]{4,40})$/;
+
 async function wetransferTarget(link: string, doFetch: Fetch): Promise<LinkTarget[] | DownloadFailure> {
   let url = link;
   for (let hop = 0; hop < 4 && hostOf(url) === "we.tl"; hop++) {
@@ -128,12 +134,13 @@ async function wetransferTarget(link: string, doFetch: Fetch): Promise<LinkTarge
     url = new URL(next, url).toString();
   }
   if (!isAllowedHost("wetransfer", url)) return "error";
-  const m = /^\/downloads\/([A-Za-z0-9]{10,80})\/([A-Za-z0-9]{4,40})$/.exec(new URL(url).pathname);
+  const m = WETRANSFER_DOWNLOAD_PATH.exec(new URL(url).pathname);
   if (!m) return "not_a_file";
-  const res = await quick(doFetch, `https://wetransfer.com/api/v4/transfers/${m[1]}/download`, {
+  const [, transfer, recipient, securityHash] = m;
+  const res = await quick(doFetch, `https://wetransfer.com/api/v4/transfers/${transfer}/download`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-requested-with": "XMLHttpRequest" },
-    body: JSON.stringify({ security_hash: m[2], intent: "entire_transfer" }),
+    body: JSON.stringify({ security_hash: securityHash, ...(recipient ? { recipient_id: recipient } : {}), intent: "entire_transfer" }),
   });
   // Las transferencias de WeTransfer vencen a los pocos días.
   if (res.status === 403 || res.status === 404 || res.status === 410) return "not_found";

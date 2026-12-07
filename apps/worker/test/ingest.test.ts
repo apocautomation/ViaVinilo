@@ -168,6 +168,25 @@ describe("ingesta de un mail (SPEC E1.1)", () => {
     expect(job.files).toHaveLength(0);
   });
 
+  it("D-157: el aviso de WeTransfer entra como pedido del cliente que lo mandó, con el link de descarga", async () => {
+    const download = `https://wetransfer.com/downloads/${"a".repeat(46)}/${"b".repeat(46)}/c3d4e5`;
+    const raw = await buildMail({
+      from: "WeTransfer <noreply@wetransfer.com>",
+      replyTo: "juan@remeras.test",
+      to: "dtf@viavinilo.test",
+      subject: "juan@remeras.test te envió diseno-final.zip",
+      headers: { "Auto-Submitted": "auto-generated" },
+      html: `<a href="${download}">Descargar</a> <a href="https://wetransfer.com/help-center">Ayuda</a>
+        <a href="https://about.wetransfer.com/">Acerca</a> <a href="https://wetransfer.com/explore">Explorar</a>`,
+      messageId: nextId(),
+    });
+    const out = await ingestMail(deps(), dtf, raw);
+    expect(out.result).toBe("CREATED");
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: out.jobId }, include: { customer: true } });
+    expect(job.customer.firstName).toBe("Juan");
+    expect(job.externalLinks).toEqual([download]);
+  });
+
   it("no toma como trabajo el logo incrustado en la firma del mail", async () => {
     const raw = await buildMail({
       from: "juan@remeras.test",
