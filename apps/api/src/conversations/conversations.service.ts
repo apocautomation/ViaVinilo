@@ -9,6 +9,7 @@ import {
   type MessageAttachment,
   type MessageChannel, looksLikeReceipt } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
+import { FILE_NAMES, jobTitle } from "../jobs/job-title";
 import { PrismaService } from "../prisma/prisma.service";
 
 const PREVIEW_CHARS = 140;
@@ -233,7 +234,7 @@ export class ConversationsService {
           where: { customerId: conv.customerId, deletedAt: null },
           orderBy: { createdAt: "desc" },
           take: 10,
-          select: { id: true, number: true, status: true, description: true, quotedAmount: true, createdAt: true, sector: { select: { name: true, code: true, parent: { select: { code: true } } } } },
+          select: { id: true, number: true, status: true, description: true, quotedAmount: true, createdAt: true, files: FILE_NAMES, sector: { select: { name: true, code: true, parent: { select: { code: true } } } } },
         })
       : [];
     // D-057: un mail que viene de una casilla nuestra (un reenvío del equipo) va del lado del equipo.
@@ -249,8 +250,9 @@ export class ConversationsService {
         fromStaff: m.direction === "IN" && !!m.fromEmail && ownDomains.has(m.fromEmail.split("@")[1]?.toLowerCase()),
       })),
       // D-132: el tablero donde está el pedido (el del padre, si es un sub-servicio), para abrirlo desde acá.
-      jobs: jobs.map(({ sector: { parent, ...sector }, ...j }) => ({
+      jobs: jobs.map(({ sector: { parent, ...sector }, files, ...j }) => ({
         ...j,
+        description: jobTitle({ ...j, files }),
         label: formatJobNumber(j.number),
         quotedAmount: j.quotedAmount?.toString() ?? null,
         sector: { name: sector.name, boardCode: parent?.code ?? sector.code },

@@ -188,6 +188,17 @@ describe("links: resolver y abrir la descarga (D-072, D-076)", () => {
     expect(JSON.parse(sent)).toEqual({ security_hash: "a1b2c3", intent: "entire_transfer" });
   });
 
+  it("D-157: WeTransfer: el link del aviso por mail trae el destinatario y se lo manda a la API", async () => {
+    const transfer = "a".repeat(46), recipient = "b".repeat(46);
+    const api = `https://wetransfer.com/api/v4/transfers/${transfer}/download`;
+    let sent = "";
+    const { impl } = fake({
+      [api]: (init) => ((sent = String(init?.body)), respond(200, { "content-type": "application/json" }, JSON.stringify({ direct_link: "https://download.wetransfer.com/eugv/y" }))),
+    });
+    expect(await resolveLink(`https://wetransfer.com/downloads/${transfer}/${recipient}/c3d4e5`, impl)).toEqual({ provider: "wetransfer", targets: [{ provider: "wetransfer", url: "https://download.wetransfer.com/eugv/y" }] });
+    expect(JSON.parse(sent)).toEqual({ security_hash: "c3d4e5", recipient_id: recipient, intent: "entire_transfer" });
+  });
+
   it("D-076: WeTransfer vencido, o que devuelve una descarga en otro servidor, no se baja", async () => {
     const page = "https://wetransfer.com/downloads/abcdef0123456789abcdef0123456789/a1b2c3";
     const api = "https://wetransfer.com/api/v4/transfers/abcdef0123456789abcdef0123456789/download";

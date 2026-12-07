@@ -121,6 +121,19 @@ describe("tablero de producción (E1.4)", () => {
     expect(res.body.machines).toHaveLength(5);
   });
 
+  it("D-158: un pedido sin asunto se ve en el tablero y en el detalle con el nombre de sus archivos", async () => {
+    const job = await newJob();
+    await prisma.jobOrder.update({
+      where: { id: job.id },
+      data: { description: null, files: { create: { filename: "Logo Remera Club.pdf", storageKey: "d158-board", sizeBytes: 100n, mime: "application/pdf", checksum: "x" } } },
+    });
+    const res = await http("production").get("/jobs/board?sector=DTF");
+    const card = res.body.columns.flatMap((c: { cards: { id: string; description: string | null }[] }) => c.cards).find((c: { id: string }) => c.id === job.id);
+    expect(card.description).toBe("Logo Remera Club.pdf");
+    expect((await http("production").get(`/jobs/${job.id}`)).body.description).toBe("Logo Remera Club.pdf");
+    await prisma.jobOrder.delete({ where: { id: job.id } });
+  });
+
   it("D-148: un pedido urgente va primero en su columna y con la marca de urgente", async () => {
     const before = await newJob();
     const urgent = await newJob("DTF", { urgent: true });

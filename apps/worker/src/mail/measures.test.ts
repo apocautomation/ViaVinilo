@@ -46,8 +46,16 @@ describe("links de transferencia", () => {
   });
 
   it("no repite el mismo link del texto y del HTML", () => {
-    const url = "https://wetransfer.com/downloads/abc";
+    const url = "https://wetransfer.com/downloads/abcdef0123456789/a1b2c3";
     expect(extractTransferLinks(url, `<a href="${url}">${url}</a>`)).toEqual([url]);
+  });
+
+  it("D-157: del aviso de WeTransfer guarda una vez el link de descarga, sin el seguimiento ni el pie", () => {
+    const dl = `https://wetransfer.com/downloads/${"a".repeat(46)}/${"b".repeat(46)}/c3d4e5`;
+    const html = `<a href="${dl}?t_exp=1&amp;utm_source=x&amp;trk=y">Descargar</a> <a href="${dl}?t_exp=1">ver</a>
+      <a href="https://wetransfer.com/downloads/app1234">App</a> <a href="https://wetransfer.com/help-center">x</a>
+      <a href="https://about.wetransfer.com/">x</a> <a href="https://wetransfer.com/account">x</a>`;
+    expect(extractTransferLinks(html)).toEqual([dl]);
   });
 });
 
