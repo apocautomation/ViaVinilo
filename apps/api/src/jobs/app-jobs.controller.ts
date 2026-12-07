@@ -46,7 +46,7 @@ const jobInclude = {
   sector: { select: { name: true, code: true, stages: { orderBy: { position: "asc" }, select: { status: true } } } },
   files: { where: { deletedAt: null }, orderBy: { createdAt: "asc" }, select: { filename: true, sizeBytes: true, purgedAt: true } },
   variant: { select: { name: true } },
-  events: { orderBy: { createdAt: "asc" }, select: { toStatus: true, createdAt: true, reason: { select: { label: true } } } },
+  events: { orderBy: { createdAt: "asc" }, select: { fromStatus: true, toStatus: true, createdAt: true, reason: { select: { label: true } } } },
 } satisfies Prisma.JobOrderInclude;
 
 type JobRow = Prisma.JobOrderGetPayload<{ include: typeof jobInclude }>;
@@ -78,7 +78,8 @@ export class AppJobsService {
     const lastError = [...job.events].reverse().find((e) => e.toStatus === "FILE_ERROR");
     // De cada estado, la última vez que el pedido pasó por ahí.
     const history = new Map<string, Date>();
-    for (const e of job.events) history.set(e.toStatus === "PENDING_SIGNUP" ? "RECEIVED" : e.toStatus, e.createdAt);
+    // Un evento sin cambio de paso (urgencia, precio corregido) no mueve la fecha del paso.
+    for (const e of job.events) if (e.fromStatus !== e.toStatus) history.set(e.toStatus === "PENDING_SIGNUP" ? "RECEIVED" : e.toStatus, e.createdAt);
     if (!history.has("RECEIVED")) history.set("RECEIVED", job.createdAt);
     return {
       id: String(job.number),

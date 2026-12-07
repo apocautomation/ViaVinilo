@@ -1,5 +1,6 @@
 import type { FileCheck } from "./file-check";
 import type { JobStatus } from "./job-status";
+import type { JobDestination } from "./pickup";
 
 /**
  * Respuestas de la API de pedidos para el ERP. Son la forma que reciben los frontends; la API las
@@ -51,6 +52,10 @@ export interface BoardCard {
   estimatedReadyAt: string | null;
   /** Sucursal donde retira (D-083). */
   pickupBranch: string | null;
+  /** D-162: el taller lo marcó para enviar. */
+  shipping: boolean;
+  /** D-162: sucursal o envío; da el color de la tarjeta. */
+  destination: JobDestination;
   fileCount: number;
   fileCheck: FileCheckSummary | null;
   linkCount: number;
@@ -123,6 +128,8 @@ export interface JobDetail {
   receiptAt: string | null;
   estimatedReadyAt: string | null;
   pickupBranch: string | null;
+  shipping: boolean;
+  destination: JobDestination;
   fileCheck: FileCheckSummary | null;
   machine: MachineRef | null;
   material: { id: string; name: string } | null;

@@ -502,6 +502,8 @@ model JobOrder {
   linksNote         String?
   /// Sucursal donde retira el cliente (D-083): "chile" o "san-juan". Null: todavía no se sabe.
   pickupBranch      String?
+  /// D-162: el taller lo marcó para enviar; en el tablero va con el color de Envío.
+  shipping          Boolean       @default(false)
   files             JobFile[]
   events            JobEvent[]
   createdAt         DateTime      @default(now())

@@ -2,8 +2,7 @@ import type { DragEvent } from "react";
 import { Clock, Download, Paperclip, ReceiptText } from "lucide-react";
 import { Select } from "../../select";
 import {
-  isPickupBranch,
-  PICKUP_LABELS,
+  destinationLabel,
   URGENT_TAG,
   type BoardCard,
   type JobStatus,
@@ -108,7 +107,7 @@ export function CardView({ card, compact, ctx }: { card: BoardCard; compact: boo
 function CompactCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
   const open = () => ctx.onIntent({ kind: "panel", mode: "view" });
   return (
-    <article className="card card-compact" {...dragProps(card, ctx)}>
+    <article className="card card-compact" data-destination={card.destination} {...dragProps(card, ctx)}>
       {/* Es un div y no un botón para que la tarjeta se pueda arrastrar también en Firefox (D-086). */}
       <div
         role="button"
@@ -180,9 +179,7 @@ function CompactDescription({ card }: { card: BoardCard }) {
         </b>
       )}
       {card.service && <b className="service-tag">{card.service.name}</b>}
-      {isPickupBranch(card.pickupBranch) && (
-        <b className="service-tag">→ {PICKUP_LABELS[card.pickupBranch]}</b>
-      )}
+      <b className="service-tag tag-destination">→ {destinationLabel(card)}</b>
       {card.description}
     </span>
   );
@@ -192,7 +189,7 @@ function FullCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
   const open = (mode: PanelMode) => ctx.onIntent({ kind: "panel", mode });
   const active = isOpenJob(card);
   return (
-    <article className="card" {...dragProps(card, ctx)}>
+    <article className="card" data-destination={card.destination} {...dragProps(card, ctx)}>
       <header>
         <button type="button" className="num num-btn" onClick={() => open("view")} title="Abrir el pedido">
           <CardNumber card={card} />
@@ -286,9 +283,7 @@ function CardChips({ card, grouped }: { card: BoardCard; grouped: boolean }) {
       </span>
       {card.linkCount > 0 && <span className="chip">{card.linkCount} link</span>}
       <MoneyChips card={card} />
-      {isPickupBranch(card.pickupBranch) && (
-        <span className="chip">Retira en {PICKUP_LABELS[card.pickupBranch]}</span>
-      )}
+      <span className="chip chip-destination">{destinationLabel(card)}</span>
       <MaterialChip card={card} />
       {!grouped && card.sameMaterialCount > 0 && (
         <span className="chip chip-brand">+{card.sameMaterialCount} con la misma opción</span>

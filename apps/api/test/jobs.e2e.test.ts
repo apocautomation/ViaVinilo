@@ -772,6 +772,62 @@ describe("volver al paso anterior (D-160)", () => {
   });
 });
 
+describe("precio después de cotizar (D-161)", () => {
+  it("D-161: el taller corrige el precio de un pedido cotizado; queda en el historial y en la auditoría, sin avisarle al cliente", async () => {
+    const job = await newJob("DTF", { depositRequired: true });
+    await http("production").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "10000", depositAmount: "3000" });
+    const res = await http("production").patch(`/jobs/${job.id}/price`, { amount: "10.550" });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ status: "QUOTED", quotedAmount: "10550", depositAmount: "3000" });
+    const audits = await prisma.auditLog.findMany({ where: { entityId: job.id, action: "price" }, orderBy: { createdAt: "asc" } });
+    expect(audits.at(-1)).toMatchObject({ before: { quotedAmount: "10000" }, after: { quotedAmount: "10550" } });
+    expect(res.body.events.at(-1)).toMatchObject({ fromStatus: "QUOTED", toStatus: "QUOTED" });
+    expect(res.body.events.at(-1).note).toMatch(/^Precio corregido: \$\s10\.000,00 → \$\s10\.550,00$/);
+    const event = await prisma.jobEvent.findFirstOrThrow({ where: { jobId: job.id }, orderBy: { createdAt: "desc" } });
+    expect(event.notifiedCustomer).toBe(true);
+  });
+
+  it("D-161: no corrige sin cotizar, por debajo de la seña ni en un pedido cerrado", async () => {
+    const received = await newJob();
+    const sinCotizar = await http("production").patch(`/jobs/${received.id}/price`, { amount: "5000" });
+    expect(sinCotizar.status).toBe(422);
+    expect(sinCotizar.body.message).toBe("El pedido todavía no está cotizado");
+
+    const job = await newJob("DTF", { depositRequired: true });
+    await http("production").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "10000", depositAmount: "3000" });
+    const bajo = await http("production").patch(`/jobs/${job.id}/price`, { amount: "2000" });
+    expect(bajo.status).toBe(422);
+    expect(bajo.body.message).toBe("El precio no puede ser menor que la seña");
+    expect((await http("production").patch(`/jobs/${job.id}/price`, { amount: "abc" })).status).toBe(400);
+
+    expect((await http("sanJuan").patch(`/jobs/${job.id}/price`, { amount: "12000" })).status).toBe(403);
+    expect((await http("sanJuan").patch(`/jobs/${job.id}/shipping`, { shipping: true })).status).toBe(403);
+    const other = await newJob("GRAN_FORMATO", { status: "QUOTED" });
+    expect((await http("production").patch(`/jobs/${other.id}/price`, { amount: "12000" })).status).toBe(403);
+
+    const delivered = await newJob("DTF", { status: "DELIVERED" });
+    await prisma.jobOrder.update({ where: { id: delivered.id }, data: { quotedAmount: "1000" } });
+    expect((await http("owner").patch(`/jobs/${delivered.id}/price`, { amount: "1200" })).status).toBe(422);
+  });
+});
+
+describe("pedidos para enviar (D-162)", () => {
+  it("D-162: el taller marca un pedido para envío; la tarjeta lo muestra como Envío y queda auditado", async () => {
+    const job = await newJob();
+    const card = async () => {
+      const board = await http("production").get("/jobs/board?sector=DTF");
+      return board.body.columns.flatMap((c: { cards: { id: string }[] }) => c.cards).find((c: { id: string }) => c.id === job.id);
+    };
+    expect(await card()).toMatchObject({ shipping: false, destination: "san-juan" });
+    const res = await http("production").patch(`/jobs/${job.id}/shipping`, { shipping: true });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ shipping: true, destination: "envio" });
+    expect(await card()).toMatchObject({ shipping: true, destination: "envio" });
+    expect(await prisma.auditLog.findFirst({ where: { entityId: job.id, action: "shipping" } })).toMatchObject({ before: { shipping: false }, after: { shipping: true } });
+    expect((await http("production").patch(`/jobs/${job.id}/shipping`, { shipping: "si" })).status).toBe(400);
+  });
+});
+
 describe("materiales por tablero (D-095)", () => {
   it("D-095: la tarjeta muestra el código del material; se filtra y se agrupa por material; el taller lo corrige y queda auditado", async () => {
     const glitter = await prisma.sectorVariant.create({ data: { sectorId: sectors.DTF!.id, code: "T-GLI", name: "Glitter" } });

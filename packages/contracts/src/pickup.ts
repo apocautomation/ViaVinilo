@@ -27,6 +27,20 @@ export function jobBranch(job: { pickupBranch: string | null; sectorCode: string
   return isPickupBranch(job.pickupBranch) ? job.pickupBranch : defaultPickupBranch(job.sectorCode);
 }
 
+/** D-162: cómo se agrupa el pedido en el tablero: por sucursal, o "envio" si el taller lo marcó para enviar. */
+export type JobDestination = PickupBranch | "envio";
+export const DESTINATION_LABELS: Record<JobDestination, string> = { ...PICKUP_LABELS, envio: "Envío" };
+
+export function jobDestination(job: { shipping: boolean; pickupBranch: string | null; sectorCode: string }): JobDestination {
+  return job.shipping ? "envio" : jobBranch(job);
+}
+
+/** D-162: "Envío", "Retira en San Juan" si lo eligió el cliente, o la sucursal donde se produce. */
+export function destinationLabel(job: { destination: JobDestination; pickupBranch: string | null }): string {
+  if (job.destination === "envio" || !isPickupBranch(job.pickupBranch)) return DESTINATION_LABELS[job.destination];
+  return `Retira en ${PICKUP_LABELS[job.pickupBranch]}`;
+}
+
 /**
  * Lee del mail dónde quiere retirar el cliente ("retiro en la San Juan", "lo busco por la Chile").
  * Solo cuenta si lo dice junto a retirar, buscar o pasar: la dirección de la firma no alcanza.
