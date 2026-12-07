@@ -1,4 +1,4 @@
-import type { BoardCard, BoardColumn, FileCheckSummary, JobStatus } from "@viavinilo/contracts";
+import { isClosedStatus, type BoardCard, type BoardColumn, type FileCheckSummary, type JobStatus } from "@viavinilo/contracts";
 
 /** Qué se abre del panel del pedido (D-079). */
 export type PanelMode = "view" | "quote" | "error" | "cancel" | "force" | "delete";
@@ -70,8 +70,7 @@ export function dropVerdict(card: Movable, target: JobStatus, isOwner: boolean):
 }
 
 /** Un pedido entregado o cancelado ya no se reasigna ni cambia de retiro. */
-export const isOpenJob = (job: Pick<BoardCard, "status">) =>
-  job.status !== "DELIVERED" && job.status !== "CANCELLED";
+export const isOpenJob = (job: Pick<BoardCard, "status">) => !isClosedStatus(job.status);
 
 export interface BoardFilters {
   sector: string;

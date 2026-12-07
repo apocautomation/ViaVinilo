@@ -1760,6 +1760,33 @@ table.data tfoot td {
   padding-right: 2px;
   align-content: start;
 }
+/* D-162: cada tarjeta lleva el color de su sucursal o de Envío. Rojo y verde quedan para urgente y comprobante. */
+.card[data-destination="san-juan"] {
+  --dest: #1d4ed8;
+  --dest-bg: #f0f5ff;
+}
+.card[data-destination="chile"] {
+  --dest: #b45309;
+  --dest-bg: #fff7ed;
+}
+.card[data-destination="envio"] {
+  --dest: #6d28d9;
+  --dest-bg: #f6f1ff;
+}
+.card[data-destination] {
+  background: var(--dest-bg);
+  border-color: color-mix(in srgb, var(--dest) 22%, var(--color-border));
+}
+.chip.chip-destination,
+.service-tag.tag-destination {
+  background: var(--dest);
+  color: #fff;
+  font-weight: 600;
+}
+.service-tag.tag-destination {
+  padding: 0 6px;
+  border-radius: 6px;
+}
 .card.card-compact {
   padding: 8px 10px 8px 12px;
   gap: 6px;

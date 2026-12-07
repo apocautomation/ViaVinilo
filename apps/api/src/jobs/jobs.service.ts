@@ -18,6 +18,7 @@ import {
   formatJobCode,
   formatJobNumber,
   isBranchUser,
+  jobDestination,
   jobMeters,
   normalizeSearch,
   parseJobCode,
@@ -185,6 +186,9 @@ export class JobsService {
       estimatedReadyAt: row.estimatedReadyAt,
       /** Sucursal donde retira (D-083): "chile", "san-juan" o null si todavía no se sabe. */
       pickupBranch: row.pickupBranch,
+      shipping: row.shipping,
+      /** D-162: sucursal o envío; da el color de la tarjeta. */
+      destination: jobDestination({ shipping: row.shipping, pickupBranch: row.pickupBranch, sectorCode: row.sector.code }),
       fileCount: row._count.files,
       /** Resultado del control automático del archivo (D-065). */
       fileCheck: row.fileCheck as { verdict: string; detail: string; hint?: string; linkNote?: string } | null,

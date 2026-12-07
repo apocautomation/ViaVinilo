@@ -1,9 +1,10 @@
 import { Controller, Delete, Get, HttpCode, MessageEvent, Param, Patch, Post, Sse } from "@nestjs/common";
-import { listJobsSchema, pickupBranchSchema, sectorCodeSchema, transitionSchema, type PickupBranch } from "@viavinilo/contracts";
+import { listJobsSchema, pickupBranchSchema, priceSchema, sectorCodeSchema, transitionSchema, type PickupBranch } from "@viavinilo/contracts";
 import { Observable, distinctUntilChanged, from, interval, map, merge, startWith, switchMap } from "rxjs";
 import { z } from "zod";
 import { BranchCanRead, CurrentUser, Roles, type AuthUser } from "../auth/decorators";
 import { ZodBody, ZodQuery } from "../common/zod";
+import { JobAdjustmentsService } from "./job-adjustments.service";
 import { JobsService, type BoardQuery, type TransitionBody } from "./jobs.service";
 
 const boardQuerySchema = z.object({
@@ -52,13 +53,17 @@ const pickupSchema = z.object({ branch: pickupBranchSchema.nullable() });
 const removeSchema = z.object({ reason: z.string().trim().min(3, "Indicá por qué se elimina").max(300) });
 const measureSchema = z.object({ measure: z.string().trim().max(80).transform((v) => v || null) });
 const urgentSchema = z.object({ urgent: z.boolean() });
+const shippingSchema = z.object({ shipping: z.boolean() });
 
 /** Cada cuánto se revisa si cambió el tablero. Cubre también las órdenes que crea el worker de mails. */
 const POLL_MS = Number(process.env.BOARD_POLL_MS ?? 2000);
 
 @Controller("jobs")
 export class JobsController {
-  constructor(private readonly jobs: JobsService) {}
+  constructor(
+    private readonly jobs: JobsService,
+    private readonly adjustments: JobAdjustmentsService,
+  ) {}
 
   @Get()
   list(@ZodQuery(listJobsSchema) query: Parameters<JobsService["list"]>[1], @CurrentUser() user: AuthUser) {
@@ -172,5 +177,17 @@ export class JobsController {
   @Patch(":id/urgent")
   setUrgent(@Param("id") id: string, @ZodBody(urgentSchema) body: { urgent: boolean }, @CurrentUser() user: AuthUser) {
     return this.jobs.setUrgent(user, id, body.urgent);
+  }
+
+  /** D-161: corrige el precio después de cotizar. Queda en el historial y auditado. */
+  @Patch(":id/price")
+  setPrice(@Param("id") id: string, @ZodBody(priceSchema) body: { amount: string }, @CurrentUser() user: AuthUser) {
+    return this.adjustments.setPrice(user, id, body.amount);
+  }
+
+  /** D-162: marca el pedido para enviar; en el tablero va con el color de Envío. */
+  @Patch(":id/shipping")
+  setShipping(@Param("id") id: string, @ZodBody(shippingSchema) body: { shipping: boolean }, @CurrentUser() user: AuthUser) {
+    return this.adjustments.setShipping(user, id, body.shipping);
   }
 }

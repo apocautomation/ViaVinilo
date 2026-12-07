@@ -7,6 +7,7 @@ import { Download, ExternalLink, Pencil } from "lucide-react";
 import {
   PICKUP_BRANCHES,
   PICKUP_LABELS,
+  maskAmount,
   URGENCY_FREE_STATUSES,
   URGENT_TAG,
   type FileErrorReason,
@@ -49,47 +50,100 @@ export function CustomerBlock({ job }: { job: JobDetail }) {
 }
 
 /** D-086: la medida se corrige acá. */
-function MeasureField({ job, p }: { job: JobDetail; p: OrderPanelState }) {
+type InlineEditProps = {
+  /** Lo que se ve cuando no se está editando. */
+  text: string;
+  /** Valor con el que arranca el campo. */
+  initial: string;
+  /** Qué se corrige, para el lápiz y el campo: "la medida", "el precio". */
+  what: string;
+  /** Nombre del campo para lectores de pantalla. */
+  label: string;
+  placeholder: string;
+  /** Campo de pesos con máscara (D-055) en lugar de texto libre. */
+  money?: boolean;
+  p: OrderPanelState;
+  /** Guarda el valor; devuelve si salió bien. */
+  save: (value: string) => Promise<boolean>;
+};
+
+/** Dato del pedido que el taller corrige en el lugar: lápiz, campo, Guardar y Volver (D-086, D-161). */
+function InlineEdit({ text, initial, what, label, placeholder, money, p, save }: InlineEditProps) {
   const [draft, setDraft] = useState<string | null>(null);
-  const save = async () => {
-    if (await p.patch("measure", { measure: (draft ?? "").trim() })) setDraft(null);
+  const commit = async () => {
+    if (await save((draft ?? "").trim())) setDraft(null);
   };
-  if (job.readOnly) return <>{job.measure || "No la escribió"}</>;
   if (draft === null) {
     return (
       <>
-        {job.measure || "No la escribió"}{" "}
+        {text}{" "}
         <button
           type="button"
           className="btn btn-ghost btn-sm icon-only"
-          aria-label="Corregir la medida"
-          title="Corregir la medida"
+          aria-label={`Corregir ${what}`}
+          title={`Corregir ${what}`}
           disabled={p.busy}
-          onClick={() => setDraft(job.measure ?? "")}
+          onClick={() => setDraft(initial)}
         >
           <Pencil size={13} aria-hidden />
         </button>
       </>
     );
   }
+  const Input = money ? MoneyInput : "input";
   return (
     <span className="order-measure-edit">
-      <input
+      <Input
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && void save()}
-        maxLength={80}
-        placeholder="Ej.: 58 x 100 cm"
-        aria-label="Medida pedida"
+        onKeyDown={(e) => e.key === "Enter" && void commit()}
+        maxLength={money ? 20 : 80}
+        placeholder={placeholder}
+        aria-label={label}
         autoFocus
       />
-      <button type="button" className="btn btn-primary btn-sm" disabled={p.busy} onClick={() => void save()}>
+      <button type="button" className="btn btn-primary btn-sm" disabled={p.busy} onClick={() => void commit()}>
         Guardar
       </button>
       <button type="button" className="btn btn-ghost btn-sm" disabled={p.busy} onClick={() => setDraft(null)}>
         Volver
       </button>
     </span>
+  );
+}
+
+function MeasureField({ job, p }: { job: JobDetail; p: OrderPanelState }) {
+  const text = job.measure || "No la escribió";
+  if (job.readOnly) return <>{text}</>;
+  return (
+    <InlineEdit
+      text={text}
+      initial={job.measure ?? ""}
+      what="la medida"
+      label="Medida pedida"
+      placeholder="Ej.: 58 x 100 cm"
+      p={p}
+      save={(measure) => p.patch("measure", { measure })}
+    />
+  );
+}
+
+/** D-161: el precio se corrige después de cotizar, mientras el pedido sigue abierto. */
+function PriceField({ job, p }: { job: JobDetail; p: OrderPanelState }) {
+  if (!job.quotedAmount) return <>Sin cotizar</>;
+  const text = ars.format(Number(job.quotedAmount));
+  if (job.readOnly || !isOpenJob(job)) return <>{text}</>;
+  return (
+    <InlineEdit
+      text={text}
+      initial={maskAmount(job.quotedAmount.replace(".", ","))}
+      what="el precio"
+      label="Precio en pesos"
+      placeholder="Ej.: 10.550"
+      money
+      p={p}
+      save={(amount) => p.patch("price", { amount })}
+    />
   );
 }
 
@@ -112,18 +166,20 @@ export function OrderBlock({ job, p }: { job: JobDetail; p: OrderPanelState }) {
             <dd>{job.material.name}</dd>
           </>
         )}
-        <MoneyRows job={job} />
+        <MoneyRows job={job} p={p} />
       </dl>
     </section>
   );
 }
 
 /** Precio, seña y hora estimada de retiro. */
-function MoneyRows({ job }: { job: JobDetail }) {
+function MoneyRows({ job, p }: { job: JobDetail; p: OrderPanelState }) {
   return (
     <>
       <dt>Precio</dt>
-      <dd>{job.quotedAmount ? ars.format(Number(job.quotedAmount)) : "Sin cotizar"}</dd>
+      <dd>
+        <PriceField job={job} p={p} />
+      </dd>
       {job.depositRequired && (
         <>
           <dt>Seña</dt>
@@ -242,6 +298,32 @@ function PickupSetting({ job, p }: SettingProps) {
   );
 }
 
+/** D-162: el taller marca los pedidos que se envían; en el tablero van con el color de Envío. */
+function ShippingSetting({ job, p }: SettingProps) {
+  if (!isOpenJob(job)) return null;
+  return (
+    <SettingCheckbox
+      title="Envío"
+      label="Se envía (no lo retira en una sucursal)"
+      checked={job.shipping}
+      disabled={p.busy}
+      onToggle={() => void p.patch("shipping", { shipping: !job.shipping })}
+    />
+  );
+}
+
+function SettingCheckbox(props: { title: string; label: string; checked: boolean; disabled: boolean; onToggle: () => void }) {
+  return (
+    <section className="order-block">
+      <h3>{props.title}</h3>
+      <label className="check">
+        <input type="checkbox" checked={props.checked} disabled={props.disabled} onChange={props.onToggle} />
+        <span>{props.label}</span>
+      </label>
+    </section>
+  );
+}
+
 function VariantSetting({ job, p }: SettingProps) {
   if (job.variants.length === 0 && !job.variant) return null;
   return (
@@ -289,18 +371,13 @@ function MachineSetting({ job, p, machines }: SettingProps & { machines: readonl
 function UrgentSetting({ job, p }: SettingProps) {
   if ((URGENCY_FREE_STATUSES as readonly JobStatus[]).includes(job.status)) return null;
   return (
-    <section className="order-block">
-      <h3>Servicio de urgencia</h3>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={job.urgent}
-          disabled={p.busy}
-          onChange={() => void p.patch("urgent", { urgent: !job.urgent })}
-        />
-        <span>{URGENT_TAG}</span>
-      </label>
-    </section>
+    <SettingCheckbox
+      title="Servicio de urgencia"
+      label={URGENT_TAG}
+      checked={job.urgent}
+      disabled={p.busy}
+      onToggle={() => void p.patch("urgent", { urgent: !job.urgent })}
+    />
   );
 }
 
@@ -312,6 +389,7 @@ export function SettingsBlocks({ job, p, machines }: SettingProps & { machines: 
       <VariantSetting job={job} p={p} />
       {!job.readOnly && (
         <>
+          <ShippingSetting job={job} p={p} />
           <UrgentSetting job={job} p={p} />
           <ServiceSetting job={job} p={p} />
           <MachineSetting job={job} p={p} machines={machines} />

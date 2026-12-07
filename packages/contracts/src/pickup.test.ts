@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { appUploadSchema } from "./files";
-import { defaultPickupBranch, detectPickupBranch } from "./pickup";
+import { defaultPickupBranch, destinationLabel, detectPickupBranch, jobDestination } from "./pickup";
 
 describe("sucursal de retiro (D-083)", () => {
   it("D-083: lee del mail dónde quiere retirar el cliente", () => {
@@ -27,5 +27,20 @@ describe("sucursal de retiro (D-083)", () => {
     expect(appUploadSchema.parse({ sector: "DTF", pickupBranch: "chile" }).pickupBranch).toBe("chile");
     expect(appUploadSchema.parse({ sector: "DTF" }).pickupBranch).toBeUndefined();
     expect(appUploadSchema.safeParse({ sector: "DTF", pickupBranch: "tucuman" }).success).toBe(false);
+  });
+});
+
+describe("color del pedido en el tablero (D-162)", () => {
+  it("D-162: un pedido marcado para envío va como Envío; si no, por la sucursal donde retira o donde se produce", () => {
+    expect(jobDestination({ shipping: true, pickupBranch: "chile", sectorCode: "DTF" })).toBe("envio");
+    expect(jobDestination({ shipping: false, pickupBranch: "chile", sectorCode: "DTF" })).toBe("chile");
+    expect(jobDestination({ shipping: false, pickupBranch: null, sectorCode: "DTF" })).toBe("san-juan");
+    expect(jobDestination({ shipping: false, pickupBranch: null, sectorCode: "LATEX" })).toBe("chile");
+  });
+
+  it("D-162: la etiqueta dice Envío, dónde eligió retirar el cliente o la sucursal donde se produce", () => {
+    expect(destinationLabel({ destination: "envio", pickupBranch: "chile" })).toBe("Envío");
+    expect(destinationLabel({ destination: "chile", pickupBranch: "chile" })).toBe("Retira en Av. Chile");
+    expect(destinationLabel({ destination: "san-juan", pickupBranch: null })).toBe("San Juan");
   });
 });

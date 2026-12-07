@@ -145,6 +145,7 @@ Mientras un punto esté **Abierto**, no se implementa por suposición: se deja `
 | I-36 | Hora de corte de la urgencia (D-151) | "Sale en el día": no está dicho hasta qué hora se acepta una urgencia ni si los sábados cuentan. | E1 | Resuelto → D-151 (cupo medido en curso hasta pasar a Listo para retirar + ventana horaria configurable para clientes; el equipo solo respeta el cupo de metros) |
 | I-37 | Cupo de urgencia global o por tablero (D-151) | Verónica habló de 20 m por día en general, pero las 2 h de impresión son de una máquina: no está claro si es un cupo para todo o uno por tablero. | E1 | Resuelto → D-151 (global para todo el taller) |
 | I-29 | Numeración del código por tela (D-109, D-110) | En la imagen de Ricardo SET-0003 y COOL-0003 tienen el mismo número: parece una numeración aparte por tela, de 4 dígitos. Hoy el código usa el número del pedido (SET-000002 = VV-000002). | E1 | Abierto. Confirmar con Ricardo antes de cambiarlo. |
+| I-38 | Aviso de "listo" en pedidos con envío (D-162) | Un pedido marcado para envío igual recibe el aviso "listo para retirar en {sucursal}" y la app le muestra dónde retirarlo. El cliente no elige envío en la app. Falta definir qué aviso corresponde y si el envío tiene costo o datos (dirección, transporte). | E1 | Abierto. Consultar con Ezequiel. |
 
 ## 4. Bitácora de decisiones
 
@@ -2004,6 +2005,22 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Límite conocido**: un usuario de producción que solo ve algunos pasos (D-124) no ve el pedido que mandó por error a un paso que no ve; lo vuelve el dueño o quien tenga ese paso.
 - **Cliente**: no se le avisa la vuelta atrás. Si el aviso del paso equivocado todavía no había salido, ya no sale; si ya salió, no se puede recuperar.
 - **Quién**: el mismo que puede mover ese pedido en ese paso. Queda en el historial ("Volvió al paso anterior") y en la auditoría (`step_back`, con la seña y la entrega que tenía).
+
+### D-161 · 07/12/2026 · Ezequiel · corregir el precio después de cotizar
+- **Pedido**: "que se pueda editar el precio, por si cotizan $10.000 y cuando confirman sale $10.550".
+- **Decisión**: en el panel del pedido, el precio tiene un lápiz para corregirlo mientras el pedido esté cotizado y abierto (de "Cotizado" a "Listo para retirar"). No cambia el paso. Antes había que volver el pedido atrás (D-160) y cotizarlo de nuevo.
+- **Reglas**: solo pedidos que ya tienen precio. No puede quedar por debajo de la seña pedida. No se corrige en un pedido entregado o cancelado.
+- **Cliente**: no se le manda aviso; ve el precio nuevo en la app. Si hace falta, el asesor se lo explica por WhatsApp (R-NOT-1).
+- **Registro**: queda en el historial ("Precio corregido: $ 10.000,00 → $ 10.550,00") y en la auditoría (`price`, con el precio anterior).
+- **Quién**: quien puede mover el pedido en ese paso (D-124). La sucursal (D-133) solo lo ve. Si otro movió el pedido o cambió el precio al mismo tiempo, no se pisa: pide volver a intentar.
+- **Línea de tiempo de la app**: los eventos sin cambio de paso (precio corregido, urgencia) no cambian la fecha de cada paso que ve el cliente. Pendiente: el panel de Tiempos todavía los cuenta como un cambio de estado (corta el tramo y reinicia "Demorados").
+
+### D-162 · 07/12/2026 · Ezequiel · color de las tarjetas por sucursal y envío
+- **Pedido** del cliente: "¿es posible que los trabajos de cada sucursal se diferencien por color? ¿Y los envíos con otro? Serían 3 colores en total: San Juan, Chile, Envío". Ezequiel definió que el envío lo marca solo el equipo, en el ERP.
+- **Decisión**: cada tarjeta del tablero lleva el color de su destino: San Juan en azul, Av. Chile en naranja y Envío en violeta. La sucursal es donde retira el cliente o, si no eligió, donde se produce (la misma regla que D-133). Rojo y verde quedan para urgente y comprobante.
+- **Envío**: casilla "Se envía" en el panel del pedido (campo `shipping`). La marca el equipo; el cliente sigue eligiendo solo sucursal en la app. Queda auditado (`shipping`). Un pedido marcado para envío sigue contando para su sucursal en los filtros y en la vista de sucursal (D-133, D-134).
+- **Tarjeta**: la etiqueta dice "Envío", "Retira en San Juan" si lo eligió el cliente, o la sucursal donde se produce.
+- **Abierto**: el cliente de un pedido con envío igual recibe el aviso de "listo para retirar" (I-38).
 
 ## 5. Pendientes del cliente para arrancar la E1
 

@@ -27,6 +27,9 @@ export interface AllowedTransitions {
 }
 
 const TERMINAL: JobStatus[] = ["DELIVERED", "CANCELLED"];
+
+/** Entregado o cancelado: el pedido ya no se mueve ni se corrige. */
+export const isClosedStatus = (status: JobStatus) => TERMINAL.includes(status);
 /**
  * Desde el primero de estos pasos el trabajo ya está impreso y no se puede marcar error de archivo.
  * D-152: Sublimación no tiene "Impreso"; ahí el corte es "listo para retirar".
@@ -105,6 +108,15 @@ export function checkTransition(ctx: TransitionContext, to: JobStatus, force = f
   };
 }
 
+/** Pesos con 2 decimales. D-055: se escribe "18.500,50"; se guarda "18500.50". */
+const amountSchema = z
+  .union([z.string(), z.number()])
+  .transform((v) => parseAmount(v) ?? "")
+  .refine((v) => v !== "" && Number(v) > 0, "Ingresá un precio válido");
+
+/** D-161: precio corregido después de cotizar. */
+export const priceSchema = z.object({ amount: amountSchema });
+
 /** Pedido de cambio de estado desde el tablero. Los datos extra dependen del estado destino. */
 export const transitionSchema = z
   .object({
@@ -114,12 +126,7 @@ export const transitionSchema = z
     /** Obligatoria para cancelar. */
     note: z.string().trim().max(500).optional(),
     /** Obligatorio para "Cotizado" si la orden no tiene precio (R-JOB-2). Pesos con 2 decimales. */
-    quotedAmount: z
-      .union([z.string(), z.number()])
-      // D-055: se escribe "18.500,50"; se guarda "18500.50".
-      .transform((v) => parseAmount(v) ?? "")
-      .refine((v) => v !== "" && Number(v) > 0, "Ingresá un precio válido")
-      .optional(),
+    quotedAmount: amountSchema.optional(),
     /**
      * Seña que se le pide al cliente al cotizar (D-079). Un monto: el pedido espera esa seña.
      * Vacío, 0 o null: el pedido no lleva seña. Sin el campo: queda como estaba.
