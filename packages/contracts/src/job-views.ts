@@ -67,6 +67,14 @@ export interface BoardCard {
   other: JobStatus[];
   /** Paso al que lleva "Imprimir sin seña" (R-JOB-3, D-152); null si no espera seña. */
   skipDepositTo: JobStatus | null;
+  /** D-160: el paso al que vuelve si se avanzó por error; null si no hay. */
+  previous: PreviousStep | null;
+}
+
+/** Viene con el nombre del paso (que cambia por tablero, D-152) porque el botón del panel lo muestra. */
+export interface PreviousStep {
+  status: JobStatus;
+  label: string;
 }
 
 export interface BoardColumn {
@@ -124,6 +132,7 @@ export interface JobDetail {
   next: JobStatus | null;
   other: JobStatus[];
   skipDepositTo: JobStatus | null;
+  previous: PreviousStep | null;
   requestedSpecs: { subject?: string; body?: string; note?: string } | null;
   externalLinks: string[];
   files: { id: string; filename: string; sizeBytes: number; purgedAt: string | null }[];

@@ -56,6 +56,17 @@ export function allowedTransitions(ctx: TransitionContext): AllowedTransitions {
 }
 
 /**
+ * D-160: el paso al que vuelve un pedido que alguien avanzó por error. Uno por vez, dentro de la
+ * secuencia del tablero. "Seña recibida" cuenta solo si el pedido pide seña y está paga: si no, no pasó
+ * por ahí, o no podría volver a avanzar. Null en el primer paso y fuera de la secuencia (error de archivo, alta pendiente, cancelado).
+ */
+export function previousStep(ctx: TransitionContext & { depositPaid: boolean }): JobStatus | null {
+  const steps = ctx.sequence.filter((s) => s !== "DEPOSIT_RECEIVED" || (ctx.depositRequired && ctx.depositPaid));
+  const i = steps.indexOf(ctx.status);
+  return i > 0 ? steps[i - 1]! : null;
+}
+
+/**
  * A dónde lleva "Imprimir sin seña" (R-JOB-3): el paso que sigue a la seña en ese tablero (D-152).
  * Null si el pedido no está esperando la seña.
  */

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { formatJobNumber, isCustomerEditable, jobMeters, planJobEdit, type CustomerEditableStatus, type JobEditInput } from "@viavinilo/contracts";
+import { formatJobNumber, isCustomerEditable, jobMeters, planJobEdit, type JobEditInput } from "@viavinilo/contracts";
 import { UrgencyQuotaService } from "../common/urgency-quota.service";
 import { checkUpload, storeUpload, type StoredUpload, type UploadedFileLike } from "../files/upload";
 import { StorageService } from "../files/storage.service";
@@ -25,7 +25,7 @@ const editableSelect = {
   variant: { select: { id: true, name: true } },
   files: { where: { deletedAt: null }, select: { id: true, filename: true } },
 } satisfies Prisma.JobOrderSelect;
-type EditableJob = Prisma.JobOrderGetPayload<{ select: typeof editableSelect }> & { status: CustomerEditableStatus };
+type EditableJob = Prisma.JobOrderGetPayload<{ select: typeof editableSelect }>;
 
 /** Lo que pidió el cliente, con la medida, las copias y la aclaración nuevas (la aclaración se suma). */
 function nextSpecs(specs: Specs, input: JobEditInput, plan: Plan): Specs {
@@ -37,10 +37,9 @@ function nextSpecs(specs: Specs, input: JobEditInput, plan: Plan): Specs {
   };
 }
 
-/** Los cambios del pedido en sí: estado, lo pedido, medida, material y, si hace falta, otro control del archivo. */
+/** Los cambios del pedido en sí: lo pedido, medida, material y, si hace falta, otro control del archivo. */
 function jobUpdate(updatedSpecs: Specs, plan: Plan, variantId: string | null): Prisma.JobOrderUncheckedUpdateManyInput {
   return {
-    status: plan.nextStatus,
     requestedSpecs: updatedSpecs as Prisma.InputJsonValue,
     ...(plan.measure ? { measure: plan.measure } : {}),
     ...(variantId ? { variantId } : {}),
@@ -50,9 +49,8 @@ function jobUpdate(updatedSpecs: Specs, plan: Plan, variantId: string | null): P
 
 /**
  * "Modificar este pedido" en la app (D-120): medida, copias, material, archivo y aclaración, solo en
- * "Archivo recibido", "Archivo con error" y "Cotizado". Si cambia algo que cambia el precio, un pedido
- * cotizado vuelve a "Archivo recibido" con el precio anterior como referencia (como al volver a pedirlo,
- * D-075). Queda en el historial, en la auditoría y como mensaje del cliente en Conversaciones.
+ * "Archivo recibido" (D-159): después de cotizar ya no, así el taller no tiene que estar atento a cambios.
+ * Queda en el historial, en la auditoría y como mensaje del cliente en Conversaciones.
  */
 @Injectable()
 export class AppJobEditService {
@@ -71,7 +69,7 @@ export class AppJobEditService {
     const stored = file ? await storeUpload(this.storage, `app/${customerId}`, file) : null;
     const replace = stored !== null && input.fileMode === "replace";
     const plan = planJobEdit(
-      { status: job.status, measure: job.measure, copies: typeof specs.copies === "number" ? specs.copies : null, variant: job.variant },
+      { measure: job.measure, copies: typeof specs.copies === "number" ? specs.copies : null, variant: job.variant },
       // Los archivos que tenía solo cuentan como reemplazados si el nuevo los reemplaza (lo resuelve el plan).
       { ...input, variant: variant ?? undefined, file: stored && input.fileMode ? { name: stored.name, mode: input.fileMode } : undefined, replacedFiles: job.files.map((f) => f.filename) },
     );
@@ -102,9 +100,8 @@ export class AppJobEditService {
   private async editableJob(customerId: string, number: number): Promise<EditableJob> {
     const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null }, select: editableSelect });
     if (!job) throw new NotFoundException("No encontramos ese pedido");
-    const { status } = job;
-    if (!isCustomerEditable(status)) throw tooLate();
-    return { ...job, status };
+    if (!isCustomerEditable(job.status)) throw tooLate();
+    return job;
   }
 
   /** El material tiene que ser del mismo servicio y estar activo (D-095). */
@@ -126,10 +123,10 @@ export class AppJobEditService {
   private async record(tx: Tx, customerId: string, job: EditableJob, plan: Plan) {
     await tx.jobEvent.create({
       // Sin cambio de paso, el historial lo guarda sin mandar un aviso de estado (como en D-094).
-      data: { jobId: job.id, fromStatus: job.status, toStatus: plan.nextStatus, note: `Modificado por el cliente desde la app: ${plan.changes.join(" · ")}`.slice(0, 600), notifiedCustomer: plan.nextStatus === job.status },
+      data: { jobId: job.id, fromStatus: job.status, toStatus: job.status, note: `Modificado por el cliente desde la app: ${plan.changes.join(" · ")}`.slice(0, 600), notifiedCustomer: true },
     });
     await tx.auditLog.create({
-      data: { entity: "JobOrder", entityId: job.id, action: "customer_edit", before: { status: job.status, measure: job.measure, variantId: job.variant?.id ?? null }, after: { status: plan.nextStatus, changes: plan.changes, customerId } },
+      data: { entity: "JobOrder", entityId: job.id, action: "customer_edit", before: { status: job.status, measure: job.measure, variantId: job.variant?.id ?? null }, after: { changes: plan.changes, customerId } },
     });
   }
 }

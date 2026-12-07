@@ -14,6 +14,7 @@ import {
   skipDepositTarget,
   stageLabel,
   checkTransition,
+  previousStep,
   formatJobCode,
   formatJobNumber,
   isBranchUser,
@@ -101,6 +102,20 @@ const cardInclude = {
 
 type CardRow = Prisma.JobOrderGetPayload<{ include: typeof cardInclude }>;
 
+/**
+ * D-160: lo que se borra al volver desde cada paso; es lo que `transition` registra al entrar ahí. Si un
+ * paso empieza a registrar algo nuevo, va también acá.
+ * - Cotizado: el precio y la fecha. Sin precio, "Cotizar" vuelve a pedirlo (no se recotiza en un clic con
+ *   el precio equivocado) y no cuenta en lo cotizado del día. El precio anterior queda en la auditoría.
+ * - Seña recibida: la fecha de la seña; el pago vuelve a pendiente (el único estado previo posible).
+ * - Entregado: la fecha de entrega.
+ */
+const UNDO_ON_LEAVE: Partial<Record<JobStatus, Prisma.JobOrderUpdateManyMutationInput>> = {
+  QUOTED: { quotedAmount: null, quotedAt: null },
+  DEPOSIT_RECEIVED: { depositPaidAt: null, paymentStatus: "PENDING" },
+  DELIVERED: { deliveredAt: null },
+};
+
 @Injectable()
 export class JobsService {
   constructor(
@@ -148,6 +163,7 @@ export class JobsService {
   private toCard(row: CardRow, sequence: JobStatus[], sameMaterial: Map<string, number>, readOnly: boolean) {
     const ctx = { sequence, status: row.status, depositRequired: row.depositRequired };
     const allowed = readOnly ? { next: null, other: [] } : allowedTransitions(ctx);
+    const previous = readOnly ? null : previousStep({ ...ctx, depositPaid: row.depositPaidAt !== null });
     const name = [row.customer.firstName, row.customer.lastName].filter(Boolean).join(" ");
     return {
       id: row.id,
@@ -187,6 +203,7 @@ export class JobsService {
       next: allowed.next,
       other: allowed.other,
       skipDepositTo: readOnly ? null : skipDepositTarget(ctx),
+      previous: previous && { status: previous, label: stageLabel(row.sector.code, previous) },
     };
   }
 
@@ -767,6 +784,48 @@ export class JobsService {
       }
     });
 
+    return this.detail(user, id);
+  }
+
+  /**
+   * Volver al paso anterior (D-160): para cuando alguien avanzó un pedido por error. Un paso por vez y
+   * deshace lo que ese paso registró (UNDO_ON_LEAVE: el precio, la seña, la entrega). No le avisa nada al cliente: si el aviso del
+   * paso equivocado todavía no salió, ya no sale. Queda en el historial y en la auditoría.
+   */
+  async stepBack(user: AuthUser, id: string) {
+    const job = await this.prisma.jobOrder.findFirst({
+      where: { id, deletedAt: null },
+      include: { sector: { include: { stages: { orderBy: { position: "asc" } } } } },
+    });
+    if (!job) throw new NotFoundException("No encontramos esa orden");
+    await this.access.assert(user, job.sectorId);
+    await this.access.assertStatus(user, job.status);
+    const sequence = job.sector.stages.map((s) => s.status);
+    const to = previousStep({ sequence, status: job.status, depositRequired: job.depositRequired, depositPaid: job.depositPaidAt !== null });
+    if (!to) throw new UnprocessableEntityException("Este pedido no tiene un paso anterior al que volver");
+
+    const data: Prisma.JobOrderUpdateManyMutationInput = { status: to, ...UNDO_ON_LEAVE[job.status] };
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.jobOrder.updateMany({ where: { id, status: job.status }, data });
+      if (count === 0) throw new ConflictException("La orden cambió mientras tanto. Actualizá el tablero.");
+      // Marcarlo "avisado" es lo que hace que el worker de avisos no lo mande (como en notices.ts).
+      await tx.jobEvent.updateMany({ where: { jobId: id, toStatus: job.status, notifiedCustomer: false }, data: { notifiedCustomer: true } });
+      await tx.jobEvent.create({
+        data: { jobId: id, fromStatus: job.status, toStatus: to, userId: user.id, note: "Volvió al paso anterior", notifiedCustomer: true },
+      });
+      await this.audit.log(
+        { entity: "JobOrder", entityId: id, action: "step_back", userId: user.id, before: {
+            status: job.status,
+            quotedAmount: job.quotedAmount?.toString() ?? null,
+            depositPaidAt: job.depositPaidAt?.toISOString() ?? null,
+            paymentStatus: job.paymentStatus,
+            deliveredAt: job.deliveredAt?.toISOString() ?? null,
+          },
+          after: { status: to },
+        },
+        tx,
+      );
+    });
     return this.detail(user, id);
   }
 

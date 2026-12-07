@@ -721,6 +721,57 @@ describe("cambios de estado", () => {
   });
 });
 
+describe("volver al paso anterior (D-160)", () => {
+  const advance = (id: string, to: string, extra: object = {}) => http("production").post(`/jobs/${id}/transition`, { to, ...extra });
+  const back = (id: string, who: Parameters<typeof http>[0] = "production") => http(who).post(`/jobs/${id}/step-back`, {});
+
+  it("D-160: el que avanzó por error vuelve un paso, sin avisarle al cliente, y queda en el historial y la auditoría", async () => {
+    const job = await newJob();
+    await advance(job.id, "QUOTED", { quotedAmount: "1000" });
+    await advance(job.id, "PRINTED");
+    const ready = await advance(job.id, "READY");
+    expect(ready.body.previous).toEqual({ status: "PRINTED", label: "Impreso" });
+
+    const res = await back(job.id);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ status: "PRINTED", next: "READY", previous: { status: "QUOTED", label: "Cotizado" } });
+    const events = await prisma.jobEvent.findMany({ where: { jobId: job.id }, orderBy: { createdAt: "asc" } });
+    // El aviso de "listo para retirar" que todavía no salió ya no sale; la vuelta atrás tampoco avisa.
+    expect(events.find((e) => e.toStatus === "READY")?.notifiedCustomer).toBe(true);
+    expect(events.at(-1)).toMatchObject({ fromStatus: "READY", toStatus: "PRINTED", notifiedCustomer: true, note: "Volvió al paso anterior" });
+    expect(await prisma.auditLog.findFirst({ where: { entityId: job.id, action: "step_back" } })).toMatchObject({ before: { status: "READY" }, after: { status: "PRINTED" } });
+    // Desde Cotizado se borra el precio: "Cotizar" lo vuelve a pedir.
+    expect((await back(job.id)).body.status).toBe("QUOTED");
+    expect((await back(job.id)).body).toMatchObject({ status: "RECEIVED", quotedAmount: null });
+    expect(await prisma.auditLog.findFirst({ where: { entityId: job.id, action: "step_back", before: { path: ["status"], equals: "QUOTED" } } })).toMatchObject({ before: { quotedAmount: "1000" } });
+  });
+
+  it("D-160: deshace lo que registró el paso: la seña y la entrega", async () => {
+    const job = await newJob("DTF", { depositRequired: true });
+    await advance(job.id, "QUOTED", { quotedAmount: "1000" });
+    await advance(job.id, "DEPOSIT_RECEIVED");
+    expect((await back(job.id)).body).toMatchObject({ status: "QUOTED", depositPaidAt: null, next: "DEPOSIT_RECEIVED" });
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } })).paymentStatus).toBe("PENDING");
+
+    await advance(job.id, "DEPOSIT_RECEIVED");
+    await advance(job.id, "PRINTED");
+    await advance(job.id, "READY");
+    await advance(job.id, "DELIVERED");
+    expect((await back(job.id, "owner")).body).toMatchObject({ status: "READY" });
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } })).deliveredAt).toBeNull();
+  });
+
+  it("D-160: sin paso anterior no hace nada, y producción no lo hace en un tablero ajeno", async () => {
+    const job = await newJob();
+    expect((await http("production").get(`/jobs/${job.id}`)).body.previous).toBeNull();
+    const res = await back(job.id);
+    expect(res.status).toBe(422);
+    expect(res.body.message).toBe("Este pedido no tiene un paso anterior al que volver");
+    const other = await newJob("GRAN_FORMATO", { status: "QUOTED" });
+    expect((await back(other.id)).status).toBe(403);
+  });
+});
+
 describe("materiales por tablero (D-095)", () => {
   it("D-095: la tarjeta muestra el código del material; se filtra y se agrupa por material; el taller lo corrige y queda auditado", async () => {
     const glitter = await prisma.sectorVariant.create({ data: { sectorId: sectors.DTF!.id, code: "T-GLI", name: "Glitter" } });

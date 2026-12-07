@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SECTOR_SEQUENCES, stageLabel } from "./job-status";
-import { allowedTransitions, checkTransition, skipDepositTarget, transitionSchema } from "./transitions";
+import { DEFAULT_SECTOR_SEQUENCES, stageLabel, type JobStatus } from "./job-status";
+import { allowedTransitions, checkTransition, previousStep, skipDepositTarget, transitionSchema } from "./transitions";
 
 const dtf = DEFAULT_SECTOR_SEQUENCES.DTF;
 const subli = DEFAULT_SECTOR_SEQUENCES.SUBLIMACION;
@@ -82,5 +82,35 @@ describe("transiciones de estado", () => {
     expect(transitionSchema.safeParse({ to: "CANCELLED" }).success).toBe(false);
     expect(transitionSchema.parse({ to: "QUOTED", quotedAmount: "15000,50" }).quotedAmount).toBe("15000.50");
     expect(transitionSchema.safeParse({ to: "QUOTED", quotedAmount: "-3" }).success).toBe(false);
+  });
+});
+
+describe("volver al paso anterior (D-160)", () => {
+  const at = (status: JobStatus, over: { depositRequired?: boolean; depositPaid?: boolean } = {}) =>
+    previousStep({ sequence: dtf, status, depositRequired: over.depositRequired ?? false, depositPaid: over.depositPaid ?? false });
+
+  it("D-160: vuelve un paso, también desde Entregado", () => {
+    expect(at("QUOTED")).toBe("RECEIVED");
+    expect(at("READY")).toBe("PRINTED");
+    expect(at("DELIVERED")).toBe("READY");
+  });
+
+  it("D-160: vuelve a 'Seña recibida' solo si la seña está paga (si no, el pedido no pasó por ahí)", () => {
+    expect(at("PRINTED", { depositRequired: true, depositPaid: true })).toBe("DEPOSIT_RECEIVED");
+    expect(at("PRINTED", { depositRequired: false })).toBe("QUOTED");
+    // Impreso sin seña, forzado por el dueño (R-JOB-3).
+    expect(at("PRINTED", { depositRequired: true, depositPaid: false })).toBe("QUOTED");
+    expect(at("DEPOSIT_RECEIVED", { depositRequired: true, depositPaid: true })).toBe("QUOTED");
+    // Pagó una seña y después se recotizó sin seña: tampoco vuelve ahí (no tendría cómo avanzar).
+    expect(at("PRINTED", { depositRequired: false, depositPaid: true })).toBe("QUOTED");
+  });
+
+  it("D-160: no hay paso anterior en el primero, con error de archivo, con alta pendiente ni cancelado", () => {
+    for (const s of ["RECEIVED", "FILE_ERROR", "PENDING_SIGNUP", "CANCELLED"] as const) expect(at(s)).toBeNull();
+  });
+
+  it("D-152, D-160: en Sublimación desde 'Impreso, listo para retirar' vuelve a la seña o a Cotizado", () => {
+    expect(previousStep({ sequence: subli, status: "READY", depositRequired: false, depositPaid: false })).toBe("QUOTED");
+    expect(previousStep({ sequence: subli, status: "READY", depositRequired: true, depositPaid: true })).toBe("DEPOSIT_RECEIVED");
   });
 });

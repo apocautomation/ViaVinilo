@@ -1665,7 +1665,7 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
 
 ### D-120 · 30/11/2026 · Ezequiel · el cliente modifica su pedido desde la app en las tres primeras etapas
 - **Pedido de Ezequiel**: "pensá poder editar el archivo si está en esas 3 etapas, etc., todas esas posibilidades".
-- **App, detalle del pedido**: "Modificar este pedido", solo en "Archivo recibido", "Archivo con error" y "Cotizado" (las mismas etapas que cancelar, D-119). Se completa solo lo que cambia:
+- **App, detalle del pedido** (reemplazado por D-159: ahora solo en "Archivo recibido"): "Modificar este pedido", solo en "Archivo recibido", "Archivo con error" y "Cotizado" (las mismas etapas que cancelar, D-119). Se completa solo lo que cambia:
   - **medida** (ancho × alto, en cm o metros) y **copias**;
   - **opción de impresión**, de las del mismo servicio (D-095);
   - **archivo**: "Reemplaza al que mandé" o "Se suma a lo que mandé". El reemplazado no se borra: queda en el pedido como archivo dado de baja, y el historial dice cuál reemplazó;
@@ -1990,6 +1990,20 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Reporte**: "Salen sin nombre los archivos; mandé uno por correo y en la aplicación no sale el nombre que le puse, en el mail sí se ve."
 - **Causa**: el nombre del archivo se guardaba bien. El pedido se muestra con el asunto del mail, y un mail sin asunto dejaba el pedido sin nombre en el tablero, en el detalle y en la app del cliente (9 pedidos el 07/12).
 - **Decisión**: sin asunto, el pedido se muestra con los nombres de sus archivos (los tres primeros y "y N más"), en el tablero, el detalle, la lista de Pedidos, Por cliente, Conversaciones y la app. En la lista de Pedidos también se busca por nombre de archivo. Se resuelve al mostrarlo y no se guarda como descripción, así sirve también para los pedidos que ya entraron y no pisa la indicación que llega en otro mail (D-145).
+
+### D-159 · 07/12/2026 · Ricardo (vía Ezequiel) · "Modificar pedido" solo en "Archivo recibido" · cambia D-120
+- **Pedido**: "Después de cotizado no debería el cliente poder modificar el pedido": si lo modifica después de cotizar, los chicos tendrían que estar atentos a cambios y rehacer la cotización.
+- **Decisión**: el cliente modifica su pedido desde la app solo en "Archivo recibido" (y con el alta pendiente, que él ve igual). Cotizado, con error de archivo o más adelante, el botón no aparece y la API lo rechaza. Cancelar no cambia: sigue hasta "Cotizado" (D-119). El bot ofrece "Modificar este pedido" solo cuando se puede; si no, lo ve una persona.
+- **Simplificación**: como ya no se modifica un pedido cotizado ni con error, el cambio del cliente no mueve el pedido de paso (antes lo devolvía a "Archivo recibido").
+
+### D-160 · 07/12/2026 · Ezequiel · volver al paso anterior en el tablero
+- **Pedido**: "agregá lo de retroceder, porque la gente se equivocó y movió sin esperar".
+- **Decisión**: en el panel del pedido, "Volver a «paso»"; también se puede soltar la tarjeta en la columna anterior. Un paso por vez, dentro de la secuencia del tablero: no se saltean pasos ni para atrás. Desde "Entregado" vuelve a "Listo para retirar". No aplica a "Archivo con error" (tiene su propio "Archivo corregido"), alta pendiente ni cancelado.
+- **Lo que deshace**: volver desde "Cotizado" borra el precio y la fecha de cotización: "Cotizar" lo vuelve a pedir, así no se recotiza en un clic con un precio equivocado (el anterior queda en la auditoría). Desde "Seña recibida" borra la fecha de la seña y deja el pago pendiente; desde "Entregado", la fecha de entrega. Volver a "Seña recibida" solo si el pedido pide seña y está paga: si se imprimió sin seña (R-JOB-3), vuelve a "Cotizado".
+- **Arrastre**: soltar en la columna anterior vuelve un paso, salvo desde "Seña recibida" o "Entregado", que abren el panel para hacerlo con el botón.
+- **Límite conocido**: un usuario de producción que solo ve algunos pasos (D-124) no ve el pedido que mandó por error a un paso que no ve; lo vuelve el dueño o quien tenga ese paso.
+- **Cliente**: no se le avisa la vuelta atrás. Si el aviso del paso equivocado todavía no había salido, ya no sale; si ya salió, no se puede recuperar.
+- **Quién**: el mismo que puede mover ese pedido en ese paso. Queda en el historial ("Volvió al paso anterior") y en la auditoría (`step_back`, con la seña y la entrega que tenía).
 
 ## 5. Pendientes del cliente para arrancar la E1
 

@@ -17,6 +17,7 @@ const card = (over: Partial<Parameters<typeof dropIntent>[0]> = {}) => ({
   other: ["FILE_ERROR", "CANCELLED"] as const,
   quotedAmount: null,
   skipDepositTo: null,
+  previous: null,
   ...over,
 });
 
@@ -56,6 +57,14 @@ describe("D-086: soltar una tarjeta en una columna", () => {
     const waiting = card({ status: "QUOTED", next: "DEPOSIT_RECEIVED", other: [], skipDepositTo: "READY" });
     expect(dropIntent(waiting, "READY", true)).toEqual({ kind: "panel", mode: "force" });
     expect(dropIntent(waiting, "PRINTED", true).kind).toBe("toast");
+  });
+  it("D-160: en la columna anterior vuelve el pedido un paso; más atrás no", () => {
+    const printed = card({ status: "PRINTED", next: "READY", previous: { status: "QUOTED", label: "Cotizado" } });
+    expect(dropIntent(printed, "QUOTED", false)).toEqual({ kind: "back" });
+    expect(dropVerdict(printed, "QUOTED", false)).toBe("ok");
+    expect(dropIntent(printed, "RECEIVED", false).kind).toBe("toast");
+    const paid = card({ status: "DEPOSIT_RECEIVED", next: "PRINTED", previous: { status: "QUOTED", label: "Cotizado" } });
+    expect(dropIntent(paid, "QUOTED", false)).toEqual({ kind: "panel", mode: "view" });
   });
   it("no deja saltear pasos", () => {
     expect(dropIntent(card(), "READY", true)).toEqual({

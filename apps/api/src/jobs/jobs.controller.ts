@@ -125,6 +125,13 @@ export class JobsController {
     return this.jobs.transition(user, id, body);
   }
 
+  /** D-160: vuelve el pedido al paso anterior, para cuando se avanzó por error. */
+  @Post(":id/step-back")
+  @HttpCode(200)
+  stepBack(@Param("id") id: string, @CurrentUser() user: AuthUser) {
+    return this.jobs.stepBack(user, id);
+  }
+
   /** Cambia el sub-servicio de un pedido dentro de su tablero (D-082). */
   @Patch(":id/service")
   moveService(@Param("id") id: string, @ZodBody(serviceSchema) body: { sector: string }, @CurrentUser() user: AuthUser) {

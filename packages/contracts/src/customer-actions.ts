@@ -12,28 +12,34 @@ export type CancelBlock = "DEPOSIT" | "PRINTING" | "DONE";
  * decidir qué puede hacer el cliente ahí.
  * - cancel (D-074, D-119): "OPEN" lo cancela solo; si no, por qué ya no (seña paga, en impresión, hecho).
  * - addFile (D-094): todavía se le suma un archivo (clip del chat o mail), hasta "Seña recibida".
- * Cancelar y modificar (D-120) van juntos: en cotización o antes.
+ * - edit (D-120, D-159): "Modificar pedido" solo en "Archivo recibido". Cotizado ya no: el taller
+ *   tendría que estar atento a cambios después de cotizar.
  */
-const STAGES: Record<JobStatus, { cancel: "OPEN" | "CANCELLED" | CancelBlock; addFile: boolean }> = {
-  PENDING_SIGNUP: { cancel: "OPEN", addFile: true },
-  RECEIVED: { cancel: "OPEN", addFile: true },
-  FILE_ERROR: { cancel: "OPEN", addFile: true },
-  QUOTED: { cancel: "OPEN", addFile: true },
-  DEPOSIT_RECEIVED: { cancel: "DEPOSIT", addFile: true },
-  PRINTED: { cancel: "PRINTING", addFile: false },
-  CALENDERING: { cancel: "PRINTING", addFile: false },
-  READY: { cancel: "DONE", addFile: false },
-  DELIVERED: { cancel: "DONE", addFile: false },
-  CANCELLED: { cancel: "CANCELLED", addFile: false },
+const STAGES: Record<JobStatus, { cancel: "OPEN" | "CANCELLED" | CancelBlock; addFile: boolean; edit: boolean }> = {
+  PENDING_SIGNUP: { cancel: "OPEN", addFile: true, edit: true },
+  RECEIVED: { cancel: "OPEN", addFile: true, edit: true },
+  FILE_ERROR: { cancel: "OPEN", addFile: true, edit: false },
+  QUOTED: { cancel: "OPEN", addFile: true, edit: false },
+  DEPOSIT_RECEIVED: { cancel: "DEPOSIT", addFile: true, edit: false },
+  PRINTED: { cancel: "PRINTING", addFile: false, edit: false },
+  CALENDERING: { cancel: "PRINTING", addFile: false, edit: false },
+  READY: { cancel: "DONE", addFile: false, edit: false },
+  DELIVERED: { cancel: "DONE", addFile: false, edit: false },
+  CANCELLED: { cancel: "CANCELLED", addFile: false, edit: false },
 };
 
-/** Estados en los que el cliente cancela o modifica su pedido por su cuenta (los "OPEN" de la tabla). */
-export const CUSTOMER_EDITABLE = ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED"] as const satisfies readonly JobStatus[];
-export type CustomerEditableStatus = (typeof CUSTOMER_EDITABLE)[number];
-export const isCustomerEditable = (status: JobStatus): status is CustomerEditableStatus => STAGES[status].cancel === "OPEN";
+const STATUSES = Object.keys(STAGES) as JobStatus[];
+
+/** Estados en los que el cliente cancela su pedido por su cuenta (los "OPEN" de la tabla). */
+export const isCustomerCancellable = (status: JobStatus): boolean => STAGES[status].cancel === "OPEN";
+export const CUSTOMER_CANCELLABLE = STATUSES.filter(isCustomerCancellable);
+
+/** Estados en los que el cliente modifica su pedido desde la app (D-159). */
+export const isCustomerEditable = (status: JobStatus): boolean => STAGES[status].edit;
+export const CUSTOMER_EDITABLE = STATUSES.filter(isCustomerEditable);
 
 /** Estados en los que todavía se le suma un archivo al pedido (D-094). */
-export const FILE_OPEN_STATUSES = (Object.keys(STAGES) as JobStatus[]).filter((s) => STAGES[s].addFile);
+export const FILE_OPEN_STATUSES = STATUSES.filter((s) => STAGES[s].addFile);
 export const canAddFile = (status: JobStatus): boolean => STAGES[status].addFile;
 
 /** null: lo puede cancelar (o ya está cancelado). */
@@ -120,7 +126,6 @@ export const formatMeasureCm = (widthCm: number, heightCm: number): string => {
 };
 
 interface EditableJob {
-  status: CustomerEditableStatus;
   measure: string | null;
   copies: number | null;
   variant: { id: string; name: string } | null;
@@ -153,10 +158,9 @@ function fileChange(file: NonNullable<JobEditChanges["file"]>, replacedFiles: st
 }
 
 /**
- * Qué hace un cambio del cliente sobre su pedido (D-120). Cambiar medida, copias, material o archivo
- * cambia el precio: un pedido cotizado vuelve a "Archivo recibido" para cotizarlo de nuevo. Con archivo o
- * medida nuevos, el control automático se hace otra vez, y un pedido con error vuelve a "Archivo recibido".
- * Una aclaración sola no lo mueve. `changes` vacío: no cambió nada.
+ * Qué hace un cambio del cliente sobre su pedido (D-120). El pedido sigue en "Archivo recibido" (D-159:
+ * solo ahí se modifica). Con archivo o medida nuevos, el control automático se hace otra vez.
+ * `changes` vacío: no cambió nada.
  */
 export function planJobEdit(job: EditableJob, edit: JobEditChanges) {
   const real = realChanges(job, edit);
@@ -167,8 +171,5 @@ export function planJobEdit(job: EditableJob, edit: JobEditChanges) {
     edit.file && fileChange(edit.file, edit.replacedFiles),
     edit.note && `Aclaración: ${edit.note}`,
   ].filter((c): c is string => typeof c === "string");
-  const recheckFile = Boolean(edit.file || real.measure);
-  const repriced = recheckFile || Boolean(real.copies || real.variant);
-  const back = (job.status === "QUOTED" && repriced) || (job.status === "FILE_ERROR" && recheckFile);
-  return { nextStatus: back ? "RECEIVED" : job.status, measure: real.measure, recheckFile, changes };
+  return { measure: real.measure, recheckFile: Boolean(edit.file || real.measure), changes };
 }

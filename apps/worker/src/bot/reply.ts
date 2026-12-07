@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { BRANCH_CONTACTS_SETTING_KEY, branchContactsSchema, cancelBlockedFor, DEFAULT_BRANCH_CONTACTS, formatJobNumber, parseSetting, JOB_STATUS_LABELS, SECTOR_CODES, type UrgencyAvailability } from "@viavinilo/contracts";
+import { BRANCH_CONTACTS_SETTING_KEY, branchContactsSchema, cancelBlockedFor, DEFAULT_BRANCH_CONTACTS, formatJobNumber, isCustomerEditable, parseSetting, JOB_STATUS_LABELS, SECTOR_CODES, type UrgencyAvailability } from "@viavinilo/contracts";
 import { readUrgencyAvailability } from "../mail/urgency";
 import { cancelAnswer, editAnswer } from "./order-actions";
 import { ASK_MATERIAL, asksAboutFile, asksAboutOrders, boardFor, fixedFlow, isQuestion, isThanks, jobNumberIn, serviceFor, toolFor, type ExtraBoard } from "./flows";
@@ -279,6 +279,7 @@ export async function processBotReplies(
       fileCheck: j.status === "RECEIVED" ? ((j.fileCheck as { verdict?: BotJob["fileCheck"] } | null)?.verdict ?? null) : null,
       pickupBranch: j.pickupBranch,
       cancelBlocked: cancelBlockedFor(j.status, j.sector.code, contacts)?.text ?? null,
+      canEdit: isCustomerEditable(j.status),
     }));
     const system = buildAgentPrompt({
       customerName: [customer.firstName, customer.lastName].filter(Boolean).join(" ") || customer.businessName || "Cliente",

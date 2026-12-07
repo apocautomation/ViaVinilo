@@ -45,17 +45,23 @@ describe("el bot y los pedidos de cancelar (D-119)", () => {
 });
 
 describe("el bot y los pedidos de cambiar (D-120)", () => {
+  const received = { ...job("VV-000051", "Archivo recibido", null), canEdit: true };
+
   it("D-120: si el pedido se puede modificar, le dice cómo hacerlo en la app", () => {
-    expect(editAnswer("quiero cambiar la medida del pedido", [quoted])).toBe(
+    expect(editAnswer("quiero cambiar la medida del pedido", [received])).toBe(
       'El pedido VV-000051 lo podés modificar vos desde la app: entrá a Pedidos, abrí el VV-000051 y tocá "Modificar este pedido". Ahí cambiás la medida, las copias, la opción de impresión o el archivo.',
     );
-    expect(editAnswer("puedo modificar el vv 51?", [quoted, printed])).toMatch(/^El pedido VV-000051 lo podés modificar/);
+    expect(editAnswer("puedo modificar el vv 51?", [received, printed])).toMatch(/^El pedido VV-000051 lo podés modificar/);
   });
 
-  it("D-120: si ya está en producción, o no se sabe cuál, lo ve una persona", () => {
+  it("D-159: cotizado o en producción ya no se modifica desde la app: lo ve una persona", () => {
+    expect(editAnswer("quiero cambiar la medida del pedido", [{ ...quoted, canEdit: false }])).toBeNull();
     expect(editAnswer("quiero cambiar el pedido", [printed])).toBeNull();
-    expect(editAnswer("quiero cambiar el pedido", [quoted, job("VV-000054", "Archivo recibido", null)])).toBeNull();
+  });
+
+  it("D-120: si no se sabe cuál, lo ve una persona", () => {
+    expect(editAnswer("quiero cambiar el pedido", [received, { ...job("VV-000054", "Archivo recibido", null), canEdit: true }])).toBeNull();
     // Cambiar de sucursal no es modificar el pedido: sigue yendo a un asesor.
-    expect(editAnswer("quiero cambiar de sucursal", [quoted])).toBeNull();
+    expect(editAnswer("quiero cambiar de sucursal", [received])).toBeNull();
   });
 });

@@ -7,10 +7,11 @@ export type PanelMode = "view" | "quote" | "error" | "cancel" | "force" | "delet
 export type BoardIntent =
   | { kind: "none" }
   | { kind: "move"; to: JobStatus }
+  | { kind: "back" }
   | { kind: "panel"; mode: PanelMode }
   | { kind: "toast"; message: string };
 
-type Movable = Pick<BoardCard, "status" | "next" | "quotedAmount" | "skipDepositTo"> & { other: readonly JobStatus[] };
+type Movable = Pick<BoardCard, "status" | "next" | "quotedAmount" | "skipDepositTo" | "previous"> & { other: readonly JobStatus[] };
 
 /** Texto del botón grande para pasar a cada estado: un clic, sin pensar. */
 const NEXT_ACTION: Partial<Record<JobStatus, string>> = {
@@ -44,10 +45,15 @@ export function nextIntent(card: Pick<Movable, "next" | "quotedAmount">): BoardI
 /**
  * Soltar una tarjeta en una columna (D-086). Vale lo mismo que el botón: solo al paso que sigue, a
  * "Archivo con error" (pide el motivo) o, para el dueño, al paso que sigue a la seña sin seña. No se saltean pasos.
+ * D-160: en la columna anterior vuelve un paso, para cuando se avanzó por error. Desde "Seña recibida" o
+ * "Entregado" abre el panel: deshacer la seña o la entrega se hace con el botón, no de un arrastre.
  */
 export function dropIntent(card: Movable, target: JobStatus, isOwner: boolean): BoardIntent {
   if (card.status === target) return { kind: "none" };
   if (target === card.next) return nextIntent(card);
+  if (target === card.previous?.status) {
+    return card.status === "DEPOSIT_RECEIVED" || card.status === "DELIVERED" ? { kind: "panel", mode: "view" } : { kind: "back" };
+  }
   if (target === "FILE_ERROR" && card.other.includes("FILE_ERROR")) return { kind: "panel", mode: "error" };
   if (card.next === "DEPOSIT_RECEIVED" && target === card.skipDepositTo) {
     return isOwner
@@ -60,7 +66,7 @@ export function dropIntent(card: Movable, target: JobStatus, isOwner: boolean): 
 /** Cómo se pinta la columna mientras se arrastra una tarjeta encima: la misma regla que al soltarla. */
 export function dropVerdict(card: Movable, target: JobStatus, isOwner: boolean): "ok" | "no" {
   const { kind } = dropIntent(card, target, isOwner);
-  return kind === "move" || kind === "panel" ? "ok" : "no";
+  return kind === "move" || kind === "back" || kind === "panel" ? "ok" : "no";
 }
 
 /** Un pedido entregado o cancelado ya no se reasigna ni cambia de retiro. */

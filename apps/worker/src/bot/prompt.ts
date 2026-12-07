@@ -31,6 +31,8 @@ export interface BotJob {
   fileCheck?: "ok" | "review" | "error" | "unknown" | null;
   /** D-119: por qué ya no se puede cancelar (texto para el cliente); null si se puede. Sin el dato, el bot no afirma nada. */
   cancelBlocked?: string | null;
+  /** D-159: todavía lo modifica desde la app (solo en "Archivo recibido"). Sin el dato, el bot no lo ofrece. */
+  canEdit?: boolean;
 }
 
 export interface BotContext {
