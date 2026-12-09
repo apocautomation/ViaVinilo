@@ -2108,7 +2108,7 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Qué se hizo**:
   - Con el pedido descargado o preparado, el cliente ya no le suma archivos desde la app, y un mail que lo nombra entra como pedido nuevo con el aviso de siempre para el taller (D-121).
   - El archivo que llega mientras hay un pedido en «Archivo con error» lo corrige solo si es para la misma medida (con 5 % de margen, girado o no). Con otra medida es otro pedido. Si alguno de los dos no dice una sola medida, se toma como el corregido, como antes. Si el error era justamente «La medida no coincide con lo pedido», el corregido trae otra medida y corrige igual. Vale la medida que corrigió el taller (D-086).
-- **Sin cambiar**: en «Cotizado» y «Seña recibida» el cliente todavía puede sumar archivos (D-094, D-119).
+- **Cotizado y Seña recibida**: también es otro pedido (D-177).
 - **Indicaciones sin archivo**: un mail con solo una indicación (material, medida, sucursal) se sigue sumando al pedido descargado o preparado (D-145): no es otro pedido.
 
 ### D-172 · 09/12/2026 · Ezequiel · el motivo del error le llega al cliente solo
@@ -2116,6 +2116,7 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Qué se hizo**: un aviso nuevo en Configuración → Avisos, «El taller marcó el archivo con error». Sale cuando una persona pasa el pedido a «Archivo con error» y dice el motivo y el detalle. Con un motivo de espera (D-166) dice que el pedido quedó en espera. Va por la app y por mail salvo que se elija otra cosa. A quien no usa la app le llega solo por mail.
 - **Por qué aparte de los avisos de estado**: esos siguen apagados (también mandan «recibido», «cotizado» y «listo»). Este se prende solo.
 - **Sin cambiar**: el paso automático del control no lo dispara; ese lo cuenta el mensaje «El archivo tiene un problema» (D-141).
+- **Prendido en producción** el 09/12 a las 15:50, por la app y por mail, a pedido de Ezequiel. Se cambió directo en la base (no desde Configuración → Avisos), así que no figura en la auditoría del ERP.
 
 ### D-173 · 09/12/2026 · Ezequiel · el archivo corregido reemplaza al dañado
 - **Qué se hizo**: cuando el archivo corregido vuelve el pedido a «Archivo recibido» (mail o app), el dañado deja de verse en el panel. Si el pedido tenía un solo archivo, ese. Con varios, el que marcó el control automático (si hay varios con ese nombre, el último). Si no se sabe cuál era, quedan todos y el nuevo se suma. El historial dice a cuál reemplazó.
@@ -2142,6 +2143,15 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 ### D-169 (ajuste) · 09/12/2026 · Ezequiel · el menú ⋮ de la columna entra entero
 - **Pedido**: el menú de la columna se cortaba y mostraba una barrita de scroll.
 - **Qué se hizo**: el menú se abre fijo en la pantalla, alineado al botón y siempre adentro de lo visible, sin scroll. Si se mueve el tablero, se cierra.
+
+### D-177 · 09/12/2026 · Ezequiel · cotizado o con seña, otro archivo es otro pedido
+- **Pedido**: a la pregunta de si en «Cotizado» y «Seña recibida» el cliente podía seguir sumando archivos al mismo pedido: «no, ahí tiene que ser otro pedido».
+- **Qué se hizo**: un archivo que llega para un pedido cotizado o con seña (por mail que nombra el VV-, o desde la app) entra como pedido nuevo, y el chat queda marcado «Pide asesor» para que una persona lo vea. En la app, esos pedidos ya no aparecen para sumarles un archivo. Antes se sumaban (D-094, D-119).
+- **Sin cambiar**: el archivo se suma solo en «Archivo recibido», con alta pendiente o en «Archivo con error» (el corregido, D-171). Una indicación por mail sin archivo se sigue sumando hasta imprimir (D-145).
+
+### D-178 · 09/12/2026 · Ezequiel · rojo y verde de las tarjetas más oscuros
+- **Pedido**: «el color rojo y el color verde que agregaste a las tarjetas, más oscuros así se ve mejor».
+- **Qué se hizo**: el fondo de las tarjetas urgentes (rojo) y de efecto especial (verde, D-166) es más cargado y el borde va con el color pleno. El texto secundario de esas tarjetas se oscurece con el mismo tono para que se siga leyendo (contraste mayor a 7:1).
 
 ## 5. Pendientes del cliente para arrancar la E1
 

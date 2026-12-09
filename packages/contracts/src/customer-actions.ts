@@ -11,7 +11,8 @@ export type CancelBlock = "DEPOSIT" | "PRINTING" | "DONE";
  * Qué puede hacer el cliente con su pedido en cada estado. Es total: un estado nuevo no compila hasta
  * decidir qué puede hacer el cliente ahí.
  * - cancel (D-074, D-119): "OPEN" lo cancela solo; si no, por qué ya no (seña paga, en impresión, hecho).
- * - addFile (D-094): todavía se le suma un archivo (clip del chat o mail), hasta "Seña recibida".
+ * - addFile (D-094): todavía se le suma un archivo (clip del chat o mail). D-171, D-177: solo mientras el
+ *   taller no lo bajó ni lo cotizó; después, otro archivo es otro pedido.
  * - edit (D-120, D-159): "Modificar pedido" solo en "Archivo recibido". Cotizado ya no: el taller
  *   tendría que estar atento a cambios después de cotizar. D-168: descargado o preparado, tampoco: el
  *   taller ya está armando el archivo. Para el cliente sigue "Archivo recibido".
@@ -23,8 +24,9 @@ const STAGES: Record<JobStatus, { cancel: "OPEN" | "CANCELLED" | CancelBlock; ad
   DOWNLOADED: { cancel: "OPEN", addFile: false, edit: false },
   PREPARED: { cancel: "OPEN", addFile: false, edit: false },
   FILE_ERROR: { cancel: "OPEN", addFile: true, edit: false },
-  QUOTED: { cancel: "OPEN", addFile: true, edit: false },
-  DEPOSIT_RECEIVED: { cancel: "DEPOSIT", addFile: true, edit: false },
+  // D-177: cotizado o con seña, tampoco: otro archivo es otro pedido.
+  QUOTED: { cancel: "OPEN", addFile: false, edit: false },
+  DEPOSIT_RECEIVED: { cancel: "DEPOSIT", addFile: false, edit: false },
   PRINTED: { cancel: "PRINTING", addFile: false, edit: false },
   CALENDERING: { cancel: "PRINTING", addFile: false, edit: false },
   READY: { cancel: "DONE", addFile: false, edit: false },

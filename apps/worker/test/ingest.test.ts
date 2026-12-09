@@ -809,7 +809,7 @@ describe("sub-servicios sin casilla (D-092)", () => {
 
 describe("cambios y cancelaciones de un pedido por mail (D-121)", () => {
   let juanId = "";
-  const job = (status: "QUOTED" | "DEPOSIT_RECEIVED" | "PRINTED" | "FILE_ERROR") =>
+  const job = (status: "RECEIVED" | "QUOTED" | "DEPOSIT_RECEIVED" | "PRINTED" | "FILE_ERROR") =>
     prisma.jobOrder.create({ data: { customerId: juanId, sectorId: dtf.id, status, source: "EMAIL", files: { create: { filename: "primero.pdf", storageKey: `t/${Math.random()}`, sizeBytes: 1n, mime: "application/pdf", checksum: "x" } } } });
   const label = (n: number) => `VV-${String(n).padStart(6, "0")}`;
   const notices = (enabled: boolean) =>
@@ -825,23 +825,36 @@ describe("cambios y cancelaciones de un pedido por mail (D-121)", () => {
   });
 
   it("D-121: un mail con archivo que nombra un pedido abierto (por ejemplo, la respuesta al aviso) lo suma a ese pedido", async () => {
-    const quoted = await job("QUOTED");
-    const raw = await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject: `Re: Tu pedido está cotizado · ${label(quoted.number)}`, text: "Te agrego el dorso", messageId: nextId(), attachments: [fakePdf("dorso.pdf")] });
+    const quoted = await job("RECEIVED");
+    const raw = await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject: `Re: Recibimos tu pedido · ${label(quoted.number)}`, text: "Te agrego el dorso", messageId: nextId(), attachments: [fakePdf("dorso.pdf")] });
     const out = await ingestMail(deps(), dtf, raw);
     expect(out).toMatchObject({ result: "ADDED_TO_JOB", jobId: quoted.id });
     const after = await prisma.jobOrder.findUniqueOrThrow({ where: { id: quoted.id }, include: { files: true, events: true } });
     // Como el clip del chat (D-094): el pedido no cambia de paso y el taller lo ve en el historial.
-    expect(after.status).toBe("QUOTED");
+    expect(after.status).toBe("RECEIVED");
     expect(after.files.map((f) => f.filename).sort()).toEqual(["dorso.pdf", "primero.pdf"]);
-    expect(after.events.at(-1)).toMatchObject({ fromStatus: "QUOTED", toStatus: "QUOTED", note: "El cliente sumó un archivo por mail: dorso.pdf" });
+    expect(after.events.at(-1)).toMatchObject({ fromStatus: "RECEIVED", toStatus: "RECEIVED", note: "El cliente sumó un archivo por mail: dorso.pdf" });
     expect(await prisma.jobOrder.count({ where: { sourceMessageId: out.messageId } })).toBe(0);
-    // Puede ser un comprobante (respuesta al mail de "cotizado"): lo ve una persona.
+    // Puede ser un cambio o un comprobante: lo ve una persona.
     expect((await prisma.conversation.findUniqueOrThrow({ where: { customerId: juanId } })).needsHumanReason).toBe(
       "Sumó por mail un archivo a un pedido que ya existe: revisá si es un cambio o un comprobante",
     );
     // Leído dos veces, no se suma de nuevo.
     expect((await ingestMail(deps(), dtf, raw)).result).toBe("DUPLICATE");
     expect(await prisma.jobFile.count({ where: { jobId: quoted.id } })).toBe(2);
+  });
+
+  it("D-177: un archivo para un pedido ya cotizado o con seña es otro pedido, y lo ve una persona", async () => {
+    for (const status of ["QUOTED", "DEPOSIT_RECEIVED"] as const) {
+      const quoted = await job(status);
+      const raw = await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject: `Re: Tu pedido está cotizado · ${label(quoted.number)}`, text: "Te agrego el dorso", messageId: nextId(), attachments: [fakePdf("dorso.pdf")] });
+      const out = await ingestMail(deps(), dtf, raw);
+      expect(out.result).toBe("CREATED");
+      expect(out.jobId).not.toBe(quoted.id);
+      expect(await prisma.jobFile.count({ where: { jobId: quoted.id } })).toBe(1);
+      expect((await prisma.conversation.findUniqueOrThrow({ where: { customerId: juanId } })).needsHumanReason).toMatch(/^Mandó por mail un archivo para el VV-/);
+      await prisma.jobOrder.update({ where: { id: quoted.id }, data: { status: "DELIVERED" } });
+    }
   });
 
   it("D-121: 'cancelen el VV-…, va este' no suma el archivo al pedido que pide cancelar: crea uno nuevo (D-111)", async () => {
