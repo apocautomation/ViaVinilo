@@ -2,6 +2,7 @@ import type { AddressInfo } from "node:net";
 import type { INestApplication } from "@nestjs/common";
 import type { JobStatus, PrismaClient, Sector } from "@prisma/client";
 import request from "supertest";
+import { DEFAULT_SECTOR_SEQUENCES } from "@viavinilo/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FILE_ERROR_REASONS, MACHINES, buildSectors } from "../prisma/seed-data";
 import { startTestDb } from "./test-db";
@@ -40,6 +41,12 @@ async function newJob(sector = "DTF", extra: { status?: JobStatus; depositRequir
       urgent: extra.urgent ?? false,
     },
   });
+}
+
+/** Un pedido de DTF Textil listo para cotizar: en el paso anterior a "Cotizado" (D-168: preparado). */
+function quotableJob(extra: { depositRequired?: boolean } = {}) {
+  const seq = DEFAULT_SECTOR_SEQUENCES.DTF;
+  return newJob("DTF", { status: seq[seq.indexOf("QUOTED") - 1], ...extra });
 }
 
 beforeAll(async () => {
@@ -115,7 +122,7 @@ describe("tablero de producción (E1.4)", () => {
     const res = await http("production").get("/jobs/board?sector=DTF");
     expect(res.status).toBe(200);
     expect(res.body.columns.map((c: { key: string }) => c.key)).toEqual([
-      "RECEIVED", "FILE_ERROR", "QUOTED", "AWAITING_DEPOSIT", "DEPOSIT_RECEIVED", "PRINTED", "READY", "DELIVERED",
+      "RECEIVED", "FILE_ERROR", "DOWNLOADED", "PREPARED", "QUOTED", "AWAITING_DEPOSIT", "DEPOSIT_RECEIVED", "PRINTED", "READY", "DELIVERED",
     ]);
     expect(res.body.columns[0].label).toBe("Archivo recibido");
     expect(res.body.machines).toHaveLength(5);
@@ -155,7 +162,7 @@ describe("tablero de producción (E1.4)", () => {
     expect(ids).not.toContain(received.id);
     expect((await http("production").post(`/jobs/${received.id}/transition`, { to: "QUOTED", quotedAmount: "1000" })).status).toBe(403);
     // El dueño sigue viendo todo.
-    expect((await http("owner").get("/jobs/board?sector=DTF")).body.columns).toHaveLength(8);
+    expect((await http("owner").get("/jobs/board?sector=DTF")).body.columns).toHaveLength(10);
     await prisma.user.update({ where: { email: "dtf@vv.test" }, data: { stages: [] } });
     await prisma.jobOrder.deleteMany({ where: { id: { in: [received.id, printed.id] } } });
   });
@@ -168,7 +175,7 @@ describe("tablero de producción (E1.4)", () => {
     const res = await http("production").get("/jobs/board?sector=DTF");
     const received = res.body.columns[0].cards;
     expect(received.map((c: { id: string }) => c.id)).toEqual([a.id, b.id]);
-    expect(received[0]).toMatchObject({ label: `VV-${String(a.number).padStart(6, "0")}`, next: "QUOTED", other: ["FILE_ERROR", "CANCELLED"] });
+    expect(received[0]).toMatchObject({ label: `VV-${String(a.number).padStart(6, "0")}`, next: "DOWNLOADED", other: ["FILE_ERROR", "CANCELLED"] });
     expect(received[0].customer).toMatchObject({ name: "Juan Pérez" });
     const all = res.body.columns.flatMap((c: { cards: { status: string }[] }) => c.cards.map((x) => x.status));
     expect(all).not.toContain("PENDING_SIGNUP");
@@ -289,6 +296,12 @@ describe("pedido que no va en este tablero (D-165)", () => {
     expect(await prisma.auditLog.findFirst({ where: { entityId: job.id, action: "board" } })).toMatchObject({ before: { sector: "DTF" }, after: { sector: "DTF_UV" } });
     // Ya no es de su tablero.
     expect((await http("production").get(`/jobs/${job.id}`)).status).toBe(403);
+  });
+
+  it("D-168: descargado o preparado vuelve a 'Archivo recibido' en el tablero nuevo", async () => {
+    const job = await quotableJob();
+    expect((await moveBoard(job.id, "DTF_UV")).status).toBe(200);
+    expect(await order(job.id)).toMatchObject({ status: "RECEIVED", sector: { code: "DTF_UV" } });
   });
 
   it("D-165: con archivo con error vuelve a 'Archivo recibido' para controlarlo en el tablero nuevo; la app no muestra la nota como error", async () => {
@@ -477,7 +490,7 @@ describe("trabajos por cliente (D-084)", () => {
     const otro = await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Marta", lastName: "Quiroga", searchText: "marta quiroga" } });
     const mk = (sector: string, status: JobStatus = "RECEIVED") =>
       prisma.jobOrder.create({ data: { customerId: otro.id, sectorId: sectors[sector]!.id, status, source: "EMAIL", sourceMessageId: `<bc-${++seq}@test>`, description: `Trabajo ${seq}` } });
-    const dtf = await mk("DTF");
+    const dtf = await mk("DTF", "PREPARED");
     const latex = await mk("LATEX", "READY");
     const entregado = await mk("CALANDRADO", "DELIVERED");
     await http("owner").post(`/jobs/${dtf.id}/transition`, { to: "QUOTED", quotedAmount: "20.000", depositAmount: "10.000" });
@@ -549,7 +562,7 @@ describe("medida corregida por el taller (D-086)", () => {
 
 describe("eliminar un pedido (D-088)", () => {
   it("D-088: solo el dueño elimina un pedido; pide el motivo, deja de verse y queda en la base con su auditoría", async () => {
-    const job = await newJob();
+    const job = await quotableJob();
     await http("owner").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "20.000" });
     expect((await http("production").delete(`/jobs/${job.id}`, { reason: "prueba" })).status).toBe(403);
     expect((await http("attention").delete(`/jobs/${job.id}`, { reason: "prueba" })).status).toBe(403);
@@ -581,9 +594,9 @@ describe("resumen de Inicio (D-089)", () => {
     const before = (await http("owner").get("/jobs/summary")).body;
     const paraCotizar = await newJob("LATEX");
     const conError = await newJob("DTF", { status: "FILE_ERROR" });
-    const esperaSena = await newJob("DTF");
+    const esperaSena = await quotableJob();
     await http("owner").post(`/jobs/${esperaSena.id}/transition`, { to: "QUOTED", quotedAmount: "30.000", depositAmount: "15.000" });
-    const enProduccion = await newJob("DTF");
+    const enProduccion = await quotableJob();
     await http("owner").post(`/jobs/${enProduccion.id}/transition`, { to: "QUOTED", quotedAmount: "10.000" });
     expect(paraCotizar.id && conError.id).toBeTruthy();
 
@@ -617,7 +630,7 @@ describe("resumen de Inicio (D-089)", () => {
     const get = async (branch?: string) => (await http("owner").get(`/jobs/summary${branch ? `?branch=${branch}` : ""}`)).body;
     const [allBefore, chileBefore, sanJuanBefore] = [await get(), await get("chile"), await get("san-juan")];
     // DTF sin elegir es de San Juan; Calandrado retirado en San Juan también; Látex sin elegir es de Av. Chile.
-    const dtf = await newJob("DTF");
+    const dtf = await quotableJob();
     const calandra = await prisma.jobOrder.update({ where: { id: (await newJob("CALANDRADO")).id }, data: { pickupBranch: "san-juan" } });
     await newJob("LATEX");
     await http("owner").post(`/jobs/${dtf.id}/transition`, { to: "QUOTED", quotedAmount: "7.000" });
@@ -635,7 +648,7 @@ describe("resumen de Inicio (D-089)", () => {
   });
 
   it("D-089: los totales en pesos y el total entregado solo los ve el dueño o quien tiene el permiso", async () => {
-    const job = await newJob();
+    const job = await quotableJob();
     await http("owner").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "50.000", depositAmount: "20.000" });
     for (const to of ["DEPOSIT_RECEIVED", "PRINTED", "READY", "DELIVERED"]) await http("owner").post(`/jobs/${job.id}/transition`, { to });
     const owner = (await http("owner").get("/jobs/summary")).body;
@@ -695,7 +708,7 @@ describe("cambios de estado", () => {
   });
 
   it("R-JOB-2: para cotizar hay que cargar el precio; el cambio de precio queda auditado", async () => {
-    const job = await newJob();
+    const job = await quotableJob();
     const sinPrecio = await http("production").post(`/jobs/${job.id}/transition`, { to: "QUOTED" });
     expect(sinPrecio.status).toBe(422);
     expect(sinPrecio.body.message).toBe("Para cotizar hay que cargar el precio");
@@ -714,7 +727,7 @@ describe("cambios de estado", () => {
   });
 
   it("R-JOB-3: bloquea Impreso sin seña cuando la orden la requiere", async () => {
-    const job = await newJob("DTF", { depositRequired: true });
+    const job = await quotableJob({ depositRequired: true });
     await http("production").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "10000" });
     const res = await http("production").post(`/jobs/${job.id}/transition`, { to: "PRINTED" });
     expect(res.status).toBe(422);
@@ -728,7 +741,7 @@ describe("cambios de estado", () => {
   });
 
   it("D-079: la seña se pide al cotizar; el pedido queda esperando ese monto y el cambio queda auditado", async () => {
-    const job = await newJob();
+    const job = await quotableJob();
     const mayor = await http("production").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "20.000", depositAmount: "25.000" });
     expect(mayor.status).toBe(422);
     expect(mayor.body.message).toBe("La seña no puede ser mayor que el precio");
@@ -746,8 +759,8 @@ describe("cambios de estado", () => {
   });
 
   it("D-081: el cotizado con seña pendiente va a la columna 'Esperando seña'; sin seña queda en 'Cotizado'", async () => {
-    const conSena = await newJob();
-    const sinSena = await newJob();
+    const conSena = await quotableJob();
+    const sinSena = await quotableJob();
     await http("production").post(`/jobs/${conSena.id}/transition`, { to: "QUOTED", quotedAmount: "20.000", depositAmount: "10.000" });
     await http("production").post(`/jobs/${sinSena.id}/transition`, { to: "QUOTED", quotedAmount: "20.000" });
     const ids = async (key: string) => {
@@ -768,13 +781,13 @@ describe("cambios de estado", () => {
   });
 
   it("D-079: cotizar sin seña deja el pedido listo para imprimir, aunque antes la pidiera", async () => {
-    const job = await newJob("DTF", { depositRequired: true });
+    const job = await quotableJob({ depositRequired: true });
     const res = await http("production").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "20.000", depositAmount: null });
     expect(res.body).toMatchObject({ status: "QUOTED", depositRequired: false, depositAmount: null, next: "PRINTED" });
   });
 
   it("R-JOB-3: solo el dueño puede forzar la impresión sin seña, y queda auditado", async () => {
-    const job = await newJob("DTF", { depositRequired: true });
+    const job = await quotableJob({ depositRequired: true });
     await http("production").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "10000" });
     const prod = await http("production").post(`/jobs/${job.id}/transition`, { to: "PRINTED", force: true });
     expect(prod.status).toBe(403);
@@ -825,7 +838,7 @@ describe("cambios de estado", () => {
   });
 
   it("dos clics a la vez sobre la misma orden: uno solo avanza", async () => {
-    const job = await newJob();
+    const job = await quotableJob();
     const [a, b] = await Promise.all([
       http("production").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "100" }),
       http("production").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "100" }),
@@ -840,12 +853,35 @@ describe("cambios de estado", () => {
   });
 });
 
+describe("archivo descargado y preparado (D-168)", () => {
+  const advance = (id: string, to: string, extra: object = {}) => http("production").post(`/jobs/${id}/transition`, { to, ...extra });
+
+  it("D-168: en DTF Textil se descarga y se prepara antes de cotizar; no se saltea y el error se marca igual", async () => {
+    const job = await newJob();
+    expect((await advance(job.id, "QUOTED", { quotedAmount: "1000" })).status).toBe(422);
+    expect((await advance(job.id, "DOWNLOADED")).body).toMatchObject({ status: "DOWNLOADED", next: "PREPARED" });
+    expect((await advance(job.id, "PREPARED")).body).toMatchObject({ status: "PREPARED", next: "QUOTED" });
+    expect((await advance(job.id, "FILE_ERROR", { reasonId })).body.status).toBe("FILE_ERROR");
+    // Con el archivo corregido vuelve a "Archivo recibido" y se descarga de nuevo.
+    expect((await advance(job.id, "RECEIVED")).body.next).toBe("DOWNLOADED");
+  });
+
+  it("D-168: en el tablero cada paso es una columna y el pedido descargado se ve ahí", async () => {
+    const job = await newJob("DTF", { status: "DOWNLOADED" });
+    const res = await http("production").get("/jobs/board?sector=DTF");
+    const col = res.body.columns.find((c: { key: string }) => c.key === "DOWNLOADED");
+    expect(col.label).toBe("Archivo descargado");
+    expect(col.cards.map((c: { id: string }) => c.id)).toContain(job.id);
+    await prisma.jobOrder.delete({ where: { id: job.id } });
+  });
+});
+
 describe("volver al paso anterior (D-160)", () => {
   const advance = (id: string, to: string, extra: object = {}) => http("production").post(`/jobs/${id}/transition`, { to, ...extra });
   const back = (id: string, who: Parameters<typeof http>[0] = "production") => http(who).post(`/jobs/${id}/step-back`, {});
 
   it("D-160: el que avanzó por error vuelve un paso, sin avisarle al cliente, y queda en el historial y la auditoría", async () => {
-    const job = await newJob();
+    const job = await quotableJob();
     await advance(job.id, "QUOTED", { quotedAmount: "1000" });
     await advance(job.id, "PRINTED");
     const ready = await advance(job.id, "READY");
@@ -861,12 +897,12 @@ describe("volver al paso anterior (D-160)", () => {
     expect(await prisma.auditLog.findFirst({ where: { entityId: job.id, action: "step_back" } })).toMatchObject({ before: { status: "READY" }, after: { status: "PRINTED" } });
     // Desde Cotizado se borra el precio: "Cotizar" lo vuelve a pedir.
     expect((await back(job.id)).body.status).toBe("QUOTED");
-    expect((await back(job.id)).body).toMatchObject({ status: "RECEIVED", quotedAmount: null });
+    expect((await back(job.id)).body).toMatchObject({ status: "PREPARED", quotedAmount: null });
     expect(await prisma.auditLog.findFirst({ where: { entityId: job.id, action: "step_back", before: { path: ["status"], equals: "QUOTED" } } })).toMatchObject({ before: { quotedAmount: "1000" } });
   });
 
   it("D-160: deshace lo que registró el paso: la seña y la entrega", async () => {
-    const job = await newJob("DTF", { depositRequired: true });
+    const job = await quotableJob({ depositRequired: true });
     await advance(job.id, "QUOTED", { quotedAmount: "1000" });
     await advance(job.id, "DEPOSIT_RECEIVED");
     expect((await back(job.id)).body).toMatchObject({ status: "QUOTED", depositPaidAt: null, next: "DEPOSIT_RECEIVED" });
@@ -893,7 +929,7 @@ describe("volver al paso anterior (D-160)", () => {
 
 describe("precio después de cotizar (D-161)", () => {
   it("D-161: el taller corrige el precio de un pedido cotizado; queda en el historial y en la auditoría, sin avisarle al cliente", async () => {
-    const job = await newJob("DTF", { depositRequired: true });
+    const job = await quotableJob({ depositRequired: true });
     await http("production").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "10000", depositAmount: "3000" });
     const res = await http("production").patch(`/jobs/${job.id}/price`, { amount: "10.550" });
     expect(res.status).toBe(200);
@@ -912,7 +948,7 @@ describe("precio después de cotizar (D-161)", () => {
     expect(sinCotizar.status).toBe(422);
     expect(sinCotizar.body.message).toBe("El pedido todavía no está cotizado");
 
-    const job = await newJob("DTF", { depositRequired: true });
+    const job = await quotableJob({ depositRequired: true });
     await http("production").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "10000", depositAmount: "3000" });
     const bajo = await http("production").patch(`/jobs/${job.id}/price`, { amount: "2000" });
     expect(bajo.status).toBe(422);
@@ -1180,9 +1216,9 @@ describe("D-166: la tarjeta muestra el motivo del error y los efectos especiales
 
   it("D-167: la tarjeta trae la empresa o marca del cliente", async () => {
     const job = await newJob("DTF");
-    await prisma.customer.update({ where: { id: customerId }, data: { businessName: "Corazón Textil" } });
+    await prisma.customer.update({ where: { id: customerId }, data: { businessName: "Taller Norte" } });
     try {
-      expect((await cardOf("DTF", job.id)).customer).toMatchObject({ business: "Corazón Textil" });
+      expect((await cardOf("DTF", job.id)).customer).toMatchObject({ business: "Taller Norte" });
     } finally {
       await prisma.customer.update({ where: { id: customerId }, data: { businessName: null } });
     }

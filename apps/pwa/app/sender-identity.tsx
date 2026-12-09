@@ -81,7 +81,7 @@ export function SenderFields({ sender }: { sender: ReturnType<typeof useSenderId
           onChange={(e) => set({ businessName: e.target.value })}
           disabled={draft.noBusinessName}
           autoComplete="organization"
-          placeholder={draft.noBusinessName ? "No tengo" : "Ej.: Corazón Textil"}
+          placeholder={draft.noBusinessName ? "No tengo" : "Ej.: Taller Norte"}
         />
       </label>
       <label className="check-line">

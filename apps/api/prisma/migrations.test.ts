@@ -74,6 +74,38 @@ describe("migraciones", () => {
     expect(rows).toEqual(bySector(seeded));
   });
 
+  it("D-168: DTF Textil, DTF UV y TPU suman descargado y preparado después de recibido; los demás tableros no cambian", async () => {
+    const db = new PGlite();
+    const dir = join(prismaDir, "migrations");
+    const all = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+    const cut = all.indexOf("20261210120100_file_prep_stages");
+    expect(cut).toBeGreaterThan(0);
+    for (const m of all.slice(0, cut)) await db.exec(readFileSync(join(dir, m, "migration.sql"), "utf8"));
+    const base = ["RECEIVED", "QUOTED", "DEPOSIT_RECEIVED", "PRINTED", "READY", "DELIVERED"];
+    await db.exec(`
+      INSERT INTO "Sector" (id, code, name, "updatedAt") VALUES ('s1', 'DTF', 'DTF', now()), ('s2', 'GRAN_FORMATO', 'Gran Formato', now());
+      INSERT INTO "SectorStage" (id, "sectorId", status, position) VALUES
+        ${["s1", "s2"].flatMap((s) => base.map((st, i) => `('${s}-${st}', '${s}', '${st}', ${i + 1})`)).join(", ")};
+      INSERT INTO "User" (id, email, name, "passwordHash", stages, "updatedAt") VALUES
+        ('u1', 'a@x', 'A', 'x', '{RECEIVED,PRINTED}', now()), ('u2', 'b@x', 'B', 'x', '{CALENDERING,READY}', now());
+    `);
+    const stages = async (sectorId: string) =>
+      (await db.query<{ status: string }>(`SELECT status FROM "SectorStage" WHERE "sectorId" = $1 ORDER BY position`, [sectorId])).rows.map((r) => r.status);
+    await db.exec(readFileSync(join(dir, all[cut]!, "migration.sql"), "utf8"));
+    expect(await stages("s1")).toEqual(["RECEIVED", "DOWNLOADED", "PREPARED", ...base.slice(1)]);
+    expect(await stages("s2")).toEqual(base);
+    // Las posiciones quedan 1..n.
+    const pos = await db.query<{ position: number }>(`SELECT position FROM "SectorStage" WHERE "sectorId" = 's1' ORDER BY position`);
+    expect(pos.rows.map((r) => r.position)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    // D-124: quien veía "Archivo recibido" ve también descargado y preparado; quien no, sigue igual.
+    const users = await db.query<{ id: string; stages: string }>(`SELECT id, stages::text AS stages FROM "User" ORDER BY id`);
+    expect(users.rows).toEqual([
+      { id: "u1", stages: "{RECEIVED,PRINTED,DOWNLOADED,PREPARED}" },
+      { id: "u2", stages: "{CALENDERING,READY}" },
+    ]);
+    await db.close();
+  }, 60_000);
+
   it("se aplican en orden sobre un Postgres vacío y crean las tablas de la E1", async () => {
     const db = new PGlite();
     const dir = join(prismaDir, "migrations");

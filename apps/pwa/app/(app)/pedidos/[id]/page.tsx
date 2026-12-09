@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Check, Clock, FileText, MessageCircle, PackageCheck, Pencil, RotateCcw, Upload, X } from "lucide-react";
 import { AppBar, StatusPill } from "../../../components";
-import { JOB_STATUS_LABELS, jobMeters, URGENT_TAG, type AppJobStatus, type AppOrder } from "@viavinilo/contracts";
+import { JOB_STATUS_LABELS, jobMeters, URGENT_TAG, type CustomerJobStatus, type AppOrder } from "@viavinilo/contracts";
 import { ars, formatWhen } from "../../../data";
 import { api, ApiError } from "../../../session";
 import { UrgencyChoices, useUrgencyAvailability } from "../../../upload-parts";
@@ -105,7 +105,7 @@ export default function PedidoPage() {
   /** D-166: en "Archivo con error" pero por algo que no es del archivo: no se le pide reenviarlo. */
   const hold = error && o.onHold !== null;
   const pos = o.steps.indexOf(o.status);
-  const when = (s: AppJobStatus) => {
+  const when = (s: CustomerJobStatus) => {
     const at = o.history.find((h) => h.status === s)?.at;
     return at ? formatWhen(at) : undefined;
   };

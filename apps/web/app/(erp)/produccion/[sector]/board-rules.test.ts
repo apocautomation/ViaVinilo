@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BoardColumn } from "@viavinilo/contracts";
 import {
+  afterDownloadIntent,
   ageLabel,
   boardQuery,
   dropIntent,
@@ -31,6 +32,18 @@ describe("botón de avance del tablero", () => {
   it("con precio cargado avanza directo", () => {
     expect(nextIntent(card({ quotedAmount: "1000.00" }))).toEqual({ kind: "move", to: "QUOTED" });
     expect(nextIntent(card({ status: "QUOTED", next: "PRINTED" }))).toEqual({ kind: "move", to: "PRINTED" });
+  });
+});
+
+describe("D-168: descargar el archivo", () => {
+  it("D-168: un pedido recibido pasa a descargado al bajar el archivo, si el tablero tiene ese paso", () => {
+    expect(afterDownloadIntent({ status: "RECEIVED", next: "DOWNLOADED" })).toEqual({ kind: "move", to: "DOWNLOADED" });
+  });
+
+  it("D-168: en otro paso, o en un tablero sin descargado, no cambia nada", () => {
+    expect(afterDownloadIntent({ status: "RECEIVED", next: "QUOTED" })).toEqual({ kind: "none" });
+    expect(afterDownloadIntent({ status: "PREPARED", next: "QUOTED" })).toEqual({ kind: "none" });
+    expect(afterDownloadIntent({ status: "QUOTED", next: "DEPOSIT_RECEIVED" })).toEqual({ kind: "none" });
   });
 });
 

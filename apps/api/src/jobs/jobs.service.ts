@@ -18,7 +18,9 @@ import {
   BRANCH_MOVE_ONLY,
   canChangeBoard,
   isBranchUser,
+  BEFORE_PRINT_STATUSES,
   fileErrorState,
+  isBeforeQuote,
   isSpecialEffect,
   jobActions,
   type JobActor,
@@ -344,7 +346,7 @@ export class JobsService {
     };
     for (const row of byStatus) {
       const b = bucket(row.sectorId);
-      if (row.status === "RECEIVED" || row.status === "PENDING_SIGNUP") b.toQuote += row._count;
+      if (isBeforeQuote(row.status) || row.status === "PENDING_SIGNUP") b.toQuote += row._count;
       else if (row.status === "FILE_ERROR") b.fileError += row._count;
       else if (row.status === "READY") b.ready += row._count;
       // Cotizado, con seña, impreso o en calandra: ya está en marcha. Los que esperan seña se restan abajo.
@@ -563,7 +565,7 @@ export class JobsService {
       take: 1000,
     });
 
-    const pendingBeforePrint = new Set<JobStatus>(["RECEIVED", "QUOTED", "DEPOSIT_RECEIVED"]);
+    const pendingBeforePrint = new Set(BEFORE_PRINT_STATUSES);
     const sameMaterial = new Map<string, number>();
     for (const r of rows) {
       const key = materialKey(r);

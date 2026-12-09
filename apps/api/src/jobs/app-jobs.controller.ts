@@ -9,6 +9,8 @@ import {
   branchContactsSchema,
   canAddFile,
   cancelBlockedFor,
+  customerStatus,
+  customerSteps,
   CUSTOMER_CANCELLABLE,
   DEFAULT_ALERT_SETTINGS,
   DEFAULT_BRANCH_CONTACTS,
@@ -38,8 +40,6 @@ import { AppJobEditService } from "./app-job-edit.service";
 import { jobTitle } from "./job-title";
 import { tellTeam } from "./tell-team";
 
-/** Estados que nunca se le muestran al cliente como un paso del recorrido. */
-const HIDDEN_STEPS = new Set<JobStatus>(["PENDING_SIGNUP", "FILE_ERROR", "CANCELLED"]);
 /** Cuántos pedidos entregados se listan (los más nuevos). */
 const DELIVERED_LIMIT = 50;
 
@@ -71,17 +71,22 @@ export class AppJobsService {
   ) {}
 
   private shape(job: JobRow, contacts: BranchContacts) {
-    // Mientras el alta del cliente está pendiente, para él el pedido está "recibido" (D-014).
-    const status = job.status === "PENDING_SIGNUP" ? "RECEIVED" : job.status;
-    const steps = job.sector.stages
-      .map((s) => s.status)
-      .filter((s) => !HIDDEN_STEPS.has(s) && (s !== "DEPOSIT_RECEIVED" || job.depositRequired));
+    // Con el alta pendiente (D-014) o el archivo descargado o preparado (D-168), para él está "recibido".
+    const status = customerStatus(job.status);
+    const steps = customerSteps(
+      job.sector.stages.map((s) => s.status),
+      job.depositRequired,
+    );
     const lastError = job.events.findLast((e) => e.toStatus === "FILE_ERROR");
     const fileError = fileErrorState({ status: job.status, onHold: job.onHold, lastError: lastError && { note: null, reason: lastError.reason } });
     // De cada estado, la última vez que el pedido pasó por ahí.
     const history = new Map<string, Date>();
     // Un evento sin cambio de paso (urgencia, precio corregido) no mueve la fecha del paso.
-    for (const e of job.events) if (e.fromStatus !== e.toStatus) history.set(e.toStatus === "PENDING_SIGNUP" ? "RECEIVED" : e.toStatus, e.createdAt);
+    // Descargar o preparar el archivo no le cambia el paso al cliente: "recibido" conserva su fecha.
+    for (const e of job.events) {
+      const to = customerStatus(e.toStatus);
+      if (!e.fromStatus || customerStatus(e.fromStatus) !== to) history.set(to, e.createdAt);
+    }
     if (!history.has("RECEIVED")) history.set("RECEIVED", job.createdAt);
     return {
       id: String(job.number),

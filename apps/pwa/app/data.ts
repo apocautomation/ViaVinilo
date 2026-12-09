@@ -1,7 +1,7 @@
-import type { AppJobStatus } from "@viavinilo/contracts";
+import type { CustomerJobStatus } from "@viavinilo/contracts";
 
 /** Clase de color de cada estado en la app de clientes (D-034). Los textos son `JOB_STATUS_LABELS`. */
-export const STATUS_CLASS: Record<AppJobStatus, string> = {
+export const STATUS_CLASS: Record<CustomerJobStatus, string> = {
   RECEIVED: "st-received",
   FILE_ERROR: "st-error",
   QUOTED: "st-quoted",

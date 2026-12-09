@@ -844,6 +844,13 @@ table.data tfoot td {
 .column-menu-list li {
   cursor: pointer;
 }
+.column-menu-list li.column-menu-sep {
+  height: 1px;
+  margin: 4px 0;
+  padding: 0;
+  background: var(--color-border);
+  cursor: default;
+}
 .column-menu-list li[aria-checked="true"] {
   background: var(--color-brand-50);
   color: var(--color-brand-700);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseOrders, sortCards } from "./column-order";
+import { arrangeColumns, moveColumn, parseOrders, parsePositions, sortCards } from "./column-order";
 
 const cards = [
   { id: "b", createdAt: "2026-12-01T10:00:00Z" },
@@ -26,5 +26,31 @@ describe("orden de las tarjetas de una columna (D-130)", () => {
     expect(parseOrders("no es json")).toEqual({});
     expect(parseOrders(null)).toEqual({});
     expect(parseOrders("3")).toEqual({});
+  });
+});
+
+describe("D-169: mover columnas desde el menú", () => {
+  const cols = ["RECEIVED", "DOWNLOADED", "PREPARED", "QUOTED"].map((key) => ({ key }));
+  const keys = (list: { key: string }[]) => list.map((c) => c.key);
+
+  it("D-169: corre una columna un lugar para adelante o para atrás; en el borde queda igual", () => {
+    expect(moveColumn(keys(cols), "PREPARED", -1)).toEqual(["RECEIVED", "PREPARED", "DOWNLOADED", "QUOTED"]);
+    expect(moveColumn(keys(cols), "PREPARED", 1)).toEqual(["RECEIVED", "DOWNLOADED", "QUOTED", "PREPARED"]);
+    expect(moveColumn(keys(cols), "RECEIVED", -1)).toEqual(keys(cols));
+    expect(moveColumn(keys(cols), "QUOTED", 1)).toEqual(keys(cols));
+  });
+
+  it("D-169: muestra las columnas en el orden guardado; sin nada guardado, en el de los pasos", () => {
+    expect(keys(arrangeColumns(cols, undefined))).toEqual(keys(cols));
+    expect(keys(arrangeColumns(cols, ["QUOTED", "RECEIVED", "DOWNLOADED", "PREPARED"]))).toEqual(["QUOTED", "RECEIVED", "DOWNLOADED", "PREPARED"]);
+  });
+
+  it("D-169: una columna que no estaba guardada queda en su lugar; una guardada que ya no existe se ignora", () => {
+    expect(keys(arrangeColumns(cols, ["QUOTED", "RECEIVED", "PRINTED"]))).toEqual(["QUOTED", "DOWNLOADED", "PREPARED", "RECEIVED"]);
+  });
+
+  it("D-169: lo guardado en el navegador se lee sin confiar en su forma", () => {
+    expect(parsePositions("{roto")).toEqual({});
+    expect(parsePositions(JSON.stringify({ DTF: ["A", "B"], TPU: "x", UV: [1] }))).toEqual({ DTF: ["A", "B"] });
   });
 });

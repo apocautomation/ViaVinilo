@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SECTOR_SEQUENCES, stageLabel, type JobStatus } from "./job-status";
-import { allowedTransitions, checkTransition, jobActions, previousStep, skipDepositTarget, transitionSchema } from "./transitions";
+import { allowedTransitions, canChangeBoard, checkTransition, jobActions, previousStep, skipDepositTarget, transitionSchema } from "./transitions";
 
 const dtf = DEFAULT_SECTOR_SEQUENCES.DTF;
 const subli = DEFAULT_SECTOR_SEQUENCES.SUBLIMACION;
@@ -9,9 +9,16 @@ const calandra = DEFAULT_SECTOR_SEQUENCES.CALANDRADO;
 describe("transiciones de estado", () => {
   it("actualización §2.4: se avanza de a un paso y no se puede saltear", () => {
     const ctx = { sequence: dtf, status: "RECEIVED" as const, depositRequired: false };
-    expect(allowedTransitions(ctx).next).toBe("QUOTED");
+    expect(allowedTransitions(ctx).next).toBe("DOWNLOADED");
     const skip = checkTransition(ctx, "PRINTED");
     expect(skip).toEqual({ ok: false, reason: "Los pasos no se pueden saltear: falta completar el paso anterior" });
+  });
+
+  it("D-168: en DTF Textil no se cotiza sin descargar y preparar; el error de archivo se marca igual", () => {
+    expect(checkTransition({ sequence: dtf, status: "RECEIVED", depositRequired: false }, "QUOTED").ok).toBe(false);
+    expect(allowedTransitions({ sequence: dtf, status: "DOWNLOADED", depositRequired: false }).next).toBe("PREPARED");
+    expect(allowedTransitions({ sequence: dtf, status: "PREPARED", depositRequired: false })).toEqual({ next: "QUOTED", other: ["FILE_ERROR", "CANCELLED"] });
+    expect(allowedTransitions({ sequence: dtf, status: "FILE_ERROR", depositRequired: false }).next).toBe("RECEIVED");
   });
 
   it("D-013: sin seña requerida se pasa de Cotizado a Impreso", () => {
@@ -90,7 +97,8 @@ describe("volver al paso anterior (D-160)", () => {
     previousStep({ sequence: dtf, status, depositRequired: over.depositRequired ?? false, depositPaid: over.depositPaid ?? false });
 
   it("D-160: vuelve un paso, también desde Entregado", () => {
-    expect(at("QUOTED")).toBe("RECEIVED");
+    expect(at("QUOTED")).toBe("PREPARED");
+    expect(at("DOWNLOADED")).toBe("RECEIVED");
     expect(at("READY")).toBe("PRINTED");
     expect(at("DELIVERED")).toBe("READY");
   });
@@ -146,5 +154,13 @@ describe("la sucursal entrega (D-164)", () => {
   it("D-164: el taller ve lo de siempre", () => {
     const ctx = { sequence: dtf, status: "QUOTED" as const, depositRequired: true, depositPaid: false };
     expect(jobActions(ctx, "staff")).toEqual({ ...allowedTransitions(ctx), previous: previousStep(ctx), skipDepositTo: skipDepositTarget(ctx) });
+  });
+});
+
+describe("D-165, D-168: pasar a otro tablero", () => {
+  it("D-168: descargado y preparado todavía no tienen precio: se pueden pasar de tablero; cotizado, no", () => {
+    for (const s of ["PENDING_SIGNUP", "RECEIVED", "DOWNLOADED", "PREPARED", "FILE_ERROR"] as const) expect(canChangeBoard(s, "staff")).toBe(true);
+    expect(canChangeBoard("QUOTED", "staff")).toBe(false);
+    expect(canChangeBoard("PREPARED", "branch")).toBe(false);
   });
 });

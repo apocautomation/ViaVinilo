@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
 import { Prisma, type JobStatus } from "@prisma/client";
-import { canChangeBoard } from "@viavinilo/contracts";
+import { canChangeBoard, isBeforeQuote } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
 import type { AuthUser } from "../auth/decorators";
 import { PrismaService } from "../prisma/prisma.service";
@@ -67,7 +67,8 @@ export class JobSectorMoveService {
   }
 
   private async changeSector(user: AuthUser, job: JobToMove, target: SectorToMove, kind: "service" | "board") {
-    const status: JobStatus = kind === "board" && job.status === "FILE_ERROR" ? "RECEIVED" : job.status;
+    // En el otro tablero el pedido arranca de nuevo: nadie descargó ni preparó el archivo ahí (D-168).
+    const status: JobStatus = kind === "board" && (job.status === "FILE_ERROR" || isBeforeQuote(job.status)) ? "RECEIVED" : job.status;
     if (!OFF_SEQUENCE.includes(status) && !target.stages.some((s) => s.status === status)) {
       throw new UnprocessableEntityException("Ese servicio no tiene el paso en el que está el pedido");
     }

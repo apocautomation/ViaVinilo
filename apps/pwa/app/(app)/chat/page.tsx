@@ -130,7 +130,7 @@ function SendFile({ onClose, onSent, initialJob }: { onClose: () => void; onSent
           <>
             <p className="muted sheet-hint">
               El archivo se suma al pedido {targetOrder?.num ?? ""}
-              {targetOrder?.status === "FILE_ERROR" ? " y vuelve a revisión." : "."}
+              {targetOrder?.status === "FILE_ERROR" && !targetOrder.onHold ? " y vuelve a revisión." : "."}
             </p>
             <p className="sheet-label">Aclaración (opcional)</p>
             <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ej.: es el archivo corregido en 300 dpi" />

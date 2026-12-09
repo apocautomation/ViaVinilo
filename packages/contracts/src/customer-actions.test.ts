@@ -19,7 +19,7 @@ const contact = { whatsapp: "+5493875550100", phone: "387 555-0101" };
 
 describe("qué puede hacer el cliente con su pedido según el estado (D-119)", () => {
   it("D-119: cancela solo en Archivo recibido, Archivo con error y Cotizado", () => {
-    expect(CUSTOMER_CANCELLABLE).toEqual(["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED"]);
+    expect(CUSTOMER_CANCELLABLE).toEqual(["PENDING_SIGNUP", "RECEIVED", "DOWNLOADED", "PREPARED", "FILE_ERROR", "QUOTED"]);
     for (const s of CUSTOMER_CANCELLABLE) expect(cancelBlock(s)).toBeNull();
     expect(cancelBlock("CANCELLED")).toBeNull();
     expect(isCustomerCancellable("DEPOSIT_RECEIVED")).toBe(false);
@@ -31,7 +31,7 @@ describe("qué puede hacer el cliente con su pedido según el estado (D-119)", (
   });
 
   it("D-094, D-119: el archivo se suma hasta 'Seña recibida', aunque cancelar ya no se pueda", () => {
-    expect(FILE_OPEN_STATUSES).toEqual(["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED"]);
+    expect(FILE_OPEN_STATUSES).toEqual(["PENDING_SIGNUP", "RECEIVED", "DOWNLOADED", "PREPARED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED"]);
   });
 
   it("D-119: con la seña paga lo manda al WhatsApp de la sucursal", () => {

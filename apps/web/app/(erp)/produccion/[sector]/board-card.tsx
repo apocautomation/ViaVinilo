@@ -2,7 +2,9 @@ import type { DragEvent } from "react";
 import { Clock, Download, Paperclip, ReceiptText } from "lucide-react";
 import { Select } from "../../select";
 import {
+  BEFORE_PRINT_STATUSES,
   destinationLabel,
+  isBeforeQuote,
   URGENT_TAG,
   type BoardCard,
   type JobStatus,
@@ -36,9 +38,6 @@ const fullDate = new Intl.DateTimeFormat("es-AR", {
   timeStyle: "short",
   hourCycle: "h23",
 });
-
-/** Pasos en que el operador puede bajar el archivo para imprimir (D-062). */
-const DOWNLOADABLE: readonly JobStatus[] = ["RECEIVED", "QUOTED", "DEPOSIT_RECEIVED"];
 
 export interface CardContext {
   now: number;
@@ -178,7 +177,7 @@ function ReceiptLine() {
 }
 
 function CompactMarks({ card }: { card: BoardCard }) {
-  const check = card.status === "RECEIVED" ? card.fileCheck?.verdict : undefined;
+  const check = isBeforeQuote(card.status) ? card.fileCheck?.verdict : undefined;
   return (
     <span className="mini">
       {card.urgent && <span className="urgent">{URGENT_TAG}</span>}
@@ -229,8 +228,8 @@ function FullCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
       {active && !ctx.readOnly && (
         <MachineSelect card={card} machines={ctx.machines} disabled={ctx.busy} onChange={ctx.onAssign} />
       )}
-      {card.status === "RECEIVED" && <ReceivedFileCheck card={card} />}
-      {card.fileCount > 0 && DOWNLOADABLE.includes(card.status) && !ctx.readOnly && (
+      {isBeforeQuote(card.status) && <ReceivedFileCheck card={card} />}
+      {card.fileCount > 0 && BEFORE_PRINT_STATUSES.includes(card.status) && !ctx.readOnly && (
         <button className="btn btn-ghost" onClick={ctx.onDownload}>
           <Download size={14} aria-hidden /> Descargar archivo
         </button>

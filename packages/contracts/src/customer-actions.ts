@@ -13,11 +13,16 @@ export type CancelBlock = "DEPOSIT" | "PRINTING" | "DONE";
  * - cancel (D-074, D-119): "OPEN" lo cancela solo; si no, por qué ya no (seña paga, en impresión, hecho).
  * - addFile (D-094): todavía se le suma un archivo (clip del chat o mail), hasta "Seña recibida".
  * - edit (D-120, D-159): "Modificar pedido" solo en "Archivo recibido". Cotizado ya no: el taller
- *   tendría que estar atento a cambios después de cotizar.
+ *   tendría que estar atento a cambios después de cotizar. D-168: descargado o preparado, tampoco: el
+ *   taller ya está armando el archivo. Para el cliente sigue "Archivo recibido".
  */
 const STAGES: Record<JobStatus, { cancel: "OPEN" | "CANCELLED" | CancelBlock; addFile: boolean; edit: boolean }> = {
   PENDING_SIGNUP: { cancel: "OPEN", addFile: true, edit: true },
   RECEIVED: { cancel: "OPEN", addFile: true, edit: true },
+  // TODO(spec): I-39 — un archivo o una medida nueva sobre un pedido ya descargado o preparado se suma sin
+  // moverlo de paso; ¿vuelve a "Archivo recibido" para descargarlo de nuevo?
+  DOWNLOADED: { cancel: "OPEN", addFile: true, edit: false },
+  PREPARED: { cancel: "OPEN", addFile: true, edit: false },
   FILE_ERROR: { cancel: "OPEN", addFile: true, edit: false },
   QUOTED: { cancel: "OPEN", addFile: true, edit: false },
   DEPOSIT_RECEIVED: { cancel: "DEPOSIT", addFile: true, edit: false },

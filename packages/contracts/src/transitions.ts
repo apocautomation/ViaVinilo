@@ -1,6 +1,6 @@
 import { parseAmount } from "./format";
 import { z } from "zod";
-import { jobStatusSchema, type JobStatus } from "./job-status";
+import { isIntake, jobStatusSchema, type JobStatus } from "./job-status";
 
 /**
  * Reglas de cambio de estado de una orden (actualización §2.4, D-013, R-JOB-2, R-JOB-3).
@@ -113,10 +113,10 @@ export function jobActions(ctx: TransitionContext & { depositPaid: boolean }, ac
 
 /**
  * D-165: un pedido se pasa a otro tablero solo antes de cotizar, porque el precio, la seña y la máquina
- * son de cada tablero. Lo hace el taller o atención; la sucursal no.
+ * son de cada tablero. Lo hace el taller o atención; la sucursal no. D-168: descargado y preparado
+ * también son antes de cotizar.
  */
-const BOARD_CHANGE_STATUSES: readonly JobStatus[] = ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR"];
-export const canChangeBoard = (status: JobStatus, actor: JobActor) => actor === "staff" && BOARD_CHANGE_STATUSES.includes(status);
+export const canChangeBoard = (status: JobStatus, actor: JobActor) => actor === "staff" && isIntake(status);
 
 export type TransitionCheck =
   | { ok: true; skipsDeposit: boolean }

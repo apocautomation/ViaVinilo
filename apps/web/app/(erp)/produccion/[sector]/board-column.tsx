@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, FileText, MoreVertical } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, FileText, MoreVertical } from "lucide-react";
 import type { BoardCard, BoardColumn, JobStatus } from "@viavinilo/contracts";
 import { dropVerdict } from "./board-rules";
 import { CardView, type CardContext } from "./board-card";
 import { groupByMaterial, type MaterialGroup } from "./material-groups";
-import { CARD_ORDER_LABELS, sortCards, type CardOrder } from "./column-order";
+import { CARD_ORDER_LABELS, sortCards, type CardOrder, type ColumnMoves } from "./column-order";
 
 /** Color de cada columna (punto del encabezado y borde de la tarjeta). */
 const STATUS_COLOR: Partial<Record<JobStatus, string>> = {
   PENDING_SIGNUP: "var(--color-neutral-400)",
   RECEIVED: "var(--color-brand-500)",
+  // D-168: la preparación del archivo sigue en el mismo azul, más oscuro a cada paso.
+  DOWNLOADED: "var(--color-brand-600)",
+  PREPARED: "var(--color-brand-700)",
   FILE_ERROR: "var(--color-danger)",
   QUOTED: "var(--color-accent-500)",
   DEPOSIT_RECEIVED: "var(--color-warning-500)",
@@ -37,10 +40,51 @@ export interface ColumnProps {
   cardContext: (card: BoardCard) => CardContext;
   order: CardOrder;
   onOrder: (order: CardOrder) => void;
+  moves: ColumnMoves;
 }
 
-/** Menú ⋮ del encabezado de la columna (D-130): cómo se ordenan sus tarjetas. */
-function ColumnMenu({ label, order, onOrder }: { label: string; order: CardOrder; onOrder: (order: CardOrder) => void }) {
+/** Una opción del menú: con clic, Enter o espacio hace lo suyo y cierra el menú. */
+function MenuItem({ role, checked, onPick, children }: { role: "menuitem" | "menuitemradio"; checked?: boolean; onPick: () => void; children: React.ReactNode }) {
+  return (
+    <li
+      role={role}
+      aria-checked={checked}
+      tabIndex={0}
+      onClick={onPick}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        onPick();
+      }}
+    >
+      {children}
+    </li>
+  );
+}
+
+/** D-169: correr la columna o volver al orden de los pasos; solo lo que se puede hacer. */
+function ColumnMoveItems({ moves, pick }: { moves: ColumnMoves; pick: (action: () => void) => () => void }) {
+  const items = [
+    { action: moves.left, label: "Mover a la izquierda", icon: <ArrowLeft size={16} aria-hidden /> },
+    { action: moves.right, label: "Mover a la derecha", icon: <ArrowRight size={16} aria-hidden /> },
+    { action: moves.reset, label: "Volver al orden de los pasos", icon: null },
+  ].filter((item): item is typeof item & { action: () => void } => item.action !== null);
+  if (!items.length) return null;
+  return (
+    <>
+      <li role="separator" className="column-menu-sep" />
+      {items.map((item) => (
+        <MenuItem key={item.label} role="menuitem" onPick={pick(item.action)}>
+          <span>{item.label}</span>
+          {item.icon}
+        </MenuItem>
+      ))}
+    </>
+  );
+}
+
+/** Menú ⋮ del encabezado de la columna: cómo se ordenan sus tarjetas (D-130) y dónde se ve (D-169). */
+function ColumnMenu({ label, order, onOrder, moves }: { label: string; order: CardOrder; onOrder: (order: CardOrder) => void; moves: ColumnMoves }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -54,34 +98,24 @@ function ColumnMenu({ label, order, onOrder }: { label: string; order: CardOrder
       document.removeEventListener("keydown", esc);
     };
   }, [open]);
+  const pick = (action: () => void) => () => {
+    action();
+    setOpen(false);
+  };
   return (
     <div ref={root} className="column-menu">
       <button type="button" className="column-menu-btn" aria-label={`Opciones de ${label}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <MoreVertical size={16} aria-hidden />
       </button>
       {open && (
-        <ul role="menu" className="vv-select-list column-menu-list" aria-label={`Ordenar ${label}`}>
+        <ul role="menu" className="vv-select-list column-menu-list" aria-label={`Opciones de ${label}`}>
           {(Object.keys(CARD_ORDER_LABELS) as CardOrder[]).map((o) => (
-            <li
-              key={o}
-              role="menuitemradio"
-              aria-checked={o === order}
-              tabIndex={0}
-              onClick={() => {
-                onOrder(o);
-                setOpen(false);
-              }}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter" && e.key !== " ") return;
-                e.preventDefault();
-                onOrder(o);
-                setOpen(false);
-              }}
-            >
+            <MenuItem key={o} role="menuitemradio" checked={o === order} onPick={pick(() => onOrder(o))}>
               <span>{CARD_ORDER_LABELS[o]}</span>
               {o === order && <Check size={16} aria-hidden />}
-            </li>
+            </MenuItem>
           ))}
+          <ColumnMoveItems moves={moves} pick={pick} />
         </ul>
       )}
     </div>
@@ -140,6 +174,7 @@ export function Column({
   cardContext,
   order,
   onOrder,
+  moves,
 }: ColumnProps) {
   const cards = sortCards(col.cards, order);
   const groups: MaterialGroup<BoardCard>[] = grouped
@@ -166,7 +201,7 @@ export function Column({
         <h2>{col.label}</h2>
         {step >= 0 && <span className="column-step">Paso {step + 1}</span>}
         <span className="column-count">{col.cards.length}</span>
-        <ColumnMenu label={col.label} order={order} onOrder={onOrder} />
+        <ColumnMenu label={col.label} order={order} onOrder={onOrder} moves={moves} />
       </div>
       <div className="cards">
         {col.cards.length === 0 && (

@@ -80,6 +80,16 @@ describe("control automático del archivo en el pedido (D-065)", () => {
     expect(job.events[0]!.note).toContain("da 66 dpi; el mínimo para DTF es 250");
   });
 
+  it("D-168: si el operador lo descargó antes del control, se controla igual y pasa a error desde descargado", async () => {
+    await autoOn();
+    const r = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
+    await prisma.jobOrder.update({ where: { id: r.jobId! }, data: { status: "DOWNLOADED" } });
+    expect(await processFileChecks(prisma, storage)).toEqual({ checked: 1, errors: 1 });
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! }, include: { events: { orderBy: { createdAt: "desc" } } } });
+    expect(job.status).toBe("FILE_ERROR");
+    expect(job.events[0]).toMatchObject({ fromStatus: "DOWNLOADED", toStatus: "FILE_ERROR" });
+  });
+
   it("D-065: prendido, un archivo bueno o dudoso no se mueve; sin medida no opina", async () => {
     await autoOn();
     const good = await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));

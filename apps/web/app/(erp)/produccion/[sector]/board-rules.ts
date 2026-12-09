@@ -16,6 +16,8 @@ type Movable = Pick<BoardCard, "status" | "next" | "quotedAmount" | "skipDeposit
 /** Texto del botón grande para pasar a cada estado: un clic, sin pensar. */
 const NEXT_ACTION: Partial<Record<JobStatus, string>> = {
   RECEIVED: "Archivo corregido",
+  DOWNLOADED: "Marcar descargado",
+  PREPARED: "Marcar preparado",
   QUOTED: "Cotizar",
   DEPOSIT_RECEIVED: "Registrar seña",
   PRINTED: "Marcar impreso",
@@ -26,6 +28,13 @@ const NEXT_ACTION: Partial<Record<JobStatus, string>> = {
 };
 
 export const nextActionLabel = (next: JobStatus) => NEXT_ACTION[next] ?? "Avanzar";
+
+/**
+ * D-168: al bajar el archivo de un pedido recibido, pasa solo a "Archivo descargado", si el tablero tiene
+ * ese paso. Después, "Archivo preparado" se marca a mano.
+ */
+export const afterDownloadIntent = (card: Pick<Movable, "status" | "next">): BoardIntent =>
+  card.status === "RECEIVED" && card.next === "DOWNLOADED" ? { kind: "move", to: "DOWNLOADED" } : { kind: "none" };
 
 /** Título del control del archivo (D-065). */
 export const FILE_CHECK_TITLE: Record<FileCheckSummary["verdict"], string> = {
