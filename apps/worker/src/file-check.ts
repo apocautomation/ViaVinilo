@@ -1,6 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { BEFORE_QUOTE_STATUSES, checkFile, readImageInfo, readPdfPageSize, type FileCheck } from "@viavinilo/contracts";
-import { assumePair, extractMeasures, type DeclaredMeasure } from "./mail/measures";
+import { BEFORE_QUOTE_STATUSES, checkFile, measuresOf, readImageInfo, readPdfPageSize, type FileCheck } from "@viavinilo/contracts";
 import type { FileStorage } from "./storage";
 
 /**
@@ -23,33 +22,6 @@ async function autoSince(prisma: PrismaClient): Promise<Date | null> {
 const IMAGE = /\.(png|jpe?g)$/i;
 const PDF = /\.pdf$/i;
 
-type CheckMeasure = DeclaredMeasure & { assumed?: boolean };
-
-/**
- * Medidas del pedido: las que ya se leyeron al entrar el mail y, si no alcanzan, las que haya en el
- * asunto, el cuerpo, la nota o la descripción. Si el cliente escribió un par sin unidad ("58x30"),
- * se supone la unidad por el número (D-071).
- */
-export function measuresOf(specs: unknown, description: string | null, measure?: string | null): CheckMeasure[] {
-  const s = (specs ?? {}) as { measures?: unknown; note?: unknown; subject?: unknown; body?: unknown; measureEdited?: unknown };
-  // D-086: si el taller corrigió la medida, vale esa y no lo que escribió el cliente.
-  if (s.measureEdited === true && measure) return measuresOf({ note: measure }, null);
-  const stored = Array.isArray(s.measures) ? (s.measures as DeclaredMeasure[]) : [];
-  const text = [s.note, s.subject, s.body, description].filter((x): x is string => typeof x === "string").join("\n");
-  const found: CheckMeasure[] = stored.some((m) => m.widthCm && m.heightCm) ? stored : [...stored, ...extractMeasures(text)];
-  if (found.some((m) => m.widthCm && m.heightCm)) return found;
-  // Ninguna con unidad: se prueba suponerla. Si quedan varias distintas, checkFile no decide.
-  const seen = new Set<string>();
-  const assumed: CheckMeasure[] = [];
-  for (const m of found) {
-    const pair = assumePair(m.raw);
-    const key = pair ? `${pair.widthCm}|${pair.heightCm}` : "";
-    if (!pair || seen.has(key)) continue;
-    seen.add(key);
-    assumed.push({ raw: m.raw, ...pair, assumed: true });
-  }
-  return assumed.length ? assumed : found;
-}
 
 export async function processFileChecks(
   prisma: PrismaClient,
@@ -61,7 +33,8 @@ export async function processFileChecks(
     where: { status: { in: [...BEFORE_QUOTE_STATUSES] }, deletedAt: null, fileCheck: { equals: Prisma.DbNull } },
     orderBy: { createdAt: "asc" },
     take: opts.limit ?? 20,
-    include: { sector: { select: { code: true, name: true } }, files: { where: { deletedAt: null, purgedAt: null }, orderBy: { createdAt: "desc" } } },
+    include: { sector: { select: { code: true, name: true } }, // Mismo orden que damagedFiles (D-173), al revés: el que se controla es el que se reemplaza.
+    files: { where: { deletedAt: null, purgedAt: null }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] } },
   });
   if (!jobs.length) return { checked: 0, errors: 0 };
   const since = await autoSince(prisma);

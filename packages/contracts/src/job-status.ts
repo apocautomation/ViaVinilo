@@ -94,6 +94,12 @@ export const isIntake = (status: JobStatus): boolean => INTAKE_STATUSES.includes
 export const BEFORE_PRINT_STATUSES: readonly JobStatus[] = [...BEFORE_QUOTE_STATUSES, "QUOTED", "DEPOSIT_RECEIVED"];
 
 /**
+ * Todavía no se imprimió y el pedido sigue vivo (BEFORE_PRINT más el alta pendiente y el archivo con error): se le suma una indicación del cliente por mail (D-145) y
+ * se marca su consulta (D-174).
+ */
+export const UNPRINTED_STATUSES: readonly JobStatus[] = ["PENDING_SIGNUP", ...BEFORE_PRINT_STATUSES, "FILE_ERROR"];
+
+/**
  * Lo que ve el cliente: el alta pendiente (D-014) y los pasos internos de preparación del archivo
  * (D-168) son, para él, "Archivo recibido".
  */

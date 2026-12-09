@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extractTransferLinks } from "./links";
-import { assumePair, extractCopies, extractMeasures } from "./measures";
+import { assumePair, extractCopies, extractMeasures } from "@viavinilo/contracts";
 
 describe("medidas declaradas en el mail", () => {
   it("lee ancho x alto con la unidad al final", () => {

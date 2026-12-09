@@ -114,10 +114,23 @@ describe("control automático del archivo en el pedido (D-065)", () => {
     let job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: first.jobId! }, include: { files: true } });
     expect(job.status).toBe("RECEIVED");
     expect(job.files).toHaveLength(2);
+    // D-173: el corregido reemplaza al dañado en el pedido.
+    expect(job.files.filter((f) => !f.deletedAt).map((f) => f.filename)).toEqual(["remera-corregida.png"]);
+    const back = await prisma.jobEvent.findFirstOrThrow({ where: { jobId: first.jobId!, toStatus: "RECEIVED", fromStatus: "FILE_ERROR" } });
+    expect(back.note).toBe("El cliente mandó el archivo corregido por mail. Reemplaza a: remera.png");
     // Se vuelve a controlar con el archivo nuevo y la medida del primer mail: ahora está bien.
     expect(await processFileChecks(prisma, storage)).toEqual({ checked: 1, errors: 0 });
     job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: first.jobId! }, include: { files: true } });
     expect(job.fileCheck).toMatchObject({ verdict: "ok", file: "remera-corregida.png" });
+  });
+
+  it("D-171: un archivo para otra medida no corrige el pedido con error: es otro pedido", async () => {
+    await autoOn();
+    const first = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
+    await processFileChecks(prisma, storage);
+    const second = await ingestMail(deps(), sector as never, await mail("Otro trabajo, medida 20 x 30 cm", png(3000, 4000), "logo.png"));
+    expect(second.jobId).not.toBe(first.jobId);
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: first.jobId! } })).status).toBe("FILE_ERROR");
   });
 
   it("D-071: con la medida sin unidad ('58x100') controla igual, pero nunca mueve el pedido solo", async () => {

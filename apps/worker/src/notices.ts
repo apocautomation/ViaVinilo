@@ -5,6 +5,7 @@ import {
   fileCheckNoticeKind,
   fileErrorState,
   fileCheckNoticeText,
+  markedErrorNoticeText,
   NOTICE_STATUSES,
   noticeText,
   noticeChannels,
@@ -23,6 +24,8 @@ import { NOTICES_SETTING_KEY } from "./bot/reply";
  *   se prenden desde el ERP y solo avisan los cambios que pasan desde ese momento.
  * - Del control del archivo (D-141): al llegar un archivo, según lo que dio el control (bien, revisar o
  *   con un problema). Cada uno se prende solo y reemplaza el aviso de "Archivo recibido".
+ * - Del taller (D-172): alguien pasa el pedido a "Archivo con error"; le llega el motivo. Se prende solo,
+ *   aunque los avisos de estado estén apagados, y reemplaza el de estado.
  * Este es el único lugar que decide qué se le dice al cliente por cada evento: así nunca salen dos
  * mensajes por lo mismo.
  */
@@ -126,6 +129,8 @@ function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileChe
       };
     }
   }
+  const marked = markedErrorNotice(ev, fileCheck);
+  if (marked) return marked;
   if (!statusSince || ev.createdAt < statusSince || !(NOTICE_STATUSES as readonly string[]).includes(ev.toStatus)) return null;
   if (ev.toStatus === "RECEIVED") {
     return { kind: "status-notice", groupKey: `received:${resent}`, job, render: (jobs) => receivedNoticeText(jobs, { firstName, resent }), coversAutoError: false, channels: BOTH };
@@ -144,6 +149,25 @@ function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileChe
     { firstName, fileError: fileErrorState({ status: ev.toStatus, onHold: ev.reason?.onHold ?? false, lastError: ev }), resent },
   );
   return { kind: "status-notice", groupKey: null, job, render: () => text, coversAutoError: false, channels: BOTH };
+}
+
+/**
+ * D-172: una persona del taller pasó el pedido a "Archivo con error". El paso automático no: ese lo
+ * cuenta el mensaje del control del archivo.
+ */
+function markedErrorNotice(ev: NoticeEvent, fileCheck: FileCheckNoticesSetting): NoticePlan | null {
+  const since = fileCheck.marked;
+  if (ev.toStatus !== "FILE_ERROR" || !ev.userId || !since || ev.createdAt < new Date(since)) return null;
+  const job = ev.job;
+  const status = { status: ev.toStatus, onHold: ev.reason?.onHold ?? false, lastError: ev };
+  return {
+    kind: "file-check-notice",
+    groupKey: null,
+    job,
+    render: () => markedErrorNoticeText(job, { firstName: job.customer?.firstName ?? null, fileError: fileErrorState(status) }),
+    coversAutoError: false,
+    channels: noticeChannels(fileCheck.channels.marked),
+  };
 }
 
 /** El paso automático a "Archivo con error" de estos pedidos ya lo cuenta el mensaje del control: no avisa aparte. */
@@ -165,6 +189,7 @@ export async function processNotices(prisma: PrismaClient, opts: { limit?: numbe
   const scopes: Prisma.JobEventWhereInput[] = [
     ...(statusSince ? [{ createdAt: { gte: statusSince }, toStatus: { in: [...NOTICE_STATUSES] } }] : []),
     ...(fileCheckSince ? [{ createdAt: { gte: fileCheckSince }, toStatus: "RECEIVED" as const }] : []),
+    ...(fileCheck.marked ? [{ createdAt: { gte: new Date(fileCheck.marked) }, toStatus: "FILE_ERROR" as const, userId: { not: null } }] : []),
   ];
   if (!scopes.length) return { sent: 0 };
   const now = Date.now();

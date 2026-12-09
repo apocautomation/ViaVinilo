@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { simpleParser, type Attachment, type HeaderValue } from "mailparser";
 import { normalizeEmail } from "@viavinilo/contracts";
 import { extractTransferLinks } from "./links";
-import { isReplySubject, ownText } from "./intent";
-import { extractCopies, extractMeasures, type DeclaredMeasure } from "./measures";
+import { ownText } from "@viavinilo/contracts";
+import { isReplySubject } from "./intent";
+import { extractCopies, extractMeasures, type DeclaredMeasure } from "@viavinilo/contracts";
 
 export interface MailFile {
   filename: string;

@@ -4,6 +4,7 @@ import {
   DEFAULT_SECTOR_SEQUENCES,
   customerStatus,
   customerSteps,
+  UNPRINTED_STATUSES,
   JOB_STATUSES,
   JOB_STATUS_LABELS,
   OFF_SEQUENCE_STATUSES,
@@ -90,5 +91,12 @@ describe("D-168: lo que ve el cliente", () => {
     const seq = DEFAULT_SECTOR_SEQUENCES.DTF;
     expect(customerSteps(["PENDING_SIGNUP", ...seq, "FILE_ERROR", "CANCELLED"], false)).toEqual(["RECEIVED", "QUOTED", "PRINTED", "READY", "DELIVERED"]);
     expect(customerSteps(seq, true)).toContain("DEPOSIT_RECEIVED");
+  });
+});
+
+describe("D-171: la indicación del cliente por mail", () => {
+  it("D-145, D-171: se suma a un pedido descargado o preparado: no es un archivo nuevo", () => {
+    expect(UNPRINTED_STATUSES).toEqual(expect.arrayContaining(["DOWNLOADED", "PREPARED", "QUOTED", "DEPOSIT_RECEIVED"]));
+    expect(UNPRINTED_STATUSES).not.toContain("PRINTED");
   });
 });

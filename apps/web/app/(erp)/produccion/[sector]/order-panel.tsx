@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightLeft, Trash2, Undo2, X } from "lucide-react";
+import { ArrowRightLeft, MailWarning, Trash2, Undo2, X } from "lucide-react";
 import { URGENT_TAG, type FileErrorReason, type JobDetail, type MachineRef } from "@viavinilo/contracts";
 import type { PanelMode } from "./board-rules";
 import { NextButton, SideActions } from "./job-actions";
@@ -89,7 +89,10 @@ function PanelHead({ job, onClose }: { job: JobDetail | null; onClose: () => voi
   );
 }
 
-/** Avance, acciones del costado, pasar a otro tablero (D-165), volver un paso (D-160) y, para el dueño, eliminar el pedido. */
+/**
+ * Avance, acciones del costado, pasar a otro tablero (D-165), pedirle el archivo corregido (D-176), volver un
+ * paso (D-160) y, para el dueño, eliminar el pedido.
+ */
 function ViewActions({ job, p, isOwner }: { job: JobDetail; p: OrderPanelState; isOwner: boolean }) {
   return (
     <>
@@ -109,12 +112,22 @@ function ViewActions({ job, p, isOwner }: { job: JobDetail; p: OrderPanelState; 
                 <ArrowRightLeft size={14} aria-hidden /> No va en este tablero
               </button>
             )}
+            {job.fileError?.kind === "file" && (
+              <button className="btn btn-ghost" disabled={p.busy || p.asked !== null} onClick={() => void p.askFile()}>
+                <MailWarning size={14} aria-hidden /> Pedirle el archivo corregido
+              </button>
+            )}
             {job.previous && (
               <button className="btn btn-ghost" disabled={p.busy} onClick={() => void p.stepBack()}>
                 <Undo2 size={14} aria-hidden /> Volver a «{job.previous.label}»
               </button>
             )}
           </div>
+          {p.asked && (
+            <p className="order-asked" role="status">
+              {p.asked}
+            </p>
+          )}
         </section>
       )}
       {isOwner && (

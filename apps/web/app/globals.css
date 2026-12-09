@@ -834,14 +834,21 @@ table.data tfoot td {
   outline: 2px solid var(--color-brand-500);
   outline-offset: 1px;
 }
-.column-menu-list {
+/* Fijo a la pantalla (D-169): la columna y el tablero no lo recortan, y entra entero sin scroll. Lleva las
+   dos clases para ganarle a .vv-select-list, que está más abajo. */
+.vv-select-list.column-menu-list {
+  position: fixed;
+  /* top o bottom y left llegan en el style: lo que dice .vv-select-list no vale acá. */
+  top: auto;
   left: auto;
-  right: 0;
-  min-width: 190px;
+  z-index: 80;
+  max-height: none;
+  overflow: visible;
   font-size: 13px;
   font-weight: 400;
 }
 .column-menu-list li {
+  white-space: nowrap;
   cursor: pointer;
 }
 .column-menu-list li.column-menu-sep {
@@ -3033,4 +3040,50 @@ table.data tfoot td {
 .machine-name-edit {
   flex: none;
   color: var(--color-text-muted);
+}
+
+/* D-174: el cliente hizo una consulta en el mensaje del pedido. */
+.ask-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--color-warning-300);
+  color: var(--color-warning-900);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  vertical-align: middle;
+  flex: none;
+}
+
+/* D-175: pantalla de error; si es por una versión nueva, se recarga sola. */
+.error-screen {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  max-width: 420px;
+  margin: 15vh auto 0;
+  padding: 24px;
+  text-align: center;
+}
+.error-screen h1 {
+  font-size: 20px;
+  text-wrap: balance;
+}
+.error-screen p {
+  color: var(--color-text-muted);
+}
+
+/* D-176: confirmación de que se le pidió el archivo corregido al cliente. */
+.order-asked {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  font-size: 13px;
 }

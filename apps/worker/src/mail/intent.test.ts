@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { asksToCancel, asksUrgency, jobDescription, mentionsFile, ownText } from "./intent";
+import { ownText } from "@viavinilo/contracts";
+import { asksToCancel, asksUrgency, jobDescription, mentionsFile } from "./intent";
 import { isBounce } from "./parse";
 
 const quoted = `Te lo vuelvo a enviar.

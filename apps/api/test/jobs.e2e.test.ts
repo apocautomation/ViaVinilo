@@ -1188,6 +1188,44 @@ describe("D-166: la tarjeta muestra el motivo del error y los efectos especiales
     return res.body.columns.flatMap((c: { cards: { id: string }[] }) => c.cards).find((c: { id: string }) => c.id === id);
   };
 
+  it("D-170: el motivo del error se puede escribir; sin motivo ni texto, no pasa", async () => {
+    const job = await newJob("DTF", { status: "RECEIVED" });
+    const none = await http("production").post(`/jobs/${job.id}/transition`, { to: "FILE_ERROR" });
+    expect(none.status).toBe(400);
+    const res = await http("production").post(`/jobs/${job.id}/transition`, { to: "FILE_ERROR", note: "La medida del archivo no coincide con la pedida" });
+    expect(res.body.status).toBe("FILE_ERROR");
+    const ev = await prisma.jobEvent.findFirstOrThrow({ where: { jobId: job.id, toStatus: "FILE_ERROR" } });
+    expect(ev).toMatchObject({ reasonId: null, note: "La medida del archivo no coincide con la pedida" });
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } })).onHold).toBe(false);
+  });
+  it("D-176: el botón le vuelve a pedir el archivo corregido al cliente, con el motivo, por la app y por mail", async () => {
+    const c = await prisma.customer.create({
+      data: { firstName: "Ana", status: "ACTIVE", appPasswordSetAt: new Date(), emails: { create: { email: "ana@pedido.test", isPrimary: true } } },
+    });
+    const job = await newJob("DTF");
+    await prisma.jobOrder.update({ where: { id: job.id }, data: { customerId: c.id } });
+    const early = await http("production").post(`/jobs/${job.id}/ask-file`);
+    expect(early.status).toBe(422);
+    await http("production").post(`/jobs/${job.id}/transition`, { to: "FILE_ERROR", note: "Le falta sangrado de 3 mm" });
+    const res = await http("production").post(`/jobs/${job.id}/ask-file`);
+    expect(res.body).toEqual({ app: true, mail: true });
+    const msg = await prisma.message.findFirstOrThrow({ where: { jobId: job.id, direction: "OUT" } });
+    expect(msg).toMatchObject({ channel: "APP", authorId: expect.any(String) });
+    expect(msg.body).toContain("Le falta sangrado de 3 mm");
+    expect(await prisma.outboundEmail.findUniqueOrThrow({ where: { id: msg.outboundEmailId! } })).toMatchObject({ to: "ana@pedido.test", kind: "ask-file" });
+    // Un solo mensaje: el de la app, con el mail adentro. Tocarlo otra vez enseguida no lo repite.
+    expect((await http("production").post(`/jobs/${job.id}/ask-file`)).status).toBe(409);
+    expect(await prisma.message.count({ where: { jobId: job.id, direction: "OUT" } })).toBe(1);
+  });
+  it("D-176: un cliente sin app ni email no recibe nada: hay que pedírselo por teléfono", async () => {
+    const c = await prisma.customer.create({ data: { firstName: "Beto" } });
+    const job = await newJob("DTF");
+    await prisma.jobOrder.update({ where: { id: job.id }, data: { customerId: c.id } });
+    await http("production").post(`/jobs/${job.id}/transition`, { to: "FILE_ERROR", reasonId });
+    const res = await http("production").post(`/jobs/${job.id}/ask-file`);
+    expect(res.status).toBe(422);
+    expect(res.body.message).toMatch(/teléfono/);
+  });
   it("D-166: en «Archivo con error» se ve el último motivo, y si es en espera, también en el detalle", async () => {
     const job = await newJob("DTF");
     await http("production").post(`/jobs/${job.id}/transition`, { to: "FILE_ERROR", reasonId });
@@ -1222,5 +1260,14 @@ describe("D-166: la tarjeta muestra el motivo del error y los efectos especiales
     } finally {
       await prisma.customer.update({ where: { id: customerId }, data: { businessName: null } });
     }
+  });
+
+  it("D-174: la tarjeta marca la consulta del cliente hasta que se imprime", async () => {
+    const job = await newJob("DTF", { status: "QUOTED" });
+    await prisma.jobOrder.update({ where: { id: job.id }, data: { requestedSpecs: { subject: "DTF TEXTIL", body: "Te adjunto el archivo. ¿Estará para la tarde?" } } });
+    expect((await cardOf("DTF", job.id)).question).toBe(true);
+    await prisma.jobOrder.update({ where: { id: job.id }, data: { status: "PRINTED" } });
+    expect((await cardOf("DTF", job.id)).question).toBe(false);
+    await prisma.jobOrder.delete({ where: { id: job.id } });
   });
 });
