@@ -2153,6 +2153,16 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Pedido**: «el color rojo y el color verde que agregaste a las tarjetas, más oscuros así se ve mejor».
 - **Qué se hizo**: el fondo de las tarjetas urgentes (rojo) y de efecto especial (verde, D-166) es más cargado y el borde va con el color pleno. El texto secundario de esas tarjetas se oscurece con el mismo tono para que se siga leyendo (contraste mayor a 7:1).
 
+### D-179 · 09/12/2026 · Ezequiel · guía de colores en el tablero
+- **Pedido**: «poneme en el tablero una guía con un ! de qué significan los colores de fondo de las tarjetas».
+- **Qué se hizo**: a la derecha de la barra del tablero hay un botón «!». Abre una guía con una tarjeta en miniatura por color:
+  - Rojo: urgente; tapa a todos los otros colores.
+  - Verde: efecto especial de DTF Textil.
+  - Naranja: Av. Chile. Azul: San Juan. Violeta: envío.
+  - Abajo aclara que la etiqueta con la flecha dice siempre dónde se entrega.
+- Se cierra al tocar afuera o con Escape.
+- **Técnico**: la miniatura usa las mismas variables de color que la tarjeta, así que si cambia un color, cambia en los dos lados. El cierre al tocar afuera quedó en un solo hook (`useDismiss`) que usan esta guía y el menú ⋮ de la columna.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
