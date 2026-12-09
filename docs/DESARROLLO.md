@@ -2073,7 +2073,7 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Pedido**: unos clientes ponen el nombre de fantasía y otros su nombre, y el taller pierde tiempo averiguando quién es. Que al mandar el archivo tengan que poner las dos cosas (o «No tengo» marca), y que sin eso no puedan mandarlo. Ezequiel: se pide al enviar el pedido, no al registrarse.
 - **Qué se hizo**:
   - En «Enviar trabajo» de la app, arriba, «¿Quién lo envía?». Si la ficha ya tiene nombre, apellido y marca (o «No tengo»), se ve en una línea con «Cambiar». Si falta algo, se piden: sin eso el botón de enviar no se habilita. Lo que pone queda en su ficha (auditado como `app_identity`), así la próxima vez ya está. Si después el asesor le carga una marca en el ERP, deja de figurar como «No tengo».
-  - La tarjeta del tablero muestra la marca y la persona («Corazón Textil · Jesús Gerón»).
+  - La tarjeta del tablero muestra la marca y la persona («Taller Norte · Lucía Torres»).
 - **Límite**: los pedidos que llegan por mail no pasan por un formulario, así que no se puede exigir ahí. Se completa la primera vez que ese cliente envía desde la app. Tampoco se exige al mandar un archivo por el clip del chat.
 - **Impacto**: migración `Customer.noBusinessName`. `PATCH /app/me/identity`; `GET /app/me` devuelve `noBusinessName`.
 

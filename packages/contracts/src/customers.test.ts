@@ -122,13 +122,13 @@ describe("D-167: quién envía el trabajo", () => {
   });
 
   it("D-167: sin nombre no se puede enviar", () => {
-    expect(senderIdentitySchema.safeParse({ firstName: "", lastName: "Paz", businessName: "Corazón Textil", noBusinessName: false }).success).toBe(false);
+    expect(senderIdentitySchema.safeParse({ firstName: "", lastName: "Paz", businessName: "Taller Norte", noBusinessName: false }).success).toBe(false);
   });
 
   it("D-167: falta pedir los datos si no hay nombre o si no dijo nada de la marca", () => {
-    expect(needsSenderIdentity({ firstName: "Ana", lastName: "Paz", businessName: "Corazón Textil", noBusinessName: false })).toBe(false);
+    expect(needsSenderIdentity({ firstName: "Ana", lastName: "Paz", businessName: "Taller Norte", noBusinessName: false })).toBe(false);
     expect(needsSenderIdentity({ firstName: "Ana", lastName: "Paz", businessName: null, noBusinessName: true })).toBe(false);
     expect(needsSenderIdentity({ firstName: "Ana", lastName: "Paz", businessName: null, noBusinessName: false })).toBe(true);
-    expect(needsSenderIdentity({ firstName: null, lastName: null, businessName: "Corazón Textil", noBusinessName: false })).toBe(true);
+    expect(needsSenderIdentity({ firstName: null, lastName: null, businessName: "Taller Norte", noBusinessName: false })).toBe(true);
   });
 });

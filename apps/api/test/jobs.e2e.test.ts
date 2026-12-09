@@ -1180,9 +1180,9 @@ describe("D-166: la tarjeta muestra el motivo del error y los efectos especiales
 
   it("D-167: la tarjeta trae la empresa o marca del cliente", async () => {
     const job = await newJob("DTF");
-    await prisma.customer.update({ where: { id: customerId }, data: { businessName: "Corazón Textil" } });
+    await prisma.customer.update({ where: { id: customerId }, data: { businessName: "Taller Norte" } });
     try {
-      expect((await cardOf("DTF", job.id)).customer).toMatchObject({ business: "Corazón Textil" });
+      expect((await cardOf("DTF", job.id)).customer).toMatchObject({ business: "Taller Norte" });
     } finally {
       await prisma.customer.update({ where: { id: customerId }, data: { businessName: null } });
     }

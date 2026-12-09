@@ -232,7 +232,7 @@ export type SignupRequest = z.output<typeof signupRequestSchema>;
 export type SignupForm = Record<keyof z.input<typeof signupRequestSchema>, string>;
 
 /**
- * D-167: el taller no sabía quién era "Corazón Textil" ni de qué marca era "Ana Paz". Para enviar un
+ * D-167: el taller no sabía quién era "Taller Norte" ni de qué marca era "Ana Paz". Para enviar un
  * trabajo desde la app el cliente tiene que dar su nombre y su empresa o marca, o decir que no tiene.
  * Se guarda en su ficha: la próxima vez ya está.
  */
