@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { BEFORE_QUOTE_STATUSES } from "@viavinilo/contracts";
 import type { AuthUser } from "../auth/decorators";
 import { PrismaService } from "../prisma/prisma.service";
 import { AdminService } from "./admin.service";
@@ -75,14 +76,15 @@ export class NotificationsService {
     }
 
     const [fileProblems, unquoted] = await Promise.all([
-      this.prisma.jobOrder.count({ where: { ...jobScope, deletedAt: null, status: "RECEIVED", createdAt: recent, fileCheck: { path: ["verdict"], equals: "error" } } }),
-      this.prisma.jobOrder.count({ where: { ...jobScope, deletedAt: null, status: "RECEIVED", createdAt: after(settings.unquotedHours * 3_600_000) } }),
+      this.prisma.jobOrder.count({ where: { ...jobScope, deletedAt: null, status: { in: [...BEFORE_QUOTE_STATUSES] }, createdAt: recent, fileCheck: { path: ["verdict"], equals: "error" } } }),
+      // D-168: descargado y preparado tampoco tienen precio.
+      this.prisma.jobOrder.count({ where: { ...jobScope, deletedAt: null, status: { in: [...BEFORE_QUOTE_STATUSES] }, createdAt: after(settings.unquotedHours * 3_600_000) } }),
     ]);
     if (fileProblems) {
       items.push({ kind: "file_problem", level: "urgent", loud: false, title: plural(fileProblems, "pedido con archivo con problema", "pedidos con archivo con problema"), detail: "El control automático encontró resolución muy baja.", href: "/ventas/pedidos", count: fileProblems });
     }
     if (unquoted) {
-      items.push({ kind: "unquoted", level: "normal", loud: false, title: plural(unquoted, "pedido sin cotizar", "pedidos sin cotizar"), detail: `En "Archivo recibido" hace más de ${settings.unquotedHours} horas.`, href: "/ventas/pedidos", count: unquoted });
+      items.push({ kind: "unquoted", level: "normal", loud: false, title: plural(unquoted, "pedido sin cotizar", "pedidos sin cotizar"), detail: `Sin cotizar hace más de ${settings.unquotedHours} horas.`, href: "/ventas/pedidos", count: unquoted });
     }
 
     const order = { urgent: 0, normal: 1 };

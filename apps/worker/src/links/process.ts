@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { INTAKE_STATUSES } from "@viavinilo/contracts";
 import { StorageFullError, type FileStorage } from "../storage";
 import { isNoiseLink, openLink, PROVIDER_NAME, resolveLink, type DownloadFailure, type LinkProvider, type LinkTarget, type OpenResult } from "./download";
 
@@ -48,7 +49,7 @@ export async function processLinkDownloads(
   const now = opts.now ?? new Date();
   const minFree = opts.minFreeBytes ?? MIN_FREE_BYTES;
   const jobs = await prisma.jobOrder.findMany({
-    where: { linksFetchedAt: null, deletedAt: null, status: { in: ["RECEIVED", "PENDING_SIGNUP", "FILE_ERROR"] }, NOT: { externalLinks: { isEmpty: true } } },
+    where: { linksFetchedAt: null, deletedAt: null, status: { in: [...INTAKE_STATUSES] }, NOT: { externalLinks: { isEmpty: true } } },
     orderBy: { createdAt: "desc" },
     take: opts.limit ?? 3,
     select: { id: true, externalLinks: true },

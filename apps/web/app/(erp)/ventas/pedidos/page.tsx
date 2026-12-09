@@ -29,6 +29,8 @@ const STATUS_TONE: Partial<Record<JobStatus, Tone>> = {
   QUOTED: "warn",
   DEPOSIT_RECEIVED: "info",
   RECEIVED: "info",
+  DOWNLOADED: "info",
+  PREPARED: "info",
   PRINTED: "info",
   CALENDERING: "info",
   READY: "ok",

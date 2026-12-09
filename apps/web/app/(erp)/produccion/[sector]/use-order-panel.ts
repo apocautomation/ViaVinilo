@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { JobDetail, TransitionInput } from "@viavinilo/contracts";
 import { api, downloadFile } from "../../../lib/api";
-import { nextIntent, type PanelMode } from "./board-rules";
+import { afterDownloadIntent, nextIntent, type PanelMode } from "./board-rules";
 import { formIntent } from "./order-form";
 
 /** El pedido completo; `load` lo vuelve a pedir. */
@@ -143,10 +143,24 @@ export function useOrderPanel({
     else if (intent.kind === "move") void move({ to: intent.to });
   }
 
+  /**
+   * D-168: con el primer archivo bajado, un pedido recibido pasa a "Archivo descargado". Una sola vez: con
+   * varios archivos, el pedido todavía no se recargó y el segundo pediría el mismo paso.
+   */
+  const markedDownloaded = useRef(false);
+  // Con el pedido recargado en "Archivo recibido" (falló el paso, o volvió con el archivo corregido), vale de nuevo.
+  useEffect(() => {
+    if (job?.status === "RECEIVED") markedDownloaded.current = false;
+  }, [job]);
   const download = (file: { id: string; filename: string }) =>
-    downloadFile(`/jobs/${jobId}/files/${file.id}`, file.filename).catch((e: unknown) =>
-      setError((e as Error).message),
-    );
+    downloadFile(`/jobs/${jobId}/files/${file.id}`, file.filename)
+      .then(() => {
+        const intent = job && afterDownloadIntent(job);
+        if (intent?.kind !== "move" || markedDownloaded.current) return;
+        markedDownloaded.current = true;
+        void move({ to: intent.to });
+      })
+      .catch((e: unknown) => setError((e as Error).message));
 
   const backToView = () => {
     setMode("view");

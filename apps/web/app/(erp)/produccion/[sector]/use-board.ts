@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Board, BoardCard, FileErrorReason, SectorRef } from "@viavinilo/contracts";
 import { api, downloadFile, getUser, watchBoard } from "../../../lib/api";
-import { boardQuery, type BoardIntent, type PanelMode } from "./board-rules";
+import { afterDownloadIntent, boardQuery, type BoardIntent, type PanelMode } from "./board-rules";
 
 const COMPACT_KEY = "vv.board.compact";
 
@@ -180,8 +180,9 @@ export function useBoard(sector: string) {
       }),
     );
 
-  const downloadForPrint = (jobId: string) =>
-    downloadJobFiles(jobId).then((problem) => problem && setToast(problem));
+  /** D-168: si bajó todo, un pedido recibido pasa a "Archivo descargado". */
+  const downloadForPrint = (card: BoardCard) =>
+    downloadJobFiles(card.id).then((problem) => (problem ? setToast(problem) : apply(card, afterDownloadIntent(card))));
 
   return {
     board,

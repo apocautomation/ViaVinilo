@@ -10,7 +10,7 @@ import { Column } from "./board-column";
 import { BoardToolbar } from "./board-toolbar";
 import type { CardContext } from "./board-card";
 import { OrderPanel } from "./order-panel";
-import { useColumnOrders } from "./column-order";
+import { useColumnOrders, useColumnPositions } from "./column-order";
 import { useBoard, type BoardState } from "./use-board";
 
 function BoardHeader({ name, live, total }: { name: string | undefined; live: boolean; total: number }) {
@@ -82,7 +82,7 @@ function cardContextFor(b: BoardState, drag: CardDrag, flow: JobStatus[], machin
     grouped: b.filters.groupByMaterial,
     onIntent: (intent) => b.apply(card, intent),
     onAssign: (machineId) => void b.assign(card, machineId),
-    onDownload: () => void b.downloadForPrint(card.id),
+    onDownload: () => void b.downloadForPrint(card),
     onDragStart: () => drag.start(card),
     onDragEnd: drag.stop,
   });
@@ -119,7 +119,9 @@ export default function BoardPage() {
 
   const columns = b.board?.columns ?? [];
   const total = columns.reduce((n, c) => n + c.cards.length, 0);
+  // Los pasos se numeran en su orden real; D-169: cada uno puede ver las columnas en otro orden.
   const flow = flowOf(columns);
+  const { shown, movesFor } = useColumnPositions(sector, columns);
   const grouped = b.filters.groupByMaterial;
   const machines = b.board?.machines ?? [];
   const cardContext = cardContextFor(b, drag, flow, machines);
@@ -132,7 +134,7 @@ export default function BoardPage() {
       <BoardToolbar board={b.board} filters={b.filters} compact={b.compact} onCompact={b.setCompact} />
 
       <main className="board">
-        {columns.map((col) => (
+        {shown.map((col) => (
           <Column
             key={col.key}
             col={col}
@@ -150,6 +152,7 @@ export default function BoardPage() {
             cardContext={cardContext}
             order={orderOf(col.key)}
             onOrder={(o) => setOrder(col.key, o)}
+            moves={movesFor(col.key)}
           />
         ))}
       </main>

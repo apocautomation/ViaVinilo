@@ -16,6 +16,8 @@ datasource db {
 enum JobStatus {
   PENDING_SIGNUP // Alta pendiente (D-014): mail de alguien que todavía no es cliente activo
   RECEIVED // Archivo recibido
+  DOWNLOADED // Archivo descargado (D-168): DTF Textil, DTF UV y TPU; pasa solo al tocar Descargar
+  PREPARED // Archivo preparado (D-168)
   FILE_ERROR // Archivo con error
   QUOTED // Cotizado
   DEPOSIT_RECEIVED // Seña recibida (D-013), solo si la orden requiere seña

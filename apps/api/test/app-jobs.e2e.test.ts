@@ -159,6 +159,25 @@ describe("pedidos del cliente en la app (D-069)", () => {
     expect(o).toMatchObject({ status: "FILE_ERROR", error: null, onHold: "Esperando tela del cliente" });
   });
 
+  it("D-168: descargado y preparado son pasos del taller: el cliente sigue viendo 'Archivo recibido', con su fecha", async () => {
+    const received = new Date("2026-12-01T12:00:00Z");
+    const job = await prisma.jobOrder.create({
+      data: {
+        customerId: betoId,
+        sectorId,
+        status: "PREPARED",
+        source: "EMAIL",
+        createdAt: received,
+        events: { create: [{ toStatus: "RECEIVED", createdAt: received }, { fromStatus: "RECEIVED", toStatus: "DOWNLOADED" }, { fromStatus: "DOWNLOADED", toStatus: "PREPARED" }] },
+      },
+    });
+    const o = (await get("beto", `/app/jobs/${job.number}`)).body;
+    expect(o.status).toBe("RECEIVED");
+    expect(o.steps).not.toContain("DOWNLOADED");
+    expect(o.steps).not.toContain("PREPARED");
+    expect(o.history).toEqual([{ status: "RECEIVED", at: received.toISOString() }]);
+  });
+
   it("D-069: con el alta pendiente, el cliente ve su pedido como recibido", async () => {
     const job = await prisma.jobOrder.create({ data: { customerId: betoId, sectorId, status: "PENDING_SIGNUP", source: "EMAIL" } });
     expect((await get("beto", `/app/jobs/${job.number}`)).body.status).toBe("RECEIVED");

@@ -19,7 +19,7 @@ interface AccessSource {
 }
 
 /** Pasos de un tablero que se pueden dar o quitar a un usuario de producción (D-124). */
-const BOARD_STEPS: JobStatus[] = ["RECEIVED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED", "PRINTED", "CALENDERING", "READY", "DELIVERED"];
+const BOARD_STEPS: JobStatus[] = ["RECEIVED", "DOWNLOADED", "PREPARED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED", "PRINTED", "CALENDERING", "READY", "DELIVERED"];
 
 export function SectorChecks({ sectors, value, onChange }: { sectors: SectorRef[]; value: string[]; onChange: (v: string[]) => void }) {
   return (

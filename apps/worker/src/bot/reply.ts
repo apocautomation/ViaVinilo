@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { BRANCH_CONTACTS_SETTING_KEY, branchContactsSchema, cancelBlockedFor, DEFAULT_BRANCH_CONTACTS, fileErrorState, formatJobNumber, isCustomerEditable, parseSetting, JOB_STATUS_LABELS, SECTOR_CODES, type FileErrorState, type UrgencyAvailability } from "@viavinilo/contracts";
+import { BRANCH_CONTACTS_SETTING_KEY, branchContactsSchema, cancelBlockedFor, customerStatus, isBeforeQuote, DEFAULT_BRANCH_CONTACTS, fileErrorState, formatJobNumber, isCustomerEditable, parseSetting, JOB_STATUS_LABELS, SECTOR_CODES, type FileErrorState, type UrgencyAvailability } from "@viavinilo/contracts";
 import { readUrgencyAvailability } from "../mail/urgency";
 import { cancelAnswer, editAnswer } from "./order-actions";
 import { ASK_MATERIAL, asksAboutFile, asksAboutOrders, boardFor, fixedFlow, isQuestion, isThanks, jobNumberIn, serviceFor, toolFor, type ExtraBoard } from "./flows";
@@ -264,7 +264,7 @@ export async function processBotReplies(
     const botJobs = jobs.map((j) => ({
       label: formatJobNumber(j.number),
       sector: j.sector.name,
-      status: JOB_STATUS_LABELS[j.status],
+      status: JOB_STATUS_LABELS[customerStatus(j.status)],
       description: j.description,
       quotedAmount: j.quotedAmount?.toString() ?? null,
       depositRequired: j.depositRequired,
@@ -276,7 +276,7 @@ export async function processBotReplies(
       hasLinks: j.externalLinks.length > 0,
       // D-166: problema del archivo o en espera (la tela del cliente); el mismo criterio que el aviso.
       ...botFileError(fileErrorState({ status: j.status, onHold: j.onHold, lastError: j.events[0] })),
-      fileCheck: j.status === "RECEIVED" ? ((j.fileCheck as { verdict?: BotJob["fileCheck"] } | null)?.verdict ?? null) : null,
+      fileCheck: isBeforeQuote(j.status) ? ((j.fileCheck as { verdict?: BotJob["fileCheck"] } | null)?.verdict ?? null) : null,
       pickupBranch: j.pickupBranch,
       cancelBlocked: cancelBlockedFor(j.status, j.sector.code, contacts)?.text ?? null,
       canEdit: isCustomerEditable(j.status),

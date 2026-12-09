@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { checkFile, readImageInfo, readPdfPageSize, type FileCheck } from "@viavinilo/contracts";
+import { BEFORE_QUOTE_STATUSES, checkFile, readImageInfo, readPdfPageSize, type FileCheck } from "@viavinilo/contracts";
 import { assumePair, extractMeasures, type DeclaredMeasure } from "./mail/measures";
 import type { FileStorage } from "./storage";
 
@@ -57,7 +57,8 @@ export async function processFileChecks(
   opts: { limit?: number } = {},
 ): Promise<{ checked: number; errors: number }> {
   const jobs = await prisma.jobOrder.findMany({
-    where: { status: "RECEIVED", deletedAt: null, fileCheck: { equals: Prisma.DbNull } },
+    // D-168: también si el operador ya lo descargó antes de que corriera el control.
+    where: { status: { in: [...BEFORE_QUOTE_STATUSES] }, deletedAt: null, fileCheck: { equals: Prisma.DbNull } },
     orderBy: { createdAt: "asc" },
     take: opts.limit ?? 20,
     include: { sector: { select: { code: true, name: true } }, files: { where: { deletedAt: null, purgedAt: null }, orderBy: { createdAt: "desc" } } },
@@ -96,10 +97,10 @@ export async function processFileChecks(
     await prisma.$transaction(async (tx) => {
       await tx.jobOrder.update({ where: { id: job.id }, data: { fileCheck: check as unknown as Prisma.InputJsonValue } });
       if (!autoError) return;
-      const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: "RECEIVED" }, data: { status: "FILE_ERROR", onHold: false } });
+      const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: job.status }, data: { status: "FILE_ERROR", onHold: false } });
       if (count === 0) return;
       await tx.jobEvent.create({
-        data: { jobId: job.id, fromStatus: "RECEIVED", toStatus: "FILE_ERROR", reasonId: reason?.id ?? null, note: `Control automático: ${check.detail}` },
+        data: { jobId: job.id, fromStatus: job.status, toStatus: "FILE_ERROR", reasonId: reason?.id ?? null, note: `Control automático: ${check.detail}` },
       });
       errors++;
     });

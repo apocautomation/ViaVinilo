@@ -146,6 +146,7 @@ Mientras un punto esté **Abierto**, no se implementa por suposición: se deja `
 | I-37 | Cupo de urgencia global o por tablero (D-151) | Verónica habló de 20 m por día en general, pero las 2 h de impresión son de una máquina: no está claro si es un cupo para todo o uno por tablero. | E1 | Resuelto → D-151 (global para todo el taller) |
 | I-29 | Numeración del código por tela (D-109, D-110) | En la imagen de Ricardo SET-0003 y COOL-0003 tienen el mismo número: parece una numeración aparte por tela, de 4 dígitos. Hoy el código usa el número del pedido (SET-000002 = VV-000002). | E1 | Abierto. Confirmar con Ricardo antes de cambiarlo. |
 | I-38 | Aviso de "listo" en pedidos con envío (D-162) | Un pedido marcado para envío igual recibe el aviso "listo para retirar en {sucursal}" y la app le muestra dónde retirarlo. El cliente no elige envío en la app. Falta definir qué aviso corresponde y si el envío tiene costo o datos (dirección, transporte). | E1 | Abierto. Consultar con Ezequiel. |
+| I-39 | Archivo o medida nueva sobre un pedido descargado o preparado (D-168) | Si el cliente manda otro archivo (clip del chat o mail) o una medida nueva cuando el taller ya descargó o preparó el pedido, se suma al pedido sin moverlo de paso. El taller podría cotizar con la hoja vieja. Falta decidir si vuelve solo a «Archivo recibido» para descargarlo de nuevo o si alcanza con marcarlo en la tarjeta. | E1 | Abierto. Consultar con Ezequiel. |
 
 ## 4. Bitácora de decisiones
 
@@ -2076,6 +2077,27 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - La tarjeta del tablero muestra la marca y la persona («Taller Norte · Lucía Torres»).
 - **Límite**: los pedidos que llegan por mail no pasan por un formulario, así que no se puede exigir ahí. Se completa la primera vez que ese cliente envía desde la app. Tampoco se exige al mandar un archivo por el clip del chat.
 - **Impacto**: migración `Customer.noBusinessName`. `PATCH /app/me/identity`; `GET /app/me` devuelve `noBusinessName`.
+
+### D-168 · 09/12/2026 · Equipo de Via Vinilo (WhatsApp) + Ezequiel · «Archivo descargado» y «Archivo preparado» en DTF Textil, DTF UV y TPU
+- **Pedido**: entre «Archivo recibido» y «Cotizado» faltan dos pasos que el taller hace siempre: bajar el archivo y armarlo. Ezequiel: apenas se toca «Descargar», el pedido pasa a descargado; después se marca a mano «Archivo preparado» y sigue el flujo de siempre. El error se marca como hoy: si al descargarlo ven que tiene un error, lo pasan a «Archivo con error» y listo.
+- **Qué se hizo**:
+  - DTF Textil, DTF UV y TPU tienen dos columnas nuevas después de «Archivo recibido»: «Archivo descargado» y «Archivo preparado». Los demás tableros no cambian.
+  - Al tocar «Descargar» en la tarjeta (o un archivo en el panel del pedido) de un pedido recibido, el archivo se baja y el pedido pasa solo a descargado. «Marcar preparado» es el botón de la tarjeta. No se cotiza sin pasar por los dos pasos.
+  - «Archivo con error» se puede marcar desde los dos pasos nuevos, como antes de imprimir. Con el archivo corregido el pedido vuelve a «Archivo recibido» y se descarga de nuevo.
+  - Para el cliente son pasos internos: en la app, en los avisos y en el bot sigue viendo «Archivo recibido», con la fecha en que llegó.
+  - Descargado y preparado todavía no tienen precio, así que cuentan como «para cotizar» en Inicio y en el aviso de pedidos sin cotizar, y el pedido se puede pasar a otro tablero (D-165). En el tablero nuevo vuelve a «Archivo recibido».
+  - Quien tenía elegido «Archivo recibido» en sus pasos (D-124) ve también los dos nuevos, para no perder el pedido cuando lo descarga.
+  - En la app, el cliente ya no puede modificar el pedido una vez descargado (como pasa al cotizar, D-159). Lo puede cancelar y sumarle archivos igual que en «Archivo recibido».
+  - El control automático del archivo (D-065) corre también si el operador lo descargó antes de que el control llegara a correr. El resultado se ve en la tarjeta hasta cotizar.
+  - En la app, «Archivo recibido» muestra la fecha en que llegó el pedido. Antes, si el alta estaba pendiente, mostraba la fecha de aprobación del alta.
+- **Abierto**: un archivo o una medida nueva sobre un pedido ya descargado o preparado se suma sin moverlo de paso (I-39).
+- **Impacto**: migraciones `20261210120000_file_prep_statuses` (valores `DOWNLOADED` y `PREPARED` del enum) y `20261210120100_file_prep_stages` (columnas de los tres tableros y pasos de los usuarios). En contracts: `BEFORE_QUOTE_STATUSES`, `isBeforeQuote` y `customerStatus`. Los pedidos en curso no cambian de paso.
+
+### D-169 · 09/12/2026 · Equipo de Via Vinilo (WhatsApp) + Ezequiel · mover columnas del tablero
+- **Pedido**: poder correr una columna para adelante o para atrás si alguien lo prefiere, desde el menú ⋮ al lado del título. Ezequiel: «no sería lo ideal», pero que se pueda.
+- **Qué se hizo**: el menú ⋮ de cada columna suma «Mover a la izquierda» y «Mover a la derecha», y «Volver al orden de los pasos» si se cambió algo. Solo cambia dónde se ve la columna: los pasos y el número de paso siguen siendo los mismos.
+- **Alcance**: cada usuario en su navegador y por tablero, como el orden de las tarjetas (D-130). No cambia lo que ven los demás.
+
 
 ## 5. Pendientes del cliente para arrancar la E1
 

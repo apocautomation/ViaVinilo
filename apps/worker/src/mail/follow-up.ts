@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { detectPickupBranch, detectVariant } from "@viavinilo/contracts";
+import { detectPickupBranch, detectVariant, FILE_OPEN_STATUSES } from "@viavinilo/contracts";
 import { mentionsFile, ownText } from "./intent";
 import { extractMeasures } from "./measures";
 
@@ -12,7 +12,7 @@ import { extractMeasures } from "./measures";
 export const FOLLOW_UP_MS = 30 * 60_000;
 
 /** Pasos en que todavía se puede sumar una indicación: antes de imprimir. */
-const OPEN: Prisma.JobOrderWhereInput["status"] = { in: ["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED"] };
+const OPEN: Prisma.JobOrderWhereInput["status"] = { in: [...FILE_OPEN_STATUSES] };
 
 const MAX_NOTE_CHARS = 1500;
 const time = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Salta", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });

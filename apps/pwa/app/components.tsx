@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Bell, BellRing, ChevronLeft, ClipboardList, MessageCircle, Plus, UserRound } from "lucide-react";
-import { JOB_STATUS_LABELS, type AppJobStatus, type AppOrder } from "@viavinilo/contracts";
+import { JOB_STATUS_LABELS, type CustomerJobStatus, type AppOrder } from "@viavinilo/contracts";
 import { STATUS_CLASS } from "./data";
 import { enablePush, pushState } from "./push";
 import { api } from "./session";
@@ -75,7 +75,7 @@ export function AppBar({ title, back, right }: { title?: string; back?: boolean;
   );
 }
 
-export function StatusPill({ status }: { status: AppJobStatus }) {
+export function StatusPill({ status }: { status: CustomerJobStatus }) {
   return <span className={`status ${STATUS_CLASS[status]}`}>{JOB_STATUS_LABELS[status]}</span>;
 }
 

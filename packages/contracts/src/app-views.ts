@@ -1,13 +1,10 @@
 import type { NotificationPrefs } from "./customers";
-import type { JobStatus } from "./job-status";
+import type { CustomerJobStatus } from "./job-status";
 
 /**
  * Respuestas de la API de la app de clientes (D-034, D-038). La API las arma en
  * `apps/api/src/jobs/app-jobs.controller.ts` y `apps/api/src/app-auth`.
  */
-
-/** El cliente nunca ve "Alta pendiente": para él el pedido está recibido (D-014). */
-export type AppJobStatus = Exclude<JobStatus, "PENDING_SIGNUP">;
 
 /** Un pedido como lo manda la API (`GET /app/jobs`): sale directo del tablero de producción. */
 export interface AppOrder {
@@ -19,8 +16,8 @@ export interface AppOrder {
   measure: string;
   /** Material u opción de impresión (D-095). */
   material: string | null;
-  status: AppJobStatus;
-  steps: AppJobStatus[];
+  status: CustomerJobStatus;
+  steps: CustomerJobStatus[];
   amount: string | null;
   depositRequired: boolean;
   depositAmount: string | null;
@@ -47,7 +44,7 @@ export interface AppOrder {
   /** D-166: está en espera por algo que no es del archivo (la tela del cliente): el motivo. */
   onHold: string | null;
   files: { name: string; size: string; available: boolean }[];
-  history: { status: AppJobStatus; at: string }[];
+  history: { status: CustomerJobStatus; at: string }[];
   channel: "App" | "Mail" | "Mostrador";
   /** D-148: servicio de urgencia (+30%). */
   urgent: boolean;
