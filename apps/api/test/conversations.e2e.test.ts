@@ -555,4 +555,39 @@ describe("control de archivo y reenvío por la app (D-065)", () => {
     expect(after.files.map((f) => f.filename)).toContain("corregido.pdf");
     expect(after.events[0]).toMatchObject({ fromStatus: "FILE_ERROR", toStatus: "RECEIVED" });
   });
+
+  const erroredWithFile = async (measures: object[]) => {
+    await prisma.jobOrder.updateMany({ where: { customerId, status: "FILE_ERROR" }, data: { status: "CANCELLED" } });
+    return prisma.jobOrder.create({
+      data: {
+        customerId,
+        sectorId: dtfId,
+        status: "FILE_ERROR",
+        source: "API",
+        requestedSpecs: { channel: "app", measures },
+        files: { create: { filename: "danado.png", storageKey: `test/danado-${Date.now()}.png`, sizeBytes: BigInt(10), mime: "image/png", checksum: `c-${Date.now()}` } },
+      },
+    });
+  };
+  const sendFile = (name: string, measure?: [string, string]) => {
+    const req = http().post("/app/chat/files").set("Authorization", `Bearer ${tokens.customer}`).field("sector", "DTF");
+    if (measure) req.field("widthCm", measure[0]).field("heightCm", measure[1]);
+    return req.attach("file", Buffer.from(`%PDF-1.4 ${name}`), name);
+  };
+
+  it("D-173: el archivo corregido reemplaza al dañado en el pedido y queda en el historial", async () => {
+    const job = await erroredWithFile([{ raw: "28 x 50 cm", widthCm: 28, heightCm: 50 }]);
+    expect((await sendFile("bueno.pdf", ["28", "50"])).body).toMatchObject({ resent: true, job: { id: job.id } });
+    const after = await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id }, include: { files: { where: { deletedAt: null } }, events: { orderBy: { createdAt: "desc" }, take: 1 } } });
+    expect(after.files.map((f) => f.filename)).toEqual(["bueno.pdf"]);
+    expect(after.events[0]!.note).toBe("El cliente mandó el archivo corregido por la app. Reemplaza a: danado.png");
+  });
+
+  it("D-171: un archivo para otra medida es otro pedido; el que tiene error sigue esperando el corregido", async () => {
+    const job = await erroredWithFile([{ raw: "28 x 50 cm", widthCm: 28, heightCm: 50 }]);
+    const res = await sendFile("otro.pdf", ["100", "150"]);
+    expect(res.body.resent).toBeFalsy();
+    expect(res.body.job.id).not.toBe(job.id);
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("FILE_ERROR");
+  });
 });

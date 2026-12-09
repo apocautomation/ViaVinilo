@@ -49,7 +49,9 @@ const optionalNote = (text: FieldReader) => text("note") || undefined;
 const INTENTS: Record<PanelMode, (text: FieldReader, skipDepositTo: JobStatus | null) => FormIntent> = {
   quote: quoteIntent,
   error: (text) =>
-    text("reason") ? { kind: "move", body: { to: "FILE_ERROR", reasonId: text("reason"), note: optionalNote(text) } } : { kind: "invalid", message: "Elegí el motivo del error." },
+    text("reason") || text("note")
+      ? { kind: "move", body: { to: "FILE_ERROR", reasonId: text("reason") || undefined, note: optionalNote(text) } }
+      : { kind: "invalid", message: "Elegí el motivo del error o escribilo." },
   cancel: (text) => ({ kind: "move", body: { to: "CANCELLED", note: text("note") } }),
   // Imprimir sin seña saltea "Seña recibida" y va al paso que le sigue en ese tablero (D-152).
   force: (text, skipDepositTo) =>

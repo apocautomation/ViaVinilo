@@ -4,6 +4,7 @@ import type { BoardCard, BoardColumn, JobStatus } from "@viavinilo/contracts";
 import { dropVerdict } from "./board-rules";
 import { CardView, type CardContext } from "./board-card";
 import { groupByMaterial, type MaterialGroup } from "./material-groups";
+import { MENU_WIDTH, menuPosition, type MenuPlace } from "./column-menu";
 import { CARD_ORDER_LABELS, sortCards, type CardOrder, type ColumnMoves } from "./column-order";
 
 /** Color de cada columna (punto del encabezado y borde de la tarjeta). */
@@ -85,30 +86,38 @@ function ColumnMoveItems({ moves, pick }: { moves: ColumnMoves; pick: (action: (
 
 /** Menú ⋮ del encabezado de la columna: cómo se ordenan sus tarjetas (D-130) y dónde se ve (D-169). */
 function ColumnMenu({ label, order, onOrder, moves }: { label: string; order: CardOrder; onOrder: (order: CardOrder) => void; moves: ColumnMoves }) {
-  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState<MenuPlace | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const open = at !== null;
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const close = (e: MouseEvent) => !root.current?.contains(e.target as Node) && setAt(null);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setAt(null);
+    // Fijo a la pantalla: si se mueve el tablero, se cierra en vez de quedar suelto.
+    const away = () => setAt(null);
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", esc);
+    window.addEventListener("resize", away);
+    document.addEventListener("scroll", away, true);
     return () => {
       document.removeEventListener("mousedown", close);
       document.removeEventListener("keydown", esc);
+      window.removeEventListener("resize", away);
+      document.removeEventListener("scroll", away, true);
     };
   }, [open]);
+  const toggle = (button: HTMLButtonElement) => setAt(open ? null : menuPosition(button.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }));
   const pick = (action: () => void) => () => {
     action();
-    setOpen(false);
+    setAt(null);
   };
   return (
     <div ref={root} className="column-menu">
-      <button type="button" className="column-menu-btn" aria-label={`Opciones de ${label}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="column-menu-btn" aria-label={`Opciones de ${label}`} aria-haspopup="menu" aria-expanded={open} onClick={(e) => toggle(e.currentTarget)}>
         <MoreVertical size={16} aria-hidden />
       </button>
-      {open && (
-        <ul role="menu" className="vv-select-list column-menu-list" aria-label={`Opciones de ${label}`}>
+      {at && (
+        <ul role="menu" className="vv-select-list column-menu-list" aria-label={`Opciones de ${label}`} style={{ ...at, width: MENU_WIDTH }}>
           {(Object.keys(CARD_ORDER_LABELS) as CardOrder[]).map((o) => (
             <MenuItem key={o} role="menuitemradio" checked={o === order} onPick={pick(() => onOrder(o))}>
               <span>{CARD_ORDER_LABELS[o]}</span>

@@ -1,3 +1,5 @@
+import { ownText } from "@viavinilo/contracts";
+
 /**
  * Qué quiere el cliente con un mail (D-111), mirando solo lo que escribió él: en una respuesta, el texto
  * citado y el asunto son del mail anterior ("Re: PEDIDO CANCELADO" era un mail del taller pidiéndole el
@@ -6,24 +8,6 @@
 
 /** "Re:", "RE:", "RV:", "Fwd:", "Reenviar:"… */
 export const isReplySubject = (subject: string | null | undefined) => !!subject && /^\s*(re|rv|fw|fwd|reenv\w*)\s*:/i.test(subject);
-
-/** Corta donde empieza lo citado: "> …", "El jue, … escribió:", "On … wrote:", "-----Mensaje original-----", "De: …". */
-export function ownText(text: string): string {
-  const cuts = [
-    /\n[ \t]*>/,
-    /\n[^\n]*\bEl [^\n]{0,200}(\n[^\n]{0,200})?escribi[oó]:/,
-    /\n[^\n]*\bOn [^\n]{0,200}(\n[^\n]{0,200})?wrote:/,
-    /\n[ \t]*-{2,}[ \t]*(mensaje original|original message|forwarded message|mensaje reenviado)/i,
-    /\n[ \t]*\*?(De|From):\*?[ \t]/,
-  ];
-  const src = `\n${text}`;
-  let end = src.length;
-  for (const re of cuts) {
-    const m = re.exec(src);
-    if (m && m.index < end) end = m.index;
-  }
-  return src.slice(1, Math.max(0, end)).trim();
-}
 
 /**
  * Pide cancelar o anular un pedido. "Cancelar" también es pagar ("cancelo el saldo al retirar"): eso no

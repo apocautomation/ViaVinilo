@@ -19,10 +19,9 @@ export type CancelBlock = "DEPOSIT" | "PRINTING" | "DONE";
 const STAGES: Record<JobStatus, { cancel: "OPEN" | "CANCELLED" | CancelBlock; addFile: boolean; edit: boolean }> = {
   PENDING_SIGNUP: { cancel: "OPEN", addFile: true, edit: true },
   RECEIVED: { cancel: "OPEN", addFile: true, edit: true },
-  // TODO(spec): I-39 — un archivo o una medida nueva sobre un pedido ya descargado o preparado se suma sin
-  // moverlo de paso; ¿vuelve a "Archivo recibido" para descargarlo de nuevo?
-  DOWNLOADED: { cancel: "OPEN", addFile: true, edit: false },
-  PREPARED: { cancel: "OPEN", addFile: true, edit: false },
+  // D-171: el taller ya lo bajó; otro archivo es otro pedido.
+  DOWNLOADED: { cancel: "OPEN", addFile: false, edit: false },
+  PREPARED: { cancel: "OPEN", addFile: false, edit: false },
   FILE_ERROR: { cancel: "OPEN", addFile: true, edit: false },
   QUOTED: { cancel: "OPEN", addFile: true, edit: false },
   DEPOSIT_RECEIVED: { cancel: "DEPOSIT", addFile: true, edit: false },

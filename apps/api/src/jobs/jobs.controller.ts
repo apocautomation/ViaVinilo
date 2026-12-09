@@ -5,6 +5,7 @@ import { z } from "zod";
 import { BranchCanDeliver, BranchCanRead, CurrentUser, Roles, type AuthUser } from "../auth/decorators";
 import { ZodBody, ZodQuery } from "../common/zod";
 import { JobAdjustmentsService } from "./job-adjustments.service";
+import { AskFileService } from "./ask-file.service";
 import { JobSectorMoveService } from "./job-sector-move.service";
 import { JobsService, type BoardQuery, type TransitionBody } from "./jobs.service";
 
@@ -65,6 +66,7 @@ export class JobsController {
     private readonly jobs: JobsService,
     private readonly adjustments: JobAdjustmentsService,
     private readonly sectorMove: JobSectorMoveService,
+    private readonly askFile: AskFileService,
   ) {}
 
   @Get()
@@ -131,6 +133,13 @@ export class JobsController {
   @HttpCode(200)
   transition(@Param("id") id: string, @ZodBody(transitionSchema) body: TransitionBody, @CurrentUser() user: AuthUser) {
     return this.jobs.transition(user, id, body);
+  }
+
+  /** D-176: le vuelve a pedir al cliente el archivo corregido, con el motivo del error. */
+  @Post(":id/ask-file")
+  @HttpCode(200)
+  askForFile(@Param("id") id: string, @CurrentUser() user: AuthUser) {
+    return this.askFile.ask(user, id);
   }
 
   /** D-160: vuelve el pedido al paso anterior, para cuando se avanzó por error. */

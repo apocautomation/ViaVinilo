@@ -49,6 +49,13 @@ describe("D-079: formulario del panel del pedido", () => {
       body: { to: "FILE_ERROR", reasonId: "r1", note: undefined },
     });
   });
+  it("D-170: el motivo del error se puede escribir sin elegirlo de la lista; sin ninguno de los dos, no se manda", () => {
+    expect(formIntent("error", fields({ note: "La medida no coincide con la que pediste" }), "QUOTED")).toEqual({
+      kind: "move",
+      body: { to: "FILE_ERROR", reasonId: undefined, note: "La medida no coincide con la que pediste" },
+    });
+    expect(formIntent("error", fields({}), "QUOTED")).toEqual({ kind: "invalid", message: "Elegí el motivo del error o escribilo." });
+  });
   it("cancelar manda el motivo", () => {
     expect(formIntent("cancel", fields({ note: "lo pidió el cliente" }), "QUOTED")).toEqual({
       kind: "move",
@@ -76,9 +83,6 @@ describe("D-079: formulario del panel del pedido", () => {
   });
   it("en modo ver no hay nada que mandar", () => {
     expect(formIntent("view", fields({}), "QUOTED")).toEqual({ kind: "none" });
-  });
-  it("D-125: un error de archivo sin motivo no se manda", () => {
-    expect(formIntent("error", fields({}), "QUOTED")).toEqual({ kind: "invalid", message: "Elegí el motivo del error." });
   });
 });
 

@@ -437,11 +437,12 @@ function ErrorFields({ reasons }: { reasons: readonly FileErrorReason[] }) {
       <h3>Error de archivo</h3>
       <label className="field">
         Motivo
-        <Select name="reason" required value={reason} onChange={setReason} placeholder="Elegí el motivo" ariaLabel="Motivo" options={reasons.map((r) => ({ value: r.id, label: r.label }))} />
+        <Select name="reason" value={reason} onChange={setReason} placeholder="Elegí el motivo o escribilo abajo" ariaLabel="Motivo" options={reasons.map((r) => ({ value: r.id, label: r.label }))} />
       </label>
+      {/* D-170: el motivo también se puede escribir; es lo que le llega al cliente. */}
       <label className="field">
-        Detalle para el cliente (opcional)
-        <textarea name="note" rows={2} maxLength={500} />
+        {reason ? "Detalle para el cliente (opcional)" : "Qué tiene el archivo"}
+        <textarea name="note" rows={2} maxLength={500} placeholder={reason ? undefined : "Por ejemplo: la medida del archivo no coincide con la que pediste"} />
       </label>
     </>
   );

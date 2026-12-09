@@ -290,27 +290,27 @@ describe("campanita: avisos reales y tiempos configurables (D-067)", () => {
   });
 
   it("D-141: el dueño prende o apaga cada mensaje del control del archivo; al prenderlo cuenta desde ese momento", async () => {
-    const app = { ok: "app", review: "app", error: "app" };
-    expect((await as("owner").get("/settings/file-check-notices")).body).toEqual({ ok: false, review: false, error: false, channels: app });
-    expect((await as("attention").put("/settings/file-check-notices", { ok: true, review: false, error: false, channels: app })).status).toBe(403);
-    const on = await as("owner").put("/settings/file-check-notices", { ok: true, review: false, error: true, channels: app });
-    expect(on.body).toEqual({ ok: true, review: false, error: true, channels: app });
+    const app = { ok: "app", review: "app", error: "app", marked: "both" };
+    expect((await as("owner").get("/settings/file-check-notices")).body).toEqual({ ok: false, review: false, error: false, marked: false, channels: app });
+    expect((await as("attention").put("/settings/file-check-notices", { ok: true, review: false, error: false, marked: false, channels: app })).status).toBe(403);
+    const on = await as("owner").put("/settings/file-check-notices", { ok: true, review: false, error: true, marked: true, channels: app });
+    expect(on.body).toEqual({ ok: true, review: false, error: true, marked: true, channels: app });
     const saved = (await prisma.appSetting.findUniqueOrThrow({ where: { key: "file-check-notices" } })).value as Record<string, string | null>;
     expect(saved.review).toBeNull();
     expect(Date.now() - Date.parse(saved.ok!)).toBeLessThan(60_000);
     // Volver a guardar con el mismo prendido no cambia desde cuándo cuenta.
-    await as("owner").put("/settings/file-check-notices", { ok: true, review: true, error: false, channels: app });
+    await as("owner").put("/settings/file-check-notices", { ok: true, review: true, error: false, marked: true, channels: app });
     const again = (await prisma.appSetting.findUniqueOrThrow({ where: { key: "file-check-notices" } })).value as Record<string, string | null>;
     expect(again).toMatchObject({ ok: saved.ok, error: null });
     expect(await prisma.auditLog.count({ where: { entityId: "file-check-notices" } })).toBe(2);
   });
 
   it("D-146: el dueño elige por dónde va cada mensaje: por la app, por mail o por los dos", async () => {
-    const channels = { ok: "both", review: "mail", error: "app" };
-    const res = await as("owner").put("/settings/file-check-notices", { ok: true, review: false, error: false, channels });
+    const channels = { ok: "both", review: "mail", error: "app", marked: "mail" };
+    const res = await as("owner").put("/settings/file-check-notices", { ok: true, review: false, error: false, marked: false, channels });
     expect(res.body.channels).toEqual(channels);
     expect((await as("owner").get("/settings/file-check-notices")).body.channels).toEqual(channels);
-    expect((await as("owner").put("/settings/file-check-notices", { ok: true, review: false, error: false, channels: { ...channels, ok: "fax" } })).status).toBe(400);
+    expect((await as("owner").put("/settings/file-check-notices", { ok: true, review: false, error: false, marked: false, channels: { ...channels, ok: "fax" } })).status).toBe(400);
   });
 
   it("D-119: el dueño carga el WhatsApp y el teléfono de cada sucursal; hasta entonces van los provisorios", async () => {

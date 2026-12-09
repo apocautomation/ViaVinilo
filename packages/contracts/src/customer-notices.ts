@@ -1,7 +1,7 @@
 import { BRANCHES, PAYMENTS } from "./help-content";
 import { formatJobNumber } from "./job-number";
 import { defaultPickupBranch } from "./pickup";
-import type { FileCheckNoticeKind } from "./file-check-notices";
+import type { FileCheckVerdictKind } from "./file-check-notices";
 import type { FileErrorState } from "./file-error";
 
 /**
@@ -121,7 +121,7 @@ export function receivedNoticeText(jobs: readonly NoticeJobRef[], opts: { firstN
  * de un pedido, porque el problema de cada archivo es distinto.
  */
 export function fileCheckNoticeText(
-  kind: FileCheckNoticeKind,
+  kind: FileCheckVerdictKind,
   jobs: readonly NoticeJobRef[],
   opts: { firstName: string | null; detail?: string | null; resent?: boolean },
 ): { subject: string; text: string } {
@@ -145,4 +145,12 @@ export function fileCheckNoticeText(
         text: `${got} Lo recibimos con un problema${withDetail(opts.detail)}. ${fixFile(jobs[0]?.sector.name ?? "tu servicio")}`,
       };
   }
+}
+
+/**
+ * D-172: una persona del taller pasó el pedido a "Archivo con error": el aviso de ese paso, con el motivo
+ * (o que quedó en espera, D-166). Lo usan el aviso y su vista previa en Configuración.
+ */
+export function markedErrorNoticeText(job: NoticeJobRef, opts: { firstName: string | null; fileError: FileErrorState | null }): { subject: string; text: string } {
+  return noticeText("FILE_ERROR", { ...job, quotedAmount: null, depositRequired: false, depositAmount: null }, opts);
 }

@@ -1,5 +1,17 @@
 import { Prisma, type JobStatus, type PrismaClient, type Sector } from "@prisma/client";
-import { awaitsCorrectedFile, canAddFile, cancelBlockedFor, formatJobNumber, JOB_STATUS_LABELS } from "@viavinilo/contracts";
+import {
+  awaitsCorrectedFile,
+  canAddFile,
+  cancelBlockedFor,
+  correctedFileNote,
+  correctionTarget,
+  formatJobNumber,
+  JOB_STATUS_LABELS,
+  LAST_ERROR_SELECT,
+  measuresOf,
+  ownText,
+  replaceDamagedFiles,
+} from "@viavinilo/contracts";
 import { branchContacts, noticesOn } from "../bot/reply";
 import type { ParsedMail } from "./parse";
 
@@ -79,10 +91,12 @@ export async function existingJobFor(prisma: PrismaClient, input: { customerId: 
   const errored = await prisma.jobOrder.findMany({
     // D-166: uno en espera (la tela del cliente) no espera un archivo corregido.
     where: { customerId: input.customerId, sectorId: { in: input.familyIds }, status: "FILE_ERROR", onHold: false, deletedAt: null },
-    select: { id: true, status: true, onHold: true },
+    select: { id: true, status: true, onHold: true, requestedSpecs: true, description: true, measure: true, events: LAST_ERROR_SELECT },
     take: 2,
   });
-  return { target: errored.length === 1 ? errored[0]! : null, lateFile: null };
+  // D-171: con otra medida es otro pedido, no el archivo corregido.
+  const only = correctionTarget(errored, measuresOf({ subject: input.mail.subject, body: ownText(input.mail.text) }, null));
+  return { target: only && { id: only.id, status: only.status, onHold: only.onHold }, lateFile: null };
 }
 
 /** Choque con una clave única: otro proceso (o el mismo mail leído dos veces) ya lo guardó. */
@@ -102,11 +116,12 @@ export async function addFilesToJob(
   const wasError = awaitsCorrectedFile(job);
   try {
     await prisma.$transaction(async (tx) => {
+      const replaced = wasError ? await replaceDamagedFiles(tx, job.id) : [];
       await tx.jobFile.createMany({ data: files.map((f) => ({ jobId: job.id, filename: f.filename, storageKey: f.storageKey, sizeBytes: BigInt(f.size), mime: f.mime, checksum: f.checksum })) });
       await tx.jobOrder.update({ where: { id: job.id }, data: { ...(wasError ? { status: "RECEIVED" } : {}), ...(wasError || job.status === "RECEIVED" ? { fileCheck: Prisma.DbNull } : {}) } });
       await tx.jobEvent.create({
         data: wasError
-          ? { jobId: job.id, fromStatus: "FILE_ERROR", toStatus: "RECEIVED", note: "El cliente mandó el archivo corregido por mail" }
+          ? { jobId: job.id, fromStatus: "FILE_ERROR", toStatus: "RECEIVED", note: correctedFileNote("por mail", replaced) }
           : { jobId: job.id, fromStatus: job.status, toStatus: job.status, note: `El cliente sumó un archivo por mail: ${files.map((f) => f.filename).join(", ")}`, notifiedCustomer: true },
       });
     });

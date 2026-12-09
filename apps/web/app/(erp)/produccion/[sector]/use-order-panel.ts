@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import type { JobDetail, TransitionInput } from "@viavinilo/contracts";
+import type { AskedFileResult, JobDetail, TransitionInput } from "@viavinilo/contracts";
 import { api, downloadFile } from "../../../lib/api";
 import { afterDownloadIntent, nextIntent, type PanelMode } from "./board-rules";
+import { askedFileText } from "./ask-file";
 import { formIntent } from "./order-form";
 
 /** El pedido completo; `load` lo vuelve a pedir. */
@@ -43,20 +44,25 @@ interface MutationDeps {
 function useJobMutations({ jobId, load, setMode, setError, onChanged, onClose }: MutationDeps) {
   const [busy, setBusy] = useState(false);
 
-  /** Un cambio sobre el pedido: vuelve a "ver", avisa al tablero y recarga el pedido. Dice si salió bien. */
-  async function run(fn: () => Promise<unknown>): Promise<boolean> {
+  /**
+   * Un pedido a la API con el panel ocupado y el error a la vista. Un cambio sobre el pedido vuelve a "ver",
+   * avisa al tablero y recarga el pedido; `{ changes: false }` es para lo que no lo cambia. Dice si salió bien.
+   */
+  async function run(fn: () => Promise<unknown>, { changes = true } = {}): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
       await fn();
-      setMode("view");
-      onChanged();
+      if (changes) {
+        setMode("view");
+        onChanged();
+      }
       return true;
     } catch (e) {
       setError((e as Error).message);
       return false;
     } finally {
-      await load();
+      if (changes) await load();
       setBusy(false);
     }
   }
@@ -87,7 +93,12 @@ function useJobMutations({ jobId, load, setMode, setError, onChanged, onClose }:
   /** D-160: volver al paso anterior, para cuando se avanzó por error. */
   const stepBack = () => run(() => api(`/jobs/${jobId}/step-back`, { method: "POST" }));
 
-  return { busy, patch, move, remove, moveBoard, stepBack };
+  /** D-176: le vuelve a pedir el archivo corregido al cliente. El pedido no cambia. */
+  const [asked, setAsked] = useState<string | null>(null);
+  const askFile = () =>
+    run(async () => setAsked(askedFileText(await api<AskedFileResult>(`/jobs/${jobId}/ask-file`, { method: "POST" }))), { changes: false });
+
+  return { busy, patch, move, remove, moveBoard, stepBack, asked, askFile };
 }
 
 /** Estado y acciones del panel del pedido (D-079). */
@@ -105,7 +116,7 @@ export function useOrderPanel({
   const [mode, setMode] = useState<PanelMode>(initialMode);
   const [error, setError] = useState<string | null>(null);
   const { job, load } = useJobDetail(jobId, setError);
-  const { busy, patch, move, remove, moveBoard, stepBack } = useJobMutations({
+  const { busy, patch, move, remove, moveBoard, stepBack, asked, askFile } = useJobMutations({
     jobId,
     load,
     setMode,
@@ -167,7 +178,7 @@ export function useOrderPanel({
     setError(null);
   };
 
-  return { job, mode, setMode, backToView, busy, error, patch, submit, clickNext, download, stepBack };
+  return { job, mode, setMode, backToView, busy, error, patch, submit, clickNext, download, stepBack, asked, askFile };
 }
 
 export type OrderPanelState = ReturnType<typeof useOrderPanel>;

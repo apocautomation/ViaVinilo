@@ -11,6 +11,10 @@ import {
   attachmentsOf,
   awaitsCorrectedFile,
   canAddFile,
+  correctedFileNote,
+  correctionTarget,
+  LAST_ERROR_SELECT,
+  replaceDamagedFiles,
   linearMetersOf,
   looksLikeReceipt,
   formatJobNumber,
@@ -152,16 +156,19 @@ export class ConversationFilesService {
       ? []
       : await this.prisma.jobOrder.findMany({
           where: { customerId, sectorId: sector.id, status: "FILE_ERROR", onHold: false, deletedAt: null },
-          select: { id: true, number: true, status: true, onHold: true, requestedSpecs: true },
+          select: { id: true, number: true, status: true, onHold: true, requestedSpecs: true, description: true, measure: true, events: LAST_ERROR_SELECT },
           take: 2,
         });
-    const target = chosen ?? (errored.length === 1 ? errored[0]! : null);
+    // D-171: con otra medida es otro pedido, no el archivo corregido.
+    const sent = input.widthCm && input.heightCm ? [{ widthCm: input.widthCm, heightCm: input.heightCm }] : [];
+    const target = chosen ?? correctionTarget(errored, sent);
     if (target) {
       const wasError = awaitsCorrectedFile(target);
       // La nota se suma a lo que ya había: antes pisaba las medidas del pedido.
       const prev = (target.requestedSpecs as Record<string, unknown> | null) ?? {};
       const nextSpecs = note ? { ...prev, note: [prev.note, note].filter(Boolean).join("\n") } : null;
       return this.prisma.$transaction(async (tx) => {
+        const replaced = wasError ? await replaceDamagedFiles(tx, target.id) : [];
         await tx.jobFile.create({
           data: { jobId: target.id, filename: attachment.name, storageKey: attachment.key, sizeBytes: BigInt(attachment.size), mime: attachment.mime, checksum },
         });
@@ -176,7 +183,7 @@ export class ConversationFilesService {
         });
         await tx.jobEvent.create({
           data: wasError
-            ? { jobId: target.id, fromStatus: "FILE_ERROR", toStatus: "RECEIVED", note: "El cliente mandó el archivo corregido por la app" }
+            ? { jobId: target.id, fromStatus: "FILE_ERROR", toStatus: "RECEIVED", note: correctedFileNote("por la app", replaced) }
             : // El pedido no cambia de paso: queda en el historial y no dispara un aviso de estado.
               { jobId: target.id, fromStatus: target.status, toStatus: target.status, note: `El cliente sumó un archivo por la app: ${attachment.name}`, notifiedCustomer: true },
         });

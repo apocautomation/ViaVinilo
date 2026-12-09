@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { NOTICES_SETTING_KEY } from "../src/bot/reply";
-import { noticeText } from "@viavinilo/contracts";
+import { FILE_CHECK_NOTICES_KEY, noticeText } from "@viavinilo/contracts";
 import { processNotices } from "../src/notices";
 import { startTestDb } from "./test-db";
 
@@ -116,5 +116,36 @@ describe("avisos de estado al cliente (D-060)", () => {
     expect(noticeText("READY", { ...job, pickupBranch: null }, { firstName: null }).text).toMatch(/San Juan 714/);
     const lona = { ...job, sector: { code: "GRAN_FORMATO", name: "Gran Formato" } };
     expect(noticeText("READY", { ...lona, pickupBranch: "san-juan" }, { firstName: null }).text).toMatch(/San Juan 714/);
+  });
+});
+
+describe("D-172: aviso cuando el taller marca el archivo con error", () => {
+  const markedOn = (channel: "app" | "mail" | "both" = "both") =>
+    prisma.appSetting.create({
+      data: {
+        key: FILE_CHECK_NOTICES_KEY,
+        value: { ok: null, review: null, error: null, marked: new Date(Date.now() - 60_000).toISOString(), channels: { ok: "app", review: "app", error: "app", marked: channel } },
+      },
+    });
+  const markError = async (userId: string | null, note: string) => {
+    const job = await prisma.jobOrder.create({ data: { customerId, sectorId, status: "FILE_ERROR", source: "EMAIL", description: "Tela tropical" } });
+    await prisma.jobEvent.create({ data: { jobId: job.id, fromStatus: "RECEIVED", toStatus: "FILE_ERROR", userId, note } });
+    return job;
+  };
+
+  it("D-172: prendido, le llega el motivo por mail aunque los avisos de estado estén apagados", async () => {
+    await markedOn();
+    const user = await prisma.user.create({ data: { email: `taller-${Date.now()}@viavinilo.test`, name: "Taller" } });
+    await markError(user.id, "La medida del archivo no coincide con la pedida");
+    expect(await processNotices(prisma, { quietMs: 0 })).toEqual({ sent: 1 });
+    const mail = await prisma.outboundEmail.findFirstOrThrow();
+    expect(mail.subject).toMatch(/Hay que corregir el archivo · VV-/);
+    expect(mail.text).toContain("tiene un problema: La medida del archivo no coincide con la pedida");
+  });
+
+  it("D-172: el paso automático del control no lo dispara: ese lo cuenta el mensaje del control", async () => {
+    await markedOn();
+    await markError(null, "Control automático: da 66 dpi");
+    expect(await processNotices(prisma, { quietMs: 0 })).toEqual({ sent: 0 });
   });
 });

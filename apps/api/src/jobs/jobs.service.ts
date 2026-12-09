@@ -19,6 +19,7 @@ import {
   canChangeBoard,
   isBranchUser,
   BEFORE_PRINT_STATUSES,
+  hasPendingQuestion,
   fileErrorState,
   isBeforeQuote,
   isSpecialEffect,
@@ -223,6 +224,7 @@ export class JobsService {
       /** Otras órdenes pendientes del mismo material: candidatas a imprimir juntas (E1.4). */
       sameMaterialCount: materialKey(row) ? (sameMaterial.get(materialKey(row)!) ?? 1) - 1 : 0,
       urgent: row.urgent,
+      question: hasPendingQuestion(row.status, row.requestedSpecs),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       next: actions.next,
@@ -726,10 +728,11 @@ export class JobsService {
     let depositChange: { before: string | null; after: string | null } | null = null;
 
     if (body.to === "FILE_ERROR") {
-      const reason = await this.prisma.fileErrorReason.findFirst({ where: { id: body.reasonId, active: true } });
-      if (!reason) throw new BadRequestException("Ese motivo de error no existe");
+      // D-170: sin motivo de la lista, el motivo es lo que se escribió.
+      const reason = body.reasonId ? await this.prisma.fileErrorReason.findFirst({ where: { id: body.reasonId, active: true } }) : null;
+      if (body.reasonId && !reason) throw new BadRequestException("Ese motivo de error no existe");
       // D-166: con un motivo en espera, el pedido no espera un archivo corregido.
-      data.onHold = reason.onHold;
+      data.onHold = reason?.onHold ?? false;
     }
     if (body.to === "QUOTED") {
       // R-JOB-2: la cotización se carga al pasar a Cotizado, antes de imprimir.
@@ -773,7 +776,7 @@ export class JobsService {
           fromStatus: job.status,
           toStatus: body.to,
           userId: user.id,
-          reasonId: body.to === "FILE_ERROR" ? body.reasonId : null,
+          reasonId: body.to === "FILE_ERROR" ? (body.reasonId ?? null) : null,
           note: check.skipsDeposit ? `Sin seña (forzado por el dueño)${body.note ? `: ${body.note}` : ""}` : (body.note ?? null),
         },
       });

@@ -73,6 +73,8 @@ export interface BoardCard {
   sameMaterialCount: number;
   /** D-148: el cliente pidió el servicio de urgencia (+30%). */
   urgent: boolean;
+  /** D-174: el mensaje del cliente tiene una consulta; se marca hasta que se imprime. */
+  question: boolean;
   createdAt: string;
   next: JobStatus | null;
   other: JobStatus[];
@@ -118,6 +120,8 @@ export interface JobDetail {
   code: string;
   status: JobStatus;
   statusLabel: string;
+  /** D-166: el motivo del último error; D-176: con un error del archivo, se le puede volver a pedir. */
+  fileError: FileErrorState | null;
   sector: SectorRef;
   /** Tablero y sub-servicios entre los que se puede mover el pedido (D-082). */
   services: SectorRef[];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileCheckNoticeText, noticeText, receivedNoticeText } from "./customer-notices";
+import { fileCheckNoticeText, markedErrorNoticeText, noticeText, receivedNoticeText } from "./customer-notices";
 import {
   earliestFileCheckNotice,
   fileCheckNoticeKind,
@@ -9,7 +9,7 @@ import {
   parseFileCheckNoticesSetting,
 } from "./file-check-notices";
 
-const APP_ONLY = { ok: "app", review: "app", error: "app" } as const;
+const APP_ONLY = { ok: "app", review: "app", error: "app", marked: "both" } as const;
 
 const job = { number: 31, sector: { code: "DTF", name: "DTF Textil" }, description: "58 x 100 cm, 2 copias" };
 
@@ -40,25 +40,43 @@ describe("mensaje al controlar el archivo (D-141)", () => {
   });
 
   it("D-141: lo guardado se lee sin romperse; al prender cuenta desde ahora y conserva la fecha si ya estaba prendido", () => {
-    expect(parseFileCheckNoticesSetting({ ok: "2026-12-02T10:00:00.000Z", error: 3 })).toEqual({ ok: "2026-12-02T10:00:00.000Z", review: null, error: null, channels: APP_ONLY });
-    expect(parseFileCheckNoticesSetting(null)).toEqual({ ok: null, review: null, error: null, channels: APP_ONLY });
+    expect(parseFileCheckNoticesSetting({ ok: "2026-12-02T10:00:00.000Z", error: 3 })).toEqual({ ok: "2026-12-02T10:00:00.000Z", review: null, error: null, marked: null, channels: APP_ONLY });
+    expect(parseFileCheckNoticesSetting(null)).toEqual({ ok: null, review: null, error: null, marked: null, channels: APP_ONLY });
     const now = new Date("2026-12-02T12:00:00.000Z");
-    const before = { ok: "2026-12-02T10:00:00.000Z", review: null, error: "2026-12-01T10:00:00.000Z", channels: APP_ONLY };
-    const next = nextFileCheckNoticesSetting(before, { ok: true, review: true, error: false, channels: APP_ONLY }, now);
-    expect(next).toEqual({ ok: "2026-12-02T10:00:00.000Z", review: now.toISOString(), error: null, channels: APP_ONLY });
-    expect(fileCheckNoticesEnabled(next)).toEqual({ ok: true, review: true, error: false, channels: APP_ONLY });
+    const before = { ok: "2026-12-02T10:00:00.000Z", review: null, error: "2026-12-01T10:00:00.000Z", marked: null, channels: APP_ONLY };
+    const next = nextFileCheckNoticesSetting(before, { ok: true, review: true, error: false, marked: false, channels: APP_ONLY }, now);
+    expect(next).toEqual({ ok: "2026-12-02T10:00:00.000Z", review: now.toISOString(), error: null, marked: null, channels: APP_ONLY });
+    expect(fileCheckNoticesEnabled(next)).toEqual({ ok: true, review: true, error: false, marked: false, channels: APP_ONLY });
     expect(earliestFileCheckNotice(next)?.toISOString()).toBe("2026-12-02T10:00:00.000Z");
-    expect(earliestFileCheckNotice({ ok: null, review: null, error: null, channels: APP_ONLY })).toBeNull();
+    expect(earliestFileCheckNotice({ ok: null, review: null, error: null, marked: "2026-12-02T10:00:00.000Z", channels: APP_ONLY })).toBeNull();
   });
 
   it("D-146: cada mensaje elige si va por la app, por mail o por los dos; si no se eligió, va por la app", () => {
     const saved = parseFileCheckNoticesSetting({ ok: null, review: null, error: null, channels: { ok: "both", review: "mail", error: "fax" } });
-    expect(saved.channels).toEqual({ ok: "both", review: "mail", error: "app" });
+    expect(saved.channels).toEqual({ ok: "both", review: "mail", error: "app", marked: "both" });
     expect(noticeChannels("app")).toEqual({ app: true, mail: false });
     expect(noticeChannels("mail")).toEqual({ app: false, mail: true });
     expect(noticeChannels("both")).toEqual({ app: true, mail: true });
-    const next = nextFileCheckNoticesSetting(saved, { ok: false, review: false, error: false, channels: { ok: "app", review: "both", error: "mail" } }, new Date());
-    expect(next.channels).toEqual({ ok: "app", review: "both", error: "mail" });
+    const next = nextFileCheckNoticesSetting(saved, { ok: false, review: false, error: false, marked: false, channels: { ok: "app", review: "both", error: "mail", marked: "app" } }, new Date());
+    expect(next.channels).toEqual({ ok: "app", review: "both", error: "mail", marked: "app" });
+  });
+});
+
+describe("D-172: aviso cuando el taller marca el archivo con error", () => {
+  it("D-172: lo guardado antes de este aviso lo deja apagado y, al prenderlo, va por la app y por mail", () => {
+    const old = parseFileCheckNoticesSetting({ ok: "2026-12-02T10:00:00.000Z", review: null, error: null, channels: { ok: "app", review: "app", error: "app" } });
+    expect(old.marked).toBeNull();
+    expect(old.channels.marked).toBe("both");
+  });
+
+  it("D-172: con un motivo de espera dice que el pedido quedó en espera", () => {
+    expect(markedErrorNoticeText(job, { firstName: "Ana", fileError: { kind: "hold", reason: "Esperando tela del cliente" } }).subject).toBe("Tu pedido está en espera · VV-000031");
+  });
+
+  it("D-172: el texto es el del aviso de 'Archivo con error', con el motivo", () => {
+    const { subject, text } = markedErrorNoticeText(job, { firstName: "Ana", fileError: { kind: "file", detail: "Falta sangrado. Dejá 3 mm de cada lado" } });
+    expect(subject).toBe("Hay que corregir el archivo · VV-000031");
+    expect(text).toContain("tiene un problema: Falta sangrado. Dejá 3 mm de cada lado. Mandalo corregido");
   });
 });
 

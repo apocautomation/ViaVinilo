@@ -110,6 +110,16 @@ function CardNumber({ card }: { card: BoardCard }) {
   );
 }
 
+/** D-174: el cliente preguntó algo en su mensaje; hay que leerlo a tiempo para responderle. */
+function QuestionMark({ card }: { card: BoardCard }) {
+  if (!card.question) return null;
+  return (
+    <span className="ask-mark" role="img" aria-label="El cliente hizo una consulta" title="El cliente hizo una consulta en su mensaje: abrí el pedido para leerla">
+      ?
+    </span>
+  );
+}
+
 function Age({ card, now, withTitle }: { card: BoardCard; now: number; withTitle?: boolean }) {
   return (
     <span
@@ -143,6 +153,7 @@ function CompactCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
         <span className="row">
           <span className="num" title={card.label}>
             <CardNumber card={card} />
+            <QuestionMark card={card} />
           </span>
           <Age card={card} now={ctx.now} />
         </span>
@@ -218,6 +229,7 @@ function FullCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
         <button type="button" className="num num-btn" onClick={() => open("view")} title="Abrir el pedido">
           <CardNumber card={card} />
         </button>
+        <QuestionMark card={card} />
         <Age card={card} now={ctx.now} withTitle />
       </header>
       <CardWho card={card} />

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   branchContactsSchema,
+  canAddFile,
   cancelBlock,
   cancelBlockedText,
   CUSTOMER_CANCELLABLE,
@@ -30,8 +31,13 @@ describe("qué puede hacer el cliente con su pedido según el estado (D-119)", (
     expect(isCustomerEditable("QUOTED")).toBe(false);
   });
 
+  it("D-171: con el archivo ya descargado o preparado no se suman archivos: otro archivo es otro pedido", () => {
+    expect(canAddFile("DOWNLOADED")).toBe(false);
+    expect(canAddFile("PREPARED")).toBe(false);
+  });
+
   it("D-094, D-119: el archivo se suma hasta 'Seña recibida', aunque cancelar ya no se pueda", () => {
-    expect(FILE_OPEN_STATUSES).toEqual(["PENDING_SIGNUP", "RECEIVED", "DOWNLOADED", "PREPARED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED"]);
+    expect(FILE_OPEN_STATUSES).toEqual(["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED"]);
   });
 
   it("D-119: con la seña paga lo manda al WhatsApp de la sucursal", () => {

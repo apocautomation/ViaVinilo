@@ -161,7 +161,7 @@ export const priceSchema = z.object({ amount: amountSchema });
 export const transitionSchema = z
   .object({
     to: jobStatusSchema,
-    /** Obligatorio para "Archivo con error". */
+    /** "Archivo con error": un motivo de la lista o el motivo escrito en la nota (D-170). */
     reasonId: z.string().min(1).optional(),
     /** Obligatoria para cancelar. */
     note: z.string().trim().max(500).optional(),
@@ -181,7 +181,7 @@ export const transitionSchema = z
     force: z.boolean().optional(),
   })
   .superRefine((v, ctx) => {
-    if (v.to === "FILE_ERROR" && !v.reasonId) ctx.addIssue({ code: "custom", path: ["reasonId"], message: "Elegí el motivo del error" });
+    if (v.to === "FILE_ERROR" && !v.reasonId && !v.note) ctx.addIssue({ code: "custom", path: ["reasonId"], message: "Elegí el motivo del error o escribilo" });
     if (v.to === "CANCELLED" && !v.note) ctx.addIssue({ code: "custom", path: ["note"], message: "Indicá por qué se cancela" });
   });
 export type TransitionInput = z.input<typeof transitionSchema>;

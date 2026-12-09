@@ -146,7 +146,7 @@ Mientras un punto esté **Abierto**, no se implementa por suposición: se deja `
 | I-37 | Cupo de urgencia global o por tablero (D-151) | Verónica habló de 20 m por día en general, pero las 2 h de impresión son de una máquina: no está claro si es un cupo para todo o uno por tablero. | E1 | Resuelto → D-151 (global para todo el taller) |
 | I-29 | Numeración del código por tela (D-109, D-110) | En la imagen de Ricardo SET-0003 y COOL-0003 tienen el mismo número: parece una numeración aparte por tela, de 4 dígitos. Hoy el código usa el número del pedido (SET-000002 = VV-000002). | E1 | Abierto. Confirmar con Ricardo antes de cambiarlo. |
 | I-38 | Aviso de "listo" en pedidos con envío (D-162) | Un pedido marcado para envío igual recibe el aviso "listo para retirar en {sucursal}" y la app le muestra dónde retirarlo. El cliente no elige envío en la app. Falta definir qué aviso corresponde y si el envío tiene costo o datos (dirección, transporte). | E1 | Abierto. Consultar con Ezequiel. |
-| I-39 | Archivo o medida nueva sobre un pedido descargado o preparado (D-168) | Si el cliente manda otro archivo (clip del chat o mail) o una medida nueva cuando el taller ya descargó o preparó el pedido, se suma al pedido sin moverlo de paso. El taller podría cotizar con la hoja vieja. Falta decidir si vuelve solo a «Archivo recibido» para descargarlo de nuevo o si alcanza con marcarlo en la tarjeta. | E1 | Abierto. Consultar con Ezequiel. |
+| I-39 | Archivo o medida nueva sobre un pedido descargado o preparado (D-168) | Si el cliente manda otro archivo (clip del chat o mail) o una medida nueva cuando el taller ya descargó o preparó el pedido, se suma al pedido sin moverlo de paso. El taller podría cotizar con la hoja vieja. Falta decidir si vuelve solo a «Archivo recibido» para descargarlo de nuevo o si alcanza con marcarlo en la tarjeta. | E1 | **Resuelto el 09/12** (D-171): otro archivo es otro pedido. |
 
 ## 4. Bitácora de decisiones
 
@@ -2090,7 +2090,7 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - En la app, el cliente ya no puede modificar el pedido una vez descargado (como pasa al cotizar, D-159). Lo puede cancelar y sumarle archivos igual que en «Archivo recibido».
   - El control automático del archivo (D-065) corre también si el operador lo descargó antes de que el control llegara a correr. El resultado se ve en la tarjeta hasta cotizar.
   - En la app, «Archivo recibido» muestra la fecha en que llegó el pedido. Antes, si el alta estaba pendiente, mostraba la fecha de aprobación del alta.
-- **Abierto**: un archivo o una medida nueva sobre un pedido ya descargado o preparado se suma sin moverlo de paso (I-39).
+- **Resuelto en D-171**: un archivo nuevo sobre un pedido ya descargado o preparado es otro pedido (I-39).
 - **Impacto**: migraciones `20261210120000_file_prep_statuses` (valores `DOWNLOADED` y `PREPARED` del enum) y `20261210120100_file_prep_stages` (columnas de los tres tableros y pasos de los usuarios). En contracts: `BEFORE_QUOTE_STATUSES`, `isBeforeQuote` y `customerStatus`. Los pedidos en curso no cambian de paso.
 
 ### D-169 · 09/12/2026 · Equipo de Via Vinilo (WhatsApp) + Ezequiel · mover columnas del tablero
@@ -2098,6 +2098,50 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Qué se hizo**: el menú ⋮ de cada columna suma «Mover a la izquierda» y «Mover a la derecha», y «Volver al orden de los pasos» si se cambió algo. Solo cambia dónde se ve la columna: los pasos y el número de paso siguen siendo los mismos.
 - **Alcance**: cada usuario en su navegador y por tablero, como el orden de las tarjetas (D-130). No cambia lo que ven los demás.
 
+
+### D-170 · 09/12/2026 · Ezequiel (feedback del equipo) · motivo del error escrito a mano
+- **Pedido**: «dejalo abierto que puedan poner el error del archivo, que puedan escribir».
+- **Qué se hizo**: en «Error de archivo» el motivo de la lista pasa a ser opcional si se escribe qué tiene el archivo. Sin ninguno de los dos no se manda. Lo escrito es lo que le llega al cliente (D-172).
+
+### D-171 · 09/12/2026 · Ezequiel · otro archivo es otro pedido (resuelve I-39)
+- **Definición**: «si manda otro pedido, se genera otro pedido. Si es la misma medida y en la conversación dice anteriormente el error del pedido, ahí que se cambie».
+- **Qué se hizo**:
+  - Con el pedido descargado o preparado, el cliente ya no le suma archivos desde la app, y un mail que lo nombra entra como pedido nuevo con el aviso de siempre para el taller (D-121).
+  - El archivo que llega mientras hay un pedido en «Archivo con error» lo corrige solo si es para la misma medida (con 5 % de margen, girado o no). Con otra medida es otro pedido. Si alguno de los dos no dice una sola medida, se toma como el corregido, como antes. Si el error era justamente «La medida no coincide con lo pedido», el corregido trae otra medida y corrige igual. Vale la medida que corrigió el taller (D-086).
+- **Sin cambiar**: en «Cotizado» y «Seña recibida» el cliente todavía puede sumar archivos (D-094, D-119).
+- **Indicaciones sin archivo**: un mail con solo una indicación (material, medida, sucursal) se sigue sumando al pedido descargado o preparado (D-145): no es otro pedido.
+
+### D-172 · 09/12/2026 · Ezequiel · el motivo del error le llega al cliente solo
+- **Pedido**: que el motivo del error se le mande automáticamente, por mail y por la app.
+- **Qué se hizo**: un aviso nuevo en Configuración → Avisos, «El taller marcó el archivo con error». Sale cuando una persona pasa el pedido a «Archivo con error» y dice el motivo y el detalle. Con un motivo de espera (D-166) dice que el pedido quedó en espera. Va por la app y por mail salvo que se elija otra cosa. A quien no usa la app le llega solo por mail.
+- **Por qué aparte de los avisos de estado**: esos siguen apagados (también mandan «recibido», «cotizado» y «listo»). Este se prende solo.
+- **Sin cambiar**: el paso automático del control no lo dispara; ese lo cuenta el mensaje «El archivo tiene un problema» (D-141).
+
+### D-173 · 09/12/2026 · Ezequiel · el archivo corregido reemplaza al dañado
+- **Qué se hizo**: cuando el archivo corregido vuelve el pedido a «Archivo recibido» (mail o app), el dañado deja de verse en el panel. Si el pedido tenía un solo archivo, ese. Con varios, el que marcó el control automático (si hay varios con ese nombre, el último). Si no se sabe cuál era, quedan todos y el nuevo se suma. El historial dice a cuál reemplazó.
+- **El dañado no se pierde**: queda borrado (soft delete).
+- **Técnico**: la consulta que oculta el archivo dañado vive en `packages/contracts` (`replaceDamagedFiles`), porque la usan la API y el worker y no hay otro paquete compartido entre los dos. Es la única consulta a la base en contracts; si aparecen más, va un paquete `db` aparte.
+- **Medidas**: la lectura de la medida del pedido (`measuresOf`, D-071, D-086) pasó del worker a contracts, así el archivo que llega por la app se compara igual que el que llega por mail (D-171).
+
+### D-174 · 09/12/2026 · Ezequiel · signo «?» cuando el cliente pregunta
+- **Pedido**: una clienta preguntó en el mail si el pedido iba a estar para la tarde y se leyó tarde. «Agregar un signo de ? en amarillo si tiene alguna consulta el mensaje».
+- **Qué se hizo**: la tarjeta muestra un «?» amarillo al lado del número si el mensaje del pedido (asunto, cuerpo o nota de la app) tiene un signo de pregunta. No cuentan los links ni el mail citado al responder (se corta igual que en D-111, también con los encabezados «De:» de Outlook). Se ve hasta que el pedido se imprime.
+
+### D-175 · 09/12/2026 · Ezequiel · la app se recarga sola después de subir una versión
+- **Pedido**: «la app de clientes se cayó de nuevo y ahí volvió, ¿qué pasó?».
+- **Qué pasó**: a las 11:44 (hora de Salta) se subió la versión nueva. Al subirla, la app de clientes y el ERP se reinician y quedan sin responder un momento. Después, una pantalla que ya estaba abierta pide partes de la versión anterior que ya no existen y muestra un error hasta que se recarga a mano. Desde entonces la app no se reinició (0 reinicios, sin falta de memoria).
+- **Qué se hizo**: si una pantalla falla por eso, la app de clientes y el ERP se recargan solos una vez. Si vuelve a fallar enseguida, se ve «Esta pantalla no cargó bien» con un botón para volver a cargarla, sin quedar recargando sin fin.
+- **Pendiente**: que subir una versión no deje la app sin responder ese momento (arrancar la nueva antes de apagar la vieja). Va al backlog.
+
+### D-176 · 09/12/2026 · Ezequiel · botón para pedirle al cliente el archivo corregido
+- **Pedido**: «un botón de envío de mensaje al cliente para que reenvíe el pedido del archivo con error».
+- **Qué se hizo**: en el panel de un pedido en «Archivo con error» hay un botón «Pedirle el archivo corregido». Le manda al cliente el mismo mensaje del aviso de D-172, con el motivo y el detalle del error: por la app si la usa y por mail si tiene email. Queda en el chat del cliente a nombre de quien tocó el botón. Si el cliente no tiene ni app ni email, avisa que hay que pedírselo por teléfono.
+- **Sin cambiar**: no sale solo ni por WhatsApp (R-NOT-1). Con un motivo de espera (D-166) el botón no aparece: no se le pide archivo.
+- **Detalles**: el mail sale desde la casilla del tablero, como las respuestas del equipo. Va aunque el cliente haya apagado los avisos por mail: lo manda una persona, como una respuesta del chat. Si ya se le pidió en los últimos 10 minutos (otra persona, o el panel abierto de nuevo), no se repite.
+
+### D-169 (ajuste) · 09/12/2026 · Ezequiel · el menú ⋮ de la columna entra entero
+- **Pedido**: el menú de la columna se cortaba y mostraba una barrita de scroll.
+- **Qué se hizo**: el menú se abre fijo en la pantalla, alineado al botón y siempre adentro de lo visible, sin scroll. Si se mueve el tablero, se cierra.
 
 ## 5. Pendientes del cliente para arrancar la E1
 
