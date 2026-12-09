@@ -420,6 +420,21 @@ describe("archivos en Conversaciones (D-062)", () => {
     expect(mine.body.canAddFile).toBe(true);
   });
 
+  it("D-166: un pedido en espera (la tela del cliente) no se lleva el trabajo nuevo ni sale de la espera", async () => {
+    const enEspera = await prisma.jobOrder.create({ data: { customerId, sectorId: dtfId, status: "FILE_ERROR", onHold: true, source: "COUNTER" } });
+    try {
+      const nuevo = await http().post("/app/chat/files").set("Authorization", `Bearer ${tokens.customer}`).field("sector", "DTF").attach("file", pdf, "Otro trabajo.pdf");
+      expect(nuevo.status).toBe(201);
+      expect(nuevo.body.resent).toBeFalsy();
+      expect(nuevo.body.job.label).not.toBe(`VV-${String(enEspera.number).padStart(6, "0")}`);
+      // Aunque lo mande para ese pedido, suma el archivo pero sigue en espera.
+      await http().post("/app/chat/files").set("Authorization", `Bearer ${tokens.customer}`).field("job", String(enEspera.number)).attach("file", pdf, "Para el de la tela.pdf");
+      expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: enEspera.id } })).status).toBe("FILE_ERROR");
+    } finally {
+      await prisma.jobOrder.update({ where: { id: enEspera.id }, data: { deletedAt: new Date() } });
+    }
+  });
+
   it("D-094: a un pedido con error le vuelve a 'Archivo recibido'; a uno ya impreso o de otro cliente no se le puede sumar", async () => {
     const conError = await prisma.jobOrder.create({ data: { customerId, sectorId: dtfId, status: "FILE_ERROR", source: "COUNTER" } });
     const fix = await http().post("/app/chat/files").set("Authorization", `Bearer ${tokens.customer}`).field("job", String(conError.number)).attach("file", pdf, "Corregido.pdf");

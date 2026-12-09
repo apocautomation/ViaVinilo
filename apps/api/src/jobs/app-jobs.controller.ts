@@ -14,6 +14,7 @@ import {
   DEFAULT_BRANCH_CONTACTS,
   jobBranch,
   jobMeters,
+  fileErrorState,
   formatBytes,
   formatJobNumber,
   isCustomerCancellable,
@@ -75,7 +76,8 @@ export class AppJobsService {
     const steps = job.sector.stages
       .map((s) => s.status)
       .filter((s) => !HIDDEN_STEPS.has(s) && (s !== "DEPOSIT_RECEIVED" || job.depositRequired));
-    const lastError = [...job.events].reverse().find((e) => e.toStatus === "FILE_ERROR");
+    const lastError = job.events.findLast((e) => e.toStatus === "FILE_ERROR");
+    const fileError = fileErrorState({ status: job.status, onHold: job.onHold, lastError: lastError && { note: null, reason: lastError.reason } });
     // De cada estado, la última vez que el pedido pasó por ahí.
     const history = new Map<string, Date>();
     // Un evento sin cambio de paso (urgencia, precio corregido) no mueve la fecha del paso.
@@ -109,7 +111,9 @@ export class AppJobsService {
       canAddFile: canAddFile(job.status),
       /** Un pedido cancelado se puede volver a pedir (D-075). */
       canReorder: job.status === "CANCELLED",
-      error: status === "FILE_ERROR" ? (lastError?.reason?.label ?? "Hay que corregir el archivo.") : null,
+      // D-166: en espera no hay nada que corregir; el cliente ve el motivo, no un error.
+      error: fileError?.kind === "file" ? (lastError?.reason?.label ?? "Hay que corregir el archivo.") : null,
+      onHold: fileError?.kind === "hold" ? fileError.reason : null,
       files: job.files.map((f) => ({ name: f.filename, size: formatBytes(Number(f.sizeBytes)), available: f.purgedAt === null })),
       history: [...history].map(([s, at]) => ({ status: s, at })),
       channel: job.source === "EMAIL" ? "Mail" : job.source === "COUNTER" ? "Mostrador" : "App",

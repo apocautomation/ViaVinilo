@@ -47,8 +47,8 @@ interface Machine {
 interface Reason {
   id: string;
   label: string;
-  /** D-166: false si no es un problema del archivo (el pedido queda en espera). */
-  fileProblem: boolean;
+  /** D-166: no es un problema del archivo: el pedido queda en espera. */
+  onHold: boolean;
   active: boolean;
 }
 
@@ -401,10 +401,7 @@ export default function ConfiguracionPage() {
             style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}
             onSubmit={(e) => {
               e.preventDefault();
-              void run(() => api("/admin/error-reasons", { method: "POST", body: JSON.stringify({ label: reasonLabel, fileProblem: !reasonHold }) }), "Motivo agregado.").then(() => {
-                setReasonLabel("");
-                setReasonHold(false);
-              });
+              void run(() => api("/admin/error-reasons", { method: "POST", body: JSON.stringify({ label: reasonLabel, onHold: reasonHold }) }), "Motivo agregado.").then(() => setReasonLabel(""));
             }}
           >
             <label className="field" style={{ flex: 1, minWidth: 260 }}>
@@ -425,14 +422,14 @@ export default function ConfiguracionPage() {
                   <tr key={r.id}>
                     <td className="cell-title">{r.label}</td>
                     <td>
-                      <Badge tone={r.fileProblem ? "neutral" : "info"}>{r.fileProblem ? "Problema del archivo" : "En espera"}</Badge>
+                      <Badge tone={r.onHold ? "info" : "neutral"}>{r.onHold ? "En espera" : "Problema del archivo"}</Badge>
                     </td>
                     <td>
                       <Badge tone={r.active ? "ok" : "neutral"}>{r.active ? "Activo" : "Desactivado"}</Badge>
                     </td>
                     <td className="row-actions">
-                      <button className="btn btn-ghost" onClick={() => void run(() => api(`/admin/error-reasons/${r.id}`, { method: "PATCH", body: JSON.stringify({ fileProblem: !r.fileProblem }) }))}>
-                        {r.fileProblem ? "Pasar a en espera" : "Pasar a problema del archivo"}
+                      <button className="btn btn-ghost" onClick={() => void run(() => api(`/admin/error-reasons/${r.id}`, { method: "PATCH", body: JSON.stringify({ onHold: !r.onHold }) }))}>
+                        {r.onHold ? "Pasar a problema del archivo" : "Pasar a en espera"}
                       </button>
                       <button className="btn btn-ghost" onClick={() => void run(() => api(`/admin/error-reasons/${r.id}`, { method: "PATCH", body: JSON.stringify({ active: !r.active }) }))}>
                         {r.active ? "Desactivar" : "Activar"}

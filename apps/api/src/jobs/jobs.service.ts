@@ -18,6 +18,7 @@ import {
   BRANCH_MOVE_ONLY,
   canChangeBoard,
   isBranchUser,
+  fileErrorState,
   isSpecialEffect,
   jobActions,
   type JobActor,
@@ -113,18 +114,11 @@ const cardInclude = {
   _count: { select: { files: true } },
   files: FILE_NAMES,
   /** D-166: el motivo del último paso a "Archivo con error", para mostrarlo en la tarjeta. */
-  events: { where: { toStatus: "FILE_ERROR" }, orderBy: { createdAt: "desc" }, take: 1, select: { toStatus: true, createdAt: true, reason: { select: { label: true } } } },
+  events: { where: { toStatus: "FILE_ERROR" }, orderBy: { createdAt: "desc" }, take: 1, select: { toStatus: true, note: true, reason: { select: { label: true } } } },
 } satisfies Prisma.JobOrderInclude;
 
 type CardRow = Prisma.JobOrderGetPayload<{ include: typeof cardInclude }>;
 
-type ErrorEvent = { toStatus: JobStatus; createdAt: Date; reason: { label: string } | null };
-
-/** D-166: el motivo del último paso a "Archivo con error". El detalle trae todos los eventos, el tablero solo ese. */
-export function lastErrorReason(events: readonly ErrorEvent[]): string | null {
-  const last = events.filter((e) => e.toStatus === "FILE_ERROR").reduce<ErrorEvent | null>((a, e) => (!a || e.createdAt > a.createdAt ? e : a), null);
-  return last?.reason?.label ?? null;
-}
 
 /**
  * D-160: lo que se borra al volver desde cada paso; es lo que `transition` registra al entrar ahí. Si un
@@ -203,7 +197,8 @@ export class JobsService {
       depositRequired: row.depositRequired,
       depositAmount: row.depositAmount?.toString() ?? null,
       depositPaidAt: row.depositPaidAt,
-      errorReason: row.status === "FILE_ERROR" ? lastErrorReason(row.events) : null,
+      // El tablero trae solo el último paso a error; el detalle, todos en orden: el último sirve para los dos.
+      fileError: fileErrorState({ status: row.status, onHold: row.onHold, lastError: row.events.findLast((e) => e.toStatus === "FILE_ERROR") }),
       specialEffect: isSpecialEffect(row.sector.code, row.variant?.code),
       /** D-132: cuándo llegó un comprobante que hay que revisar para este pedido, o null. */
       receiptAt: receiptToCheck(row, row.customer.conversation?.receiptAt),
@@ -731,6 +726,8 @@ export class JobsService {
     if (body.to === "FILE_ERROR") {
       const reason = await this.prisma.fileErrorReason.findFirst({ where: { id: body.reasonId, active: true } });
       if (!reason) throw new BadRequestException("Ese motivo de error no existe");
+      // D-166: con un motivo en espera, el pedido no espera un archivo corregido.
+      data.onHold = reason.onHold;
     }
     if (body.to === "QUOTED") {
       // R-JOB-2: la cotización se carga al pasar a Cotizado, antes de imprimir.

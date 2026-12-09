@@ -27,8 +27,8 @@ export interface MachineSeed {
 export interface FileErrorReasonSeed {
   code: string;
   label: string;
-  /** D-166: false si no es un problema del archivo: el pedido queda en espera. */
-  fileProblem?: boolean;
+  /** D-166: no es un problema del archivo: el pedido queda en espera. */
+  onHold?: boolean;
   sortOrder: number;
 }
 
@@ -64,7 +64,7 @@ export const FILE_ERROR_REASONS: FileErrorReasonSeed[] = [
   { code: "FONTS_NOT_OUTLINED", label: "Fuentes no convertidas a curvas" },
   { code: "CORRUPT_FILE", label: "Archivo dañado o no se puede abrir" },
   { code: "MISSING_BLEED", label: "Falta sangrado" },
-  { code: "WAITING_FABRIC", label: "Esperando tela del cliente", fileProblem: false },
+  { code: "WAITING_FABRIC", label: "Esperando tela del cliente", onHold: true },
 ].map((r, i) => ({ ...r, sortOrder: i + 1 }));
 
 /** Materiales u opciones de impresión por tablero (D-095). */

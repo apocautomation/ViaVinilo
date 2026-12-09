@@ -234,11 +234,11 @@ describe("Configuración: máquinas y motivos de error (D-067)", () => {
   });
 
   it("D-166: un motivo puede no ser del archivo (el pedido queda en espera) y se puede cambiar", async () => {
-    const created = await as("owner").post("/admin/error-reasons", { label: "Esperando la tela", fileProblem: false });
+    const created = await as("owner").post("/admin/error-reasons", { label: "Esperando la tela", onHold: true });
     const find = async () => (await as("owner").get("/admin/error-reasons")).body.find((r: { id: string }) => r.id === created.body.id);
-    expect(await find()).toMatchObject({ label: "Esperando la tela", fileProblem: false });
-    await as("owner").patch(`/admin/error-reasons/${created.body.id}`, { fileProblem: true });
-    expect(await find()).toMatchObject({ fileProblem: true });
+    expect(await find()).toMatchObject({ label: "Esperando la tela", onHold: true });
+    await as("owner").patch(`/admin/error-reasons/${created.body.id}`, { onHold: false });
+    expect(await find()).toMatchObject({ onHold: false });
     expect((await as("owner").post("/admin/error-reasons", { label: "Sin aclarar" })).status).toBe(201);
   });
 });

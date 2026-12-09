@@ -480,6 +480,14 @@ describe("D-167: nombre y empresa o marca al enviar un trabajo", () => {
     expect(res.body).toMatchObject({ businessName: null, noBusinessName: true });
   });
 
+  it("D-167: si el asesor le carga la marca en el ERP, deja de figurar como «No tengo»", async () => {
+    const c = await createCustomer(6);
+    await prisma.customer.update({ where: { id: c.id }, data: { noBusinessName: true } });
+    const res = await http().patch(`/customers/${c.id}`).set("Authorization", `Bearer ${staffToken}`).send({ businessName: "Corazón Textil" });
+    expect(res.status).toBe(200);
+    expect(await prisma.customer.findUniqueOrThrow({ where: { id: c.id } })).toMatchObject({ businessName: "Corazón Textil", noBusinessName: false });
+  });
+
   it("D-167: sin sesión de cliente no se puede cambiar", async () => {
     expect((await http().patch("/app/me/identity").send({ firstName: "A", lastName: "B", businessName: "", noBusinessName: true })).status).toBe(401);
   });

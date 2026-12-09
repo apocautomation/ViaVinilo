@@ -1788,6 +1788,10 @@ table.data tfoot td {
   border-color: color-mix(in srgb, var(--color-success) 55%, var(--color-border));
 }
 /* D-166: el motivo por el que el pedido está en "Archivo con error". */
+.error-reason[data-kind="hold"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
 .error-reason {
   justify-self: start;
   max-width: 100%;

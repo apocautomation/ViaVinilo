@@ -9,6 +9,7 @@ import {
 import { Prisma } from "@prisma/client";
 import {
   attachmentsOf,
+  awaitsCorrectedFile,
   canAddFile,
   linearMetersOf,
   looksLikeReceipt,
@@ -110,7 +111,7 @@ export class ConversationFilesService {
     await this.activeCustomer(customerId);
     // D-094: el archivo puede ser para un pedido que el cliente ya tiene (corregido o que faltaba).
     const chosen = input.job
-      ? await this.prisma.jobOrder.findFirst({ where: { number: input.job, customerId, deletedAt: null }, select: { id: true, number: true, status: true, requestedSpecs: true, sector: true } })
+      ? await this.prisma.jobOrder.findFirst({ where: { number: input.job, customerId, deletedAt: null }, select: { id: true, number: true, status: true, onHold: true, requestedSpecs: true, sector: true } })
       : null;
     if (input.job && !chosen) throw new NotFoundException("No encontramos ese pedido");
     // D-094: hasta "Seña recibida".
@@ -146,16 +147,17 @@ export class ConversationFilesService {
     };
 
     // D-065: con un solo pedido en "Archivo con error" en este tablero, es el archivo corregido.
+    // D-166: uno en espera (la tela del cliente) no; el trabajo nuevo es otro pedido.
     const errored = chosen
       ? []
       : await this.prisma.jobOrder.findMany({
-          where: { customerId, sectorId: sector.id, status: "FILE_ERROR", deletedAt: null },
-          select: { id: true, number: true, status: true, requestedSpecs: true },
+          where: { customerId, sectorId: sector.id, status: "FILE_ERROR", onHold: false, deletedAt: null },
+          select: { id: true, number: true, status: true, onHold: true, requestedSpecs: true },
           take: 2,
         });
     const target = chosen ?? (errored.length === 1 ? errored[0]! : null);
     if (target) {
-      const wasError = target.status === "FILE_ERROR";
+      const wasError = awaitsCorrectedFile(target);
       // La nota se suma a lo que ya había: antes pisaba las medidas del pedido.
       const prev = (target.requestedSpecs as Record<string, unknown> | null) ?? {};
       const nextSpecs = note ? { ...prev, note: [prev.note, note].filter(Boolean).join("\n") } : null;

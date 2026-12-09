@@ -33,6 +33,7 @@ export function useSenderIdentity() {
   async function save(): Promise<boolean> {
     if (!editing) return true;
     if (!parsed.success) return false;
+    setError("");
     try {
       setMe(await api<AppCustomer>("/app/me/identity", { method: "PATCH", body: JSON.stringify(parsed.data satisfies SenderIdentity) }));
       setEditing(false);

@@ -1152,16 +1152,19 @@ describe("D-166: la tarjeta muestra el motivo del error y los efectos especiales
     return res.body.columns.flatMap((c: { cards: { id: string }[] }) => c.cards).find((c: { id: string }) => c.id === id);
   };
 
-  it("D-166: en «Archivo con error» se ve el último motivo elegido, también en el detalle", async () => {
+  it("D-166: en «Archivo con error» se ve el último motivo, y si es en espera, también en el detalle", async () => {
     const job = await newJob("DTF");
     await http("production").post(`/jobs/${job.id}/transition`, { to: "FILE_ERROR", reasonId });
+    expect((await cardOf("DTF", job.id)).fileError).toEqual({ kind: "file", detail: "Resolución baja" });
     await http("production").post(`/jobs/${job.id}/transition`, { to: "RECEIVED" });
-    const waiting = await prisma.fileErrorReason.create({ data: { code: "D166_WAIT", label: "Esperando tela del cliente", fileProblem: false } });
+    const waiting = await prisma.fileErrorReason.create({ data: { code: "D166_WAIT", label: "Esperando tela del cliente", onHold: true } });
     await http("production").post(`/jobs/${job.id}/transition`, { to: "FILE_ERROR", reasonId: waiting.id });
-    expect((await cardOf("DTF", job.id)).errorReason).toBe("Esperando tela del cliente");
-    expect((await http("production").get(`/jobs/${job.id}`)).body.errorReason).toBe("Esperando tela del cliente");
+    const hold = { kind: "hold", reason: "Esperando tela del cliente" };
+    expect((await cardOf("DTF", job.id)).fileError).toEqual(hold);
+    expect((await http("production").get(`/jobs/${job.id}`)).body.fileError).toEqual(hold);
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } })).onHold).toBe(true);
     await http("production").post(`/jobs/${job.id}/transition`, { to: "RECEIVED" });
-    expect((await cardOf("DTF", job.id)).errorReason).toBeNull();
+    expect((await cardOf("DTF", job.id)).fileError).toBeNull();
   });
 
   it("D-166: una opción de DTF Textil que no es Normal marca la tarjeta como efecto especial", async () => {
@@ -1178,7 +1181,10 @@ describe("D-166: la tarjeta muestra el motivo del error y los efectos especiales
   it("D-167: la tarjeta trae la empresa o marca del cliente", async () => {
     const job = await newJob("DTF");
     await prisma.customer.update({ where: { id: customerId }, data: { businessName: "Corazón Textil" } });
-    expect((await cardOf("DTF", job.id)).customer).toMatchObject({ business: "Corazón Textil" });
-    await prisma.customer.update({ where: { id: customerId }, data: { businessName: null } });
+    try {
+      expect((await cardOf("DTF", job.id)).customer).toMatchObject({ business: "Corazón Textil" });
+    } finally {
+      await prisma.customer.update({ where: { id: customerId }, data: { businessName: null } });
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { Prisma, type JobStatus, type PrismaClient, type Sector } from "@prisma/client";
-import { canAddFile, cancelBlockedFor, formatJobNumber, JOB_STATUS_LABELS } from "@viavinilo/contracts";
+import { awaitsCorrectedFile, canAddFile, cancelBlockedFor, formatJobNumber, JOB_STATUS_LABELS } from "@viavinilo/contracts";
 import { branchContacts, noticesOn } from "../bot/reply";
 import type { ParsedMail } from "./parse";
 
@@ -14,7 +14,7 @@ export function mailJobNumber(mail: Pick<ParsedMail, "subject" | "text">): numbe
   return m ? Number(m[1]) : null;
 }
 
-const jobSelect = { id: true, number: true, status: true, sector: { select: { code: true } } } as const;
+const jobSelect = { id: true, number: true, status: true, onHold: true, sector: { select: { code: true } } } as const;
 
 /** El pedido del cliente que nombra el mail o, si no nombra ninguno, el único en curso. */
 export async function customerJobFor(prisma: PrismaClient, customerId: string, mail: Pick<ParsedMail, "subject" | "text">) {
@@ -77,8 +77,9 @@ export async function existingJobFor(prisma: PrismaClient, input: { customerId: 
     return { target: null, lateFile: `Mandó por mail un archivo para el ${formatJobNumber(named.number)}, que está en «${JOB_STATUS_LABELS[named.status]}»` };
   }
   const errored = await prisma.jobOrder.findMany({
-    where: { customerId: input.customerId, sectorId: { in: input.familyIds }, status: "FILE_ERROR", deletedAt: null },
-    select: { id: true, status: true },
+    // D-166: uno en espera (la tela del cliente) no espera un archivo corregido.
+    where: { customerId: input.customerId, sectorId: { in: input.familyIds }, status: "FILE_ERROR", onHold: false, deletedAt: null },
+    select: { id: true, status: true, onHold: true },
     take: 2,
   });
   return { target: errored.length === 1 ? errored[0]! : null, lateFile: null };
@@ -95,10 +96,10 @@ export const isUniqueViolation = (err: unknown) => err instanceof Prisma.PrismaC
  */
 export async function addFilesToJob(
   prisma: PrismaClient,
-  job: { id: string; status: JobStatus },
+  job: { id: string; status: JobStatus; onHold: boolean },
   files: { filename: string; storageKey: string; size: number; mime: string; checksum: string }[],
 ): Promise<"RESENT" | "ADDED_TO_JOB" | "DUPLICATE"> {
-  const wasError = job.status === "FILE_ERROR";
+  const wasError = awaitsCorrectedFile(job);
   try {
     await prisma.$transaction(async (tx) => {
       await tx.jobFile.createMany({ data: files.map((f) => ({ jobId: job.id, filename: f.filename, storageKey: f.storageKey, sizeBytes: BigInt(f.size), mime: f.mime, checksum: f.checksum })) });

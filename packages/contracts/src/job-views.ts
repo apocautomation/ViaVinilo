@@ -1,4 +1,5 @@
 import type { FileCheck } from "./file-check";
+import type { FileErrorState } from "./file-error";
 import type { JobStatus } from "./job-status";
 import type { JobDestination } from "./pickup";
 
@@ -48,8 +49,8 @@ export interface BoardCard {
   depositRequired: boolean;
   depositAmount: string | null;
   depositPaidAt: string | null;
-  /** D-166: en "Archivo con error", el motivo elegido; null en los demás pasos. */
-  errorReason: string | null;
+  /** D-166: en "Archivo con error", el motivo y si es del archivo o en espera; null en los demás pasos. */
+  fileError: FileErrorState | null;
   /** D-166: opción de DTF Textil que no es Normal: la tarjeta va con fondo verde. */
   specialEffect: boolean;
   /** D-132: comprobante de pago para revisar (el chat del cliente está "Comprobante recibido"). */
