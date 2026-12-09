@@ -36,8 +36,10 @@ describe("qué puede hacer el cliente con su pedido según el estado (D-119)", (
     expect(canAddFile("PREPARED")).toBe(false);
   });
 
-  it("D-094, D-119: el archivo se suma hasta 'Seña recibida', aunque cancelar ya no se pueda", () => {
-    expect(FILE_OPEN_STATUSES).toEqual(["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR", "QUOTED", "DEPOSIT_RECEIVED"]);
+  it("D-177: cotizado o con seña, otro archivo es otro pedido", () => {
+    expect(canAddFile("QUOTED")).toBe(false);
+    expect(canAddFile("DEPOSIT_RECEIVED")).toBe(false);
+    expect(FILE_OPEN_STATUSES).toEqual(["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR"]);
   });
 
   it("D-119: con la seña paga lo manda al WhatsApp de la sucursal", () => {
