@@ -1775,15 +1775,15 @@ table.data tfoot td {
   align-content: start;
 }
 /* D-162: cada tarjeta lleva el color de su sucursal o de Envío. Rojo y verde quedan para urgente y comprobante. */
-.card[data-destination="san-juan"] {
+[data-destination="san-juan"] {
   --dest: #1d4ed8;
   --dest-bg: #f0f5ff;
 }
-.card[data-destination="chile"] {
+[data-destination="chile"] {
   --dest: #b45309;
   --dest-bg: #fff7ed;
 }
-.card[data-destination="envio"] {
+[data-destination="envio"] {
   --dest: #6d28d9;
   --dest-bg: #f6f1ff;
 }
@@ -1794,16 +1794,17 @@ table.data tfoot td {
 /* D-166: urgente en rojo y efecto especial de DTF Textil en verde, por encima del color de la sucursal.
    D-178: más oscuros, para verlos de lejos. El texto secundario se oscurece con el mismo tono para que se
    siga leyendo sobre el fondo más cargado; la etiqueta de la sucursal mantiene su color. */
-.card[data-highlight="urgent"] {
+[data-highlight="urgent"] {
   --hl: var(--color-danger);
-  background: color-mix(in srgb, var(--hl) 28%, var(--color-surface));
+  --hl-bg: color-mix(in srgb, var(--hl) 28%, var(--color-surface));
 }
-.card[data-highlight="effect"] {
+[data-highlight="effect"] {
   --hl: var(--color-success);
-  background: color-mix(in srgb, var(--hl) 30%, var(--color-surface));
+  --hl-bg: color-mix(in srgb, var(--hl) 30%, var(--color-surface));
 }
 .card[data-highlight] {
   --color-text-muted: color-mix(in srgb, var(--color-text) 82%, var(--hl));
+  background: var(--hl-bg);
   border-color: var(--hl);
 }
 /* D-166: el motivo por el que el pedido está en "Archivo con error". */
@@ -3091,4 +3092,87 @@ table.data tfoot td {
   background: var(--color-success-bg);
   color: var(--color-success);
   font-size: 13px;
+}
+
+/* D-179: guía de los colores de fondo de las tarjetas (el «!» de la barra del tablero). */
+.color-guide {
+  position: relative;
+  margin-left: auto;
+}
+.color-guide-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.color-guide-btn:hover,
+.color-guide-btn[aria-expanded="true"] {
+  border-color: var(--color-brand-500);
+  color: var(--color-brand-700);
+}
+.color-guide-btn:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+.color-guide-btn:active {
+  transform: scale(0.96);
+}
+.color-guide-panel {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  padding: 14px 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgb(9 15 56 / 0.16);
+  font-size: 13px;
+}
+.color-guide-title {
+  margin: 0 0 10px;
+  font-weight: 700;
+}
+.color-guide-panel ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.color-guide-panel li {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 10px;
+  align-items: center;
+  line-height: 1.35;
+}
+/* Una tarjeta en miniatura: el fondo y, abajo, la franja de la etiqueta de la sucursal. */
+.color-swatch {
+  --swatch-bg: var(--dest-bg);
+  width: 32px;
+  height: 24px;
+  border: 1px solid color-mix(in srgb, var(--dest) 22%, var(--color-border));
+  border-radius: 6px;
+  background: linear-gradient(to top, var(--dest) 0 5px, var(--swatch-bg) 5px);
+}
+.color-swatch[data-highlight] {
+  --swatch-bg: var(--hl-bg);
+  border-color: var(--hl);
+}
+.color-guide-foot {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  text-wrap: pretty;
 }

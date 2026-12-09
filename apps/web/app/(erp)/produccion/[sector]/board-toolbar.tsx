@@ -1,6 +1,7 @@
 import type { Board } from "@viavinilo/contracts";
 import type { BoardFilterState } from "./use-board";
 import { Select } from "../../select";
+import { ColorGuide } from "./color-guide";
 
 /** Una lista de filtro que solo aparece si el tablero tiene opciones para elegir. */
 function FilterSelect({
@@ -81,6 +82,7 @@ export function BoardToolbar({
         <input type="checkbox" checked={compact} onChange={(e) => onCompact(e.target.checked)} />
         Vista compacta
       </label>
+      <ColorGuide />
     </div>
   );
 }
