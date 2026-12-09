@@ -232,6 +232,15 @@ describe("Configuración: máquinas y motivos de error (D-067)", () => {
     await as("owner").patch(`/admin/error-reasons/${created.body.id}`, { active: false });
     expect((await as("attention").get("/file-error-reasons")).body.map((r: { label: string }) => r.label)).not.toContain("Falta el fondo transparente");
   });
+
+  it("D-166: un motivo puede no ser del archivo (el pedido queda en espera) y se puede cambiar", async () => {
+    const created = await as("owner").post("/admin/error-reasons", { label: "Esperando la tela", onHold: true });
+    const find = async () => (await as("owner").get("/admin/error-reasons")).body.find((r: { id: string }) => r.id === created.body.id);
+    expect(await find()).toMatchObject({ label: "Esperando la tela", onHold: true });
+    await as("owner").patch(`/admin/error-reasons/${created.body.id}`, { onHold: false });
+    expect(await find()).toMatchObject({ onHold: false });
+    expect((await as("owner").post("/admin/error-reasons", { label: "Sin aclarar" })).status).toBe(201);
+  });
 });
 
 describe("campanita: avisos reales y tiempos configurables (D-067)", () => {

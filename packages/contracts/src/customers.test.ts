@@ -8,7 +8,7 @@ describe("búsqueda", () => {
     expect(customerSearchText({ firstName: null, lastName: null })).toBe("");
   });
 });
-import { createCustomerSchema, missingFieldsForApproval, signupRequestSchema } from "./customers";
+import { createCustomerSchema, missingFieldsForApproval, needsSenderIdentity, senderIdentitySchema, signupRequestSchema } from "./customers";
 
 describe("normalización de contacto", () => {
   it("el email se guarda en minúsculas y sin espacios", () => {
@@ -106,5 +106,29 @@ describe("ficha del cliente (D-038)", () => {
     expect(withEmptyCuit.cuit).toBeUndefined();
     expect(withEmptyCuit.businessName).toBeUndefined();
     expect(createCustomerSchema.safeParse({ ...base, cuit: "20-11111111-1" }).success).toBe(false);
+  });
+});
+
+describe("D-167: quién envía el trabajo", () => {
+  it("D-167: pide nombre, apellido y la empresa o marca", () => {
+    const r = senderIdentitySchema.safeParse({ firstName: "Ana", lastName: "Paz", businessName: "", noBusinessName: false });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.message).toBe("Poné tu empresa o marca, o marcá que no tenés");
+  });
+
+  it("D-167: con «No tengo» la marca queda vacía aunque haya escrito algo", () => {
+    const r = senderIdentitySchema.parse({ firstName: " Ana ", lastName: "Paz", businessName: "x", noBusinessName: true });
+    expect(r).toEqual({ firstName: "Ana", lastName: "Paz", businessName: null, noBusinessName: true });
+  });
+
+  it("D-167: sin nombre no se puede enviar", () => {
+    expect(senderIdentitySchema.safeParse({ firstName: "", lastName: "Paz", businessName: "Taller Norte", noBusinessName: false }).success).toBe(false);
+  });
+
+  it("D-167: falta pedir los datos si no hay nombre o si no dijo nada de la marca", () => {
+    expect(needsSenderIdentity({ firstName: "Ana", lastName: "Paz", businessName: "Taller Norte", noBusinessName: false })).toBe(false);
+    expect(needsSenderIdentity({ firstName: "Ana", lastName: "Paz", businessName: null, noBusinessName: true })).toBe(false);
+    expect(needsSenderIdentity({ firstName: "Ana", lastName: "Paz", businessName: null, noBusinessName: false })).toBe(true);
+    expect(needsSenderIdentity({ firstName: null, lastName: null, businessName: "Taller Norte", noBusinessName: false })).toBe(true);
   });
 });

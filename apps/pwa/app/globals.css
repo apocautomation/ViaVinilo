@@ -1590,3 +1590,32 @@ select:focus {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* D-167: quién envía el trabajo, en "Enviar trabajo". */
+.sender-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0;
+  font-size: 15px;
+}
+.sender-fields {
+  display: grid;
+  gap: 10px;
+}
+.sender-fields .muted {
+  margin: 0;
+}
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  font-size: 15px;
+}
+.check-line input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-brand-600);
+}

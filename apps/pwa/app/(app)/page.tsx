@@ -33,7 +33,8 @@ export default function PedidosPage() {
   const active = all.filter((o) => !finished(o));
   const list = tab === "curso" ? active : all.filter(finished);
   const ready = active.filter((o) => o.status === "READY").length;
-  const errors = active.filter((o) => o.status === "FILE_ERROR").length;
+  // D-166: un pedido en espera (la tela del cliente) no es un error del archivo.
+  const errors = active.filter((o) => o.status === "FILE_ERROR" && o.onHold === null).length;
 
   return (
     <>
@@ -102,12 +103,18 @@ export default function PedidosPage() {
               <ChevronRight size={20} className="muted" />
             </div>
             <StepsBar order={o} />
-            {o.status === "FILE_ERROR" && (
-              <div className="alert alert-bad">
-                <AlertTriangle size={18} />
-                <span>{o.error}</span>
-              </div>
-            )}
+            {o.status === "FILE_ERROR" &&
+              (o.onHold ? (
+                <div className="alert alert-info">
+                  <Clock size={18} />
+                  <span>En espera: {o.onHold}</span>
+                </div>
+              ) : (
+                <div className="alert alert-bad">
+                  <AlertTriangle size={18} />
+                  <span>{o.error}</span>
+                </div>
+              ))}
             {o.status === "READY" && (
               <div className="alert alert-ok">
                 <PackageCheck size={18} />

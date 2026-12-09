@@ -66,7 +66,7 @@ async function main() {
     for (const r of FILE_ERROR_REASONS) {
       await prisma.fileErrorReason.upsert({
         where: { code: r.code },
-        update: { label: r.label, sortOrder: r.sortOrder },
+        update: { label: r.label, onHold: r.onHold ?? false, sortOrder: r.sortOrder },
         create: r,
       });
     }

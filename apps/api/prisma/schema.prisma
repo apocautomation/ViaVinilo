@@ -85,6 +85,8 @@ model Customer {
   isTrade            Boolean            @default(true)
   /// Empresa o marca con la que trabaja el cliente (D-038).
   businessName       String?
+  /// D-167: el cliente dijo al enviar un trabajo que no tiene empresa ni marca.
+  noBusinessName     Boolean            @default(false)
   /// Datos fiscales para facturar con ARCA (E3). Opcionales hasta la E3 (D-038).
   /// CUIT con 11 dígitos, sin guiones.
   cuit               String?            @unique
@@ -474,6 +476,9 @@ model JobOrder {
   priority          Int           @default(0)
   /// Servicio de urgencia (D-148): el cliente lo pide al enviar por la app y paga un 30% más.
   urgent            Boolean       @default(false)
+  /// D-166: entró a "Archivo con error" con un motivo en espera. Solo vale mientras está en ese paso:
+  /// se pone cada vez que entra (el control automático lo deja en false).
+  onHold            Boolean       @default(false)
   /// Medida, precio y descripción: los edita el empleado y los ve el cliente (actualización §2.4).
   description       String?
   measure           String?
@@ -558,6 +563,9 @@ model FileErrorReason {
   id        String     @id @default(cuid())
   code      String     @unique
   label     String
+  /// D-166: motivo que no es del archivo (por ejemplo, esperar la tela del cliente): el pedido queda
+  /// en espera y no se le pide otro archivo al cliente.
+  onHold    Boolean    @default(false)
   active    Boolean    @default(true)
   sortOrder Int        @default(0)
   events    JobEvent[]

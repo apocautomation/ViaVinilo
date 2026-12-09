@@ -234,7 +234,9 @@ export class CustomersService {
               lastName: input.lastName ?? before.lastName,
             })
           : undefined;
-        const after = await tx.customer.update({ where: { id }, data: { ...input, searchText }, include });
+        // D-167: si el asesor carga la marca, el cliente ya no está como "No tengo".
+        const brand = input.businessName ? { noBusinessName: false } : {};
+        const after = await tx.customer.update({ where: { id }, data: { ...input, ...brand, searchText }, include });
         await this.audit.log({ entity: "Customer", entityId: id, action: "update", userId, before, after }, tx);
         return after;
       });

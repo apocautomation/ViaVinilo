@@ -2056,6 +2056,27 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Fase 2 (backlog, no se implementa sin priorizar)**: mandarle al cliente un mail automático diciendo que lo mandó al mail equivocado y que el pedido ya se pasó al área que corresponde. Mientras tanto, el panel le recuerda al taller avisarle.
 - **Impacto**: `PATCH /jobs/:id/board` con `{ sector }`. `GET /jobs/:id` devuelve `boards` (vacío si no se puede pasar). Mover de servicio (D-082) y de tablero quedan en `JobSectorMoveService`. Sin migración.
 
+### D-166 · 09/12/2026 · Ricardo y el equipo de Via Vinilo (WhatsApp) + Ezequiel · colores de tarjeta y motivos «en espera»
+- **Pedido**: (1) los urgentes con fondo rojo y los efectos especiales de DTF Textil con fondo verde, para distinguirlos en el tablero. (2) Poder mandar un pedido a «Archivo con error» con un motivo como "ESPERANDO TELA CLIENTE", elegido de una lista, sin agregar otra columna.
+- **Qué se hizo**:
+  - La tarjeta urgente va con fondo rojo suave y borde rojo; la de un efecto especial, con fondo verde. Si es las dos cosas, gana el rojo. El tinte va por encima del color de la sucursal (D-162), pero la etiqueta de la sucursal mantiene su color. No es un rojo pleno, para que el texto se siga leyendo.
+  - Efecto especial = cualquier opción de DTF Textil que no sea Normal (Glitter, Dorado, Plateado, Fotoluminiscente, Color change, Plata sólida y las que se agreguen).
+  - La lista de motivos ya existía (Configuración → Motivos de error, D-067). Ahora cada motivo es «Problema del archivo» o «En espera». Se agregó **Esperando tela del cliente**, en espera.
+  - Un pedido que entra a «Archivo con error» con un motivo en espera queda marcado en espera. Así no se le pide otro archivo al cliente en ningún lado: el aviso dice «Tu pedido está en espera: Esperando tela del cliente», y la app y el bot dicen lo mismo.
+  - Un archivo nuevo del cliente tampoco se toma como el corregido. Antes, si tenía un solo pedido con error en ese tablero, su trabajo nuevo (por la app o por mail) se sumaba a ese pedido y lo volvía a «Archivo recibido». Con un pedido en espera ya no pasa: el trabajo nuevo es otro pedido. Si el cliente le suma un archivo a ese pedido, sigue en espera. Cuando el taller lo saca de la espera, el aviso no dice «recibimos el archivo corregido».
+  - La tarjeta en «Archivo con error» muestra el motivo: en rojo si es del archivo, en naranja si es en espera.
+  - Si se cambia un motivo de «Problema del archivo» a «En espera», los pedidos que ya estaban en error con ese motivo siguen como entraron.
+- **Por qué no es otra columna**: lo pidió el equipo. El límite es el de siempre: solo se pasa a «Archivo con error» antes de «Impreso».
+- **Impacto**: migración `FileErrorReason.onHold`, `JobOrder.onHold` (se pone cada vez que el pedido entra a error; el control automático lo deja en false) y alta del motivo `WAITING_FABRIC`. Un solo criterio en contracts: `fileErrorState` y `awaitsCorrectedFile`. La tarjeta trae `fileError`, `specialEffect` y `customer.business`; el pedido en la app, `onHold`.
+
+### D-167 · 09/12/2026 · Equipo de Via Vinilo (WhatsApp) + Ezequiel · nombre y marca obligatorios al enviar un trabajo
+- **Pedido**: unos clientes ponen el nombre de fantasía y otros su nombre, y el taller pierde tiempo averiguando quién es. Que al mandar el archivo tengan que poner las dos cosas (o «No tengo» marca), y que sin eso no puedan mandarlo. Ezequiel: se pide al enviar el pedido, no al registrarse.
+- **Qué se hizo**:
+  - En «Enviar trabajo» de la app, arriba, «¿Quién lo envía?». Si la ficha ya tiene nombre, apellido y marca (o «No tengo»), se ve en una línea con «Cambiar». Si falta algo, se piden: sin eso el botón de enviar no se habilita. Lo que pone queda en su ficha (auditado como `app_identity`), así la próxima vez ya está. Si después el asesor le carga una marca en el ERP, deja de figurar como «No tengo».
+  - La tarjeta del tablero muestra la marca y la persona («Taller Norte · Lucía Torres»).
+- **Límite**: los pedidos que llegan por mail no pasan por un formulario, así que no se puede exigir ahí. Se completa la primera vez que ese cliente envía desde la app. Tampoco se exige al mandar un archivo por el clip del chat.
+- **Impacto**: migración `Customer.noBusinessName`. `PATCH /app/me/identity`; `GET /app/me` devuelve `noBusinessName`.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

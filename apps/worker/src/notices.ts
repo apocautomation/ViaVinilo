@@ -3,6 +3,7 @@ import {
   earliestFileCheckNotice,
   FILE_CHECK_NOTICES_KEY,
   fileCheckNoticeKind,
+  fileErrorState,
   fileCheckNoticeText,
   NOTICE_STATUSES,
   noticeText,
@@ -79,7 +80,7 @@ const FILE_READY: Prisma.JobOrderWhereInput = {
 };
 
 const eventInclude = {
-  reason: { select: { label: true } },
+  reason: { select: { label: true, onHold: true } },
   job: {
     include: {
       sector: { select: { code: true, name: true } },
@@ -105,7 +106,8 @@ interface NoticePlan {
 function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileCheckNoticesSetting): NoticePlan | null {
   const job = ev.job;
   const firstName = job.customer?.firstName ?? null;
-  const resent = ev.fromStatus === "FILE_ERROR";
+  // D-166: si salió de una espera (la tela del cliente), el cliente no mandó un archivo corregido.
+  const resent = ev.fromStatus === "FILE_ERROR" && !job.onHold;
   const check = job.fileCheck as { verdict?: string; detail?: string } | null;
   if (ev.toStatus === "RECEIVED" && check?.verdict) {
     // "Con un problema" solo si el pedido pasó a "Archivo con error": si no, el taller lo revisa.
@@ -128,7 +130,6 @@ function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileChe
   if (ev.toStatus === "RECEIVED") {
     return { kind: "status-notice", groupKey: `received:${resent}`, job, render: (jobs) => receivedNoticeText(jobs, { firstName, resent }), coversAutoError: false, channels: BOTH };
   }
-  const reason = [ev.reason?.label, ev.note?.replace(/^Control automático: /, "")].filter(Boolean).join(". ") || null;
   const text = noticeText(
     ev.toStatus as NoticeStatus,
     {
@@ -140,7 +141,7 @@ function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileChe
       depositAmount: job.depositAmount?.toString() ?? null,
       pickupBranch: job.pickupBranch,
     },
-    { firstName, reason, resent },
+    { firstName, fileError: fileErrorState({ status: ev.toStatus, onHold: ev.reason?.onHold ?? false, lastError: ev }), resent },
   );
   return { kind: "status-notice", groupKey: null, job, render: () => text, coversAutoError: false, channels: BOTH };
 }

@@ -96,7 +96,7 @@ export async function processFileChecks(
     await prisma.$transaction(async (tx) => {
       await tx.jobOrder.update({ where: { id: job.id }, data: { fileCheck: check as unknown as Prisma.InputJsonValue } });
       if (!autoError) return;
-      const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: "RECEIVED" }, data: { status: "FILE_ERROR" } });
+      const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: "RECEIVED" }, data: { status: "FILE_ERROR", onHold: false } });
       if (count === 0) return;
       await tx.jobEvent.create({
         data: { jobId: job.id, fromStatus: "RECEIVED", toStatus: "FILE_ERROR", reasonId: reason?.id ?? null, note: `Control automático: ${check.detail}` },

@@ -102,7 +102,7 @@ describe("avisos de estado al cliente (D-060)", () => {
 
   it("D-091: el aviso de error ofrece el chat de la app, no deja doble punto y recorta la descripción larga", () => {
     const job = { number: 15, description: "58 x 100 cm · 1 copia · remeras para el evento del sábado en la plaza, con el logo nuevo", sector: { code: "DTF", name: "DTF Textil" }, quotedAmount: null, depositRequired: false, depositAmount: null };
-    const { text } = noticeText("FILE_ERROR", job, { firstName: "Ana", reason: "Resolución baja. Va a salir pixelado." });
+    const { text } = noticeText("FILE_ERROR", job, { firstName: "Ana", fileError: { kind: "file", detail: "Resolución baja. Va a salir pixelado." } });
     expect(text).toContain("por el chat de la app");
     expect(text).not.toContain("..");
     expect(text).toContain("pixelado. Mandalo");

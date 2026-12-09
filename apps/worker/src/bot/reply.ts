@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { BRANCH_CONTACTS_SETTING_KEY, branchContactsSchema, cancelBlockedFor, DEFAULT_BRANCH_CONTACTS, formatJobNumber, isCustomerEditable, parseSetting, JOB_STATUS_LABELS, SECTOR_CODES, type UrgencyAvailability } from "@viavinilo/contracts";
+import { BRANCH_CONTACTS_SETTING_KEY, branchContactsSchema, cancelBlockedFor, DEFAULT_BRANCH_CONTACTS, fileErrorState, formatJobNumber, isCustomerEditable, parseSetting, JOB_STATUS_LABELS, SECTOR_CODES, type FileErrorState, type UrgencyAvailability } from "@viavinilo/contracts";
 import { readUrgencyAvailability } from "../mail/urgency";
 import { cancelAnswer, editAnswer } from "./order-actions";
 import { ASK_MATERIAL, asksAboutFile, asksAboutOrders, boardFor, fixedFlow, isQuestion, isThanks, jobNumberIn, serviceFor, toolFor, type ExtraBoard } from "./flows";
@@ -9,6 +9,12 @@ import { buildAgentPrompt, type BotJob } from "./prompt";
 import { buildToolKit } from "./tools";
 import { dropFiller, dropNoticePromises, dropSentencesWith, ensureMapLinks, fixMailboxes, plainText, stripToolText } from "./guard";
 import { toVoseo } from "./voseo";
+
+/** El estado de error del pedido en los dos campos que lee el bot (D-092, D-166). */
+const botFileError = (state: FileErrorState | null): Pick<BotJob, "fileIssue" | "onHold"> => ({
+  fileIssue: state?.kind === "file" ? (state.detail?.slice(0, 260) ?? null) : null,
+  onHold: state?.kind === "hold" ? state.reason : null,
+});
 
 const HISTORY = 12;
 
@@ -268,14 +274,8 @@ export async function processBotReplies(
       createdAt: j.createdAt,
       files: j.files.map((f) => f.filename),
       hasLinks: j.externalLinks.length > 0,
-      fileIssue:
-        j.status === "FILE_ERROR"
-          ? [j.events[0]?.reason?.label, j.events[0]?.note?.replace(/^Control automático: /, "")]
-              .filter(Boolean)
-              .join(". ")
-              .replace(/[.\s]+$/, "")
-              .slice(0, 260) || null
-          : null,
+      // D-166: problema del archivo o en espera (la tela del cliente); el mismo criterio que el aviso.
+      ...botFileError(fileErrorState({ status: j.status, onHold: j.onHold, lastError: j.events[0] })),
       fileCheck: j.status === "RECEIVED" ? ((j.fileCheck as { verdict?: BotJob["fileCheck"] } | null)?.verdict ?? null) : null,
       pickupBranch: j.pickupBranch,
       cancelBlocked: cancelBlockedFor(j.status, j.sector.code, contacts)?.text ?? null,

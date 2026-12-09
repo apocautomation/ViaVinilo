@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
-import { DEFAULT_NOTIFICATION_PREFS, normalizePhone, notificationPrefsSchema } from "@viavinilo/contracts";
+import { DEFAULT_NOTIFICATION_PREFS, customerSearchText, normalizePhone, notificationPrefsSchema, type SenderIdentity } from "@viavinilo/contracts";
 import { CUSTOMER_TOKEN_KIND } from "../auth/decorators";
 import { temporaryPasswordExpired } from "./temporary-password";
 import { appPasswordData, verifyPassword } from "../auth/password";
@@ -74,11 +74,28 @@ export class AppAuthService {
       firstName: c.firstName,
       lastName: c.lastName,
       businessName: c.businessName,
+      noBusinessName: c.noBusinessName,
       emails: c.emails,
       phones: c.phones,
       notificationPrefs: prefs.success ? prefs.data : DEFAULT_NOTIFICATION_PREFS,
       mustChangePassword: c.appPasswordTemporary,
     };
+  }
+
+  /**
+   * D-167: el cliente completa su nombre y su empresa o marca antes de enviar un trabajo. Queda en la
+   * auditoría con lo que tenía antes, porque el taller lo usa para reconocerlo.
+   */
+  async updateIdentity(customerId: string, input: SenderIdentity) {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.customer.findUniqueOrThrow({
+        where: { id: customerId },
+        select: { firstName: true, lastName: true, businessName: true, noBusinessName: true },
+      });
+      await tx.customer.update({ where: { id: customerId }, data: { ...input, searchText: customerSearchText(input) } });
+      await tx.auditLog.create({ data: { entity: "Customer", entityId: customerId, action: "app_identity", before, after: input } });
+    });
+    return this.me(customerId);
   }
 
   /**

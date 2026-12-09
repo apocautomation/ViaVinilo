@@ -453,3 +453,42 @@ describe("alta desde la app con clave temporal (D-136, D-137)", () => {
     expect(await prisma.outboundEmail.count({ where: { customerId: c.id, kind: "approval-password" } })).toBe(0);
   });
 });
+
+describe("D-167: nombre y empresa o marca al enviar un trabajo", () => {
+  const tokenFor = async (customerId: string) => {
+    const { JwtService } = await import("@nestjs/jwt");
+    return app.get(JwtService).signAsync({ sub: customerId, kind: "customer" });
+  };
+  const patch = (token: string, body: object) => http().patch("/app/me/identity").set("Authorization", `Bearer ${token}`).send(body);
+
+  it("D-167: guarda nombre y marca en la ficha, los deja buscables y queda en la auditoría", async () => {
+    const c = await createCustomer(8);
+    const token = await tokenFor(c.id);
+    const res = await patch(token, { firstName: "Lucía", lastName: "Torres", businessName: "Taller Norte", noBusinessName: false });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ firstName: "Lucía", lastName: "Torres", businessName: "Taller Norte", noBusinessName: false });
+    expect((await prisma.customer.findUniqueOrThrow({ where: { id: c.id } })).searchText).toBe("lucia torres");
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { entityId: c.id, action: "app_identity" } });
+    expect(log.before).toMatchObject({ firstName: "Ana", businessName: null });
+  });
+
+  it("D-167: «No tengo» borra la marca; sin marca ni «No tengo» no se guarda", async () => {
+    const c = await createCustomer(9);
+    const token = await tokenFor(c.id);
+    expect((await patch(token, { firstName: "Ana", lastName: "Paz", businessName: "", noBusinessName: false })).status).toBe(400);
+    const res = await patch(token, { firstName: "Ana", lastName: "Paz", businessName: "Algo", noBusinessName: true });
+    expect(res.body).toMatchObject({ businessName: null, noBusinessName: true });
+  });
+
+  it("D-167: si el asesor le carga la marca en el ERP, deja de figurar como «No tengo»", async () => {
+    const c = await createCustomer(6);
+    await prisma.customer.update({ where: { id: c.id }, data: { noBusinessName: true } });
+    const res = await http().patch(`/customers/${c.id}`).set("Authorization", `Bearer ${staffToken}`).send({ businessName: "Taller Norte" });
+    expect(res.status).toBe(200);
+    expect(await prisma.customer.findUniqueOrThrow({ where: { id: c.id } })).toMatchObject({ businessName: "Taller Norte", noBusinessName: false });
+  });
+
+  it("D-167: sin sesión de cliente no se puede cambiar", async () => {
+    expect((await http().patch("/app/me/identity").send({ firstName: "A", lastName: "B", businessName: "", noBusinessName: true })).status).toBe(401);
+  });
+});

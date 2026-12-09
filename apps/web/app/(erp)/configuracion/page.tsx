@@ -47,6 +47,8 @@ interface Machine {
 interface Reason {
   id: string;
   label: string;
+  /** D-166: no es un problema del archivo: el pedido queda en espera. */
+  onHold: boolean;
   active: boolean;
 }
 
@@ -169,6 +171,7 @@ export default function ConfiguracionPage() {
   const [machineName, setMachineName] = useState("");
   const [machineSectors, setMachineSectors] = useState<string[]>([]);
   const [reasonLabel, setReasonLabel] = useState("");
+  const [reasonHold, setReasonHold] = useState(false);
 
   useEffect(() => {
     // La campanita trae directo a los tiempos de los avisos.
@@ -398,12 +401,15 @@ export default function ConfiguracionPage() {
             style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}
             onSubmit={(e) => {
               e.preventDefault();
-              void run(() => api("/admin/error-reasons", { method: "POST", body: JSON.stringify({ label: reasonLabel }) }), "Motivo agregado.").then(() => setReasonLabel(""));
+              void run(() => api("/admin/error-reasons", { method: "POST", body: JSON.stringify({ label: reasonLabel, onHold: reasonHold }) }), "Motivo agregado.").then(() => setReasonLabel(""));
             }}
           >
             <label className="field" style={{ flex: 1, minWidth: 260 }}>
               Nuevo motivo (el cliente lo lee en el aviso)
               <input value={reasonLabel} onChange={(e) => setReasonLabel(e.target.value)} placeholder="Ej.: Falta el fondo transparente" required minLength={3} />
+            </label>
+            <label className="check" title="Para cosas como esperar la tela del cliente: el aviso dice que el pedido quedó en espera y no le pide otro archivo">
+              <input type="checkbox" checked={reasonHold} onChange={(e) => setReasonHold(e.target.checked)} /> No es del archivo: el pedido queda en espera
             </label>
             <button className="btn btn-primary" disabled={reasonLabel.trim().length < 3}>
               <Plus size={16} aria-hidden /> Agregar
@@ -416,9 +422,15 @@ export default function ConfiguracionPage() {
                   <tr key={r.id}>
                     <td className="cell-title">{r.label}</td>
                     <td>
+                      <Badge tone={r.onHold ? "info" : "neutral"}>{r.onHold ? "En espera" : "Problema del archivo"}</Badge>
+                    </td>
+                    <td>
                       <Badge tone={r.active ? "ok" : "neutral"}>{r.active ? "Activo" : "Desactivado"}</Badge>
                     </td>
                     <td className="row-actions">
+                      <button className="btn btn-ghost" onClick={() => void run(() => api(`/admin/error-reasons/${r.id}`, { method: "PATCH", body: JSON.stringify({ onHold: !r.onHold }) }))}>
+                        {r.onHold ? "Pasar a problema del archivo" : "Pasar a en espera"}
+                      </button>
                       <button className="btn btn-ghost" onClick={() => void run(() => api(`/admin/error-reasons/${r.id}`, { method: "PATCH", body: JSON.stringify({ active: !r.active }) }))}>
                         {r.active ? "Desactivar" : "Activar"}
                       </button>

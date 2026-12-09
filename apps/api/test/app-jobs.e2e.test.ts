@@ -150,6 +150,15 @@ describe("pedidos del cliente en la app (D-069)", () => {
     expect(o.error).toBe("Baja resolución");
   });
 
+  it("D-166: un pedido en espera no le muestra un error del archivo, sino el motivo de la espera", async () => {
+    const reason = await prisma.fileErrorReason.create({ data: { code: "D166_TELA", label: "Esperando tela del cliente", onHold: true, sortOrder: 2 } });
+    const job = await prisma.jobOrder.create({
+      data: { customerId: betoId, sectorId, status: "FILE_ERROR", onHold: true, source: "EMAIL", events: { create: [{ fromStatus: "RECEIVED", toStatus: "FILE_ERROR", reasonId: reason.id }] } },
+    });
+    const o = (await get("beto", `/app/jobs/${job.number}`)).body;
+    expect(o).toMatchObject({ status: "FILE_ERROR", error: null, onHold: "Esperando tela del cliente" });
+  });
+
   it("D-069: con el alta pendiente, el cliente ve su pedido como recibido", async () => {
     const job = await prisma.jobOrder.create({ data: { customerId: betoId, sectorId, status: "PENDING_SIGNUP", source: "EMAIL" } });
     expect((await get("beto", `/app/jobs/${job.number}`)).body.status).toBe("RECEIVED");

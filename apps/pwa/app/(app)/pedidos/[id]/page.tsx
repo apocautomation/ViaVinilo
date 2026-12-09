@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AlertTriangle, Check, FileText, MessageCircle, PackageCheck, Pencil, RotateCcw, Upload, X } from "lucide-react";
+import { AlertTriangle, Check, Clock, FileText, MessageCircle, PackageCheck, Pencil, RotateCcw, Upload, X } from "lucide-react";
 import { AppBar, StatusPill } from "../../../components";
 import { JOB_STATUS_LABELS, jobMeters, URGENT_TAG, type AppJobStatus, type AppOrder } from "@viavinilo/contracts";
 import { ars, formatWhen } from "../../../data";
@@ -102,6 +102,8 @@ export default function PedidoPage() {
   }
 
   const error = o.status === "FILE_ERROR";
+  /** D-166: en "Archivo con error" pero por algo que no es del archivo: no se le pide reenviarlo. */
+  const hold = error && o.onHold !== null;
   const pos = o.steps.indexOf(o.status);
   const when = (s: AppJobStatus) => {
     const at = o.history.find((h) => h.status === s)?.at;
@@ -125,7 +127,16 @@ export default function PedidoPage() {
           <span className="muted">{o.desc}</span>
         </section>
 
-        {error && (
+        {hold && (
+          <div className="alert alert-info">
+            <Clock size={18} />
+            <span>
+              <strong>Tu pedido está en espera:</strong> {o.onHold}. Si tenés dudas, escribinos por el chat.
+            </span>
+          </div>
+        )}
+
+        {error && !hold && (
           <section className="card card-pad" style={{ display: "grid", gap: 12 }}>
             <div className="alert alert-bad">
               <AlertTriangle size={18} />
@@ -269,8 +280,10 @@ export default function PedidoPage() {
                   <X size={15} />
                 </span>
                 <span className="tl-text">
-                  <strong>{JOB_STATUS_LABELS.FILE_ERROR}</strong>
-                  <span>{when("FILE_ERROR")} · esperando que lo reenvíes</span>
+                  <strong>{hold ? "En espera" : JOB_STATUS_LABELS.FILE_ERROR}</strong>
+                  <span>
+                    {when("FILE_ERROR")} · {hold ? o.onHold : "esperando que lo reenvíes"}
+                  </span>
                 </span>
               </li>
             </>

@@ -167,6 +167,7 @@ export function jobLine(j: BotJob): string {
   }
   const clip = `con el clip 📎 de este chat, eligiendo el pedido ${j.label}`;
   const names = j.files?.length ? ` (${j.files.slice(0, 2).join(", ")}${j.files.length > 2 ? ` y ${j.files.length - 2} más` : ""})` : "";
+  if (j.onHold) return `${base}: está en espera: ${j.onHold}`;
   if (j.status === "Archivo con error") {
     return `${base}: el archivo tiene un problema${j.fileIssue ? `: ${j.fileIssue}` : ""}. Mandalo corregido ${clip}`;
   }

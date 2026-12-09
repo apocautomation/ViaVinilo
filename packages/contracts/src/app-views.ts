@@ -42,7 +42,10 @@ export interface AppOrder {
   canAddFile: boolean;
   /** Está cancelado y se puede volver a pedir. */
   canReorder: boolean;
+  /** Qué corregir del archivo; null si no está en "Archivo con error" o si está en espera. */
   error: string | null;
+  /** D-166: está en espera por algo que no es del archivo (la tela del cliente): el motivo. */
+  onHold: string | null;
   files: { name: string; size: string; available: boolean }[];
   history: { status: AppJobStatus; at: string }[];
   channel: "App" | "Mail" | "Mostrador";
@@ -57,6 +60,8 @@ export interface AppCustomer {
   firstName: string | null;
   lastName: string | null;
   businessName: string | null;
+  /** D-167: dijo que no tiene empresa ni marca. */
+  noBusinessName: boolean;
   emails: { email: string; isPrimary: boolean }[];
   phones: { phone: string; isPrimary: boolean }[];
   notificationPrefs: NotificationPrefs;

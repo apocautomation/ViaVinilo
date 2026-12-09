@@ -2,6 +2,7 @@ import { BRANCHES, PAYMENTS } from "./help-content";
 import { formatJobNumber } from "./job-number";
 import { defaultPickupBranch } from "./pickup";
 import type { FileCheckNoticeKind } from "./file-check-notices";
+import type { FileErrorState } from "./file-error";
 
 /**
  * Textos de los avisos automáticos al cliente: los de estado (D-060) y los del control del archivo
@@ -66,7 +67,8 @@ const withDetail = (detail: string | null | undefined) => (detail ? `: ${detail.
 export function noticeText(
   status: NoticeStatus,
   job: NoticeJob,
-  opts: { firstName: string | null; reason?: string | null; resent?: boolean },
+  /** `fileError`: por qué está en "Archivo con error" (D-166); se usa solo en ese paso. */
+  opts: { firstName: string | null; fileError?: FileErrorState | null; resent?: boolean },
 ): { subject: string; text: string } {
   const label = formatJobNumber(job.number);
   const what = shortDescription(job.description);
@@ -75,9 +77,15 @@ export function noticeText(
     case "RECEIVED":
       return receivedNoticeText([job], opts);
     case "FILE_ERROR":
+      if (opts.fileError?.kind === "hold") {
+        return {
+          subject: `Tu pedido está en espera · ${label}`,
+          text: `${hi} El pedido ${label}${what} quedó en espera${withDetail(opts.fileError.reason)}. Si tenés dudas, escribinos por el chat de la app.`,
+        };
+      }
       return {
         subject: `Hay que corregir el archivo · ${label}`,
-        text: `${hi} El archivo del pedido ${label}${what} tiene un problema${withDetail(opts.reason)}. ${fixFile(job.sector.name)}`,
+        text: `${hi} El archivo del pedido ${label}${what} tiene un problema${withDetail(opts.fileError?.detail)}. ${fixFile(job.sector.name)}`,
       };
     case "QUOTED": {
       const price = job.quotedAmount ? ars.format(Number(job.quotedAmount)) : null;

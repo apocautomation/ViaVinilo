@@ -61,3 +61,20 @@ describe("mensaje al controlar el archivo (D-141)", () => {
     expect(next.channels).toEqual({ ok: "app", review: "both", error: "mail" });
   });
 });
+
+describe("D-166: motivos que no son del archivo", () => {
+  const quoted = { ...job, quotedAmount: null, depositRequired: false, depositAmount: null };
+
+  it("D-166: un motivo del archivo le pide que lo mande corregido", () => {
+    const { subject, text } = noticeText("FILE_ERROR", quoted, { firstName: "Ana", fileError: { kind: "file", detail: "Resolución baja" } });
+    expect(subject).toBe("Hay que corregir el archivo · VV-000031");
+    expect(text).toContain("tiene un problema: Resolución baja");
+  });
+
+  it("D-166: un motivo que no es del archivo dice que el pedido quedó en espera, sin pedir otro archivo", () => {
+    const { subject, text } = noticeText("FILE_ERROR", quoted, { firstName: "Ana", fileError: { kind: "hold", reason: "Esperando tela del cliente" } });
+    expect(subject).toBe("Tu pedido está en espera · VV-000031");
+    expect(text).toContain("quedó en espera: Esperando tela del cliente");
+    expect(text).not.toContain("corregido");
+  });
+});

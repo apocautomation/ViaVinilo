@@ -86,9 +86,13 @@ export const updateMachineSchema = z
   .partial()
   .refine((v) => Object.keys(v).length > 0, "No hay cambios para guardar");
 
-export const errorReasonSchema = z.object({ label: z.string().trim().min(3, "Escribí el motivo").max(80) });
+/** D-166: `onHold` para un motivo que no es del archivo (esperar la tela del cliente): el pedido queda en espera. */
+export const errorReasonSchema = z.object({
+  label: z.string().trim().min(3, "Escribí el motivo").max(80),
+  onHold: z.boolean().default(false),
+});
 export const updateErrorReasonSchema = z
-  .object({ label: z.string().trim().min(3).max(80), active: z.boolean() })
+  .object({ label: z.string().trim().min(3).max(80), active: z.boolean(), onHold: z.boolean() })
   .partial()
   .refine((v) => Object.keys(v).length > 0, "No hay cambios para guardar");
 

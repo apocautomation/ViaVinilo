@@ -253,4 +253,11 @@ describe("respuestas que la IA contestaba mal (D-066)", () => {
     expect(jobLine({ ...j, status: "Impreso" })).toBe("VV-000108 (DTF Textil): Impreso. Todavía no está listo para retirar");
     expect(jobLine({ ...j, status: "Entregado" })).toBe("VV-000108 (DTF Textil): ya lo entregamos");
   });
+
+  it("D-166: un pedido en espera por la tela no le pide al cliente que corrija el archivo", () => {
+    const j = { label: "VV-000108", sector: "Calandrado", description: null, quotedAmount: null, depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date() };
+    const line = jobLine({ ...j, status: "Archivo con error", onHold: "Esperando tela del cliente" });
+    expect(line).toBe("VV-000108 (Calandrado): está en espera: Esperando tela del cliente");
+    expect(jobLine({ ...j, status: "Archivo con error", fileIssue: "Resolución baja" })).toMatch(/Mandalo corregido/);
+  });
 });

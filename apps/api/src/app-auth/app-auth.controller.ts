@@ -1,6 +1,6 @@
-import { Controller, Get, HttpCode, Post, UseGuards } from "@nestjs/common";
+import { Controller, Get, HttpCode, Patch, Post, UseGuards } from "@nestjs/common";
 import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
-import { completeActivationSchema, customerLoginSchema, requestActivationSchema, setAppPasswordSchema, signupRequestSchema, type SignupRequest } from "@viavinilo/contracts";
+import { completeActivationSchema, customerLoginSchema, requestActivationSchema, senderIdentitySchema, setAppPasswordSchema, signupRequestSchema, type SenderIdentity, type SignupRequest } from "@viavinilo/contracts";
 import type { z } from "zod";
 import { CurrentCustomer, CustomerAuth, Public, type AuthCustomer } from "../auth/decorators";
 import { ZodBody } from "../common/zod";
@@ -73,5 +73,12 @@ export class AppAuthController {
   @Get("me")
   me(@CurrentCustomer() customer: AuthCustomer) {
     return this.auth.me(customer.id);
+  }
+
+  /** D-167: nombre y empresa o marca, que pide el formulario de "Enviar trabajo" si faltan. */
+  @CustomerAuth()
+  @Patch("me/identity")
+  updateIdentity(@CurrentCustomer() customer: AuthCustomer, @ZodBody(senderIdentitySchema) body: SenderIdentity) {
+    return this.auth.updateIdentity(customer.id, body);
   }
 }
