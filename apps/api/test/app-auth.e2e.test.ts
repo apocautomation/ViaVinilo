@@ -467,7 +467,7 @@ describe("D-167: nombre y empresa o marca al enviar un trabajo", () => {
     const res = await patch(token, { firstName: "Lucía", lastName: "Torres", businessName: "Taller Norte", noBusinessName: false });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ firstName: "Lucía", lastName: "Torres", businessName: "Taller Norte", noBusinessName: false });
-    expect((await prisma.customer.findUniqueOrThrow({ where: { id: c.id } })).searchText).toBe("jesus geron");
+    expect((await prisma.customer.findUniqueOrThrow({ where: { id: c.id } })).searchText).toBe("lucia torres");
     const log = await prisma.auditLog.findFirstOrThrow({ where: { entityId: c.id, action: "app_identity" } });
     expect(log.before).toMatchObject({ firstName: "Ana", businessName: null });
   });
