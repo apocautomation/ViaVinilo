@@ -40,13 +40,18 @@ export interface BoardCard {
   /** D-109: "SET-000002" (código de la opción + número); sin opción, igual al VV-. */
   code: string;
   status: JobStatus;
-  customer: { id: string; number: number; name: string | null };
+  /** D-167: `business` es la empresa o marca; el taller la ve junto al nombre de la persona. */
+  customer: { id: string; number: number; name: string | null; business: string | null };
   description: string | null;
   measure: string | null;
   quotedAmount: string | null;
   depositRequired: boolean;
   depositAmount: string | null;
   depositPaidAt: string | null;
+  /** D-166: en "Archivo con error", el motivo elegido; null en los demás pasos. */
+  errorReason: string | null;
+  /** D-166: opción de DTF Textil que no es Normal: la tarjeta va con fondo verde. */
+  specialEffect: boolean;
   /** D-132: comprobante de pago para revisar (el chat del cliente está "Comprobante recibido"). */
   receiptAt: string | null;
   estimatedReadyAt: string | null;

@@ -121,6 +121,13 @@ const UV_RIGID_SHEETS: Row[] = [
   sheet("FOAM5", "Foam board", "5"),
 ];
 
+/** D-166: en DTF Textil la opción Normal es la común; las demás (glitter, dorado, fotoluminiscente…) son efectos especiales. */
+const DTF_NORMAL = "NOR";
+
+/** D-166: la tarjeta de un efecto especial de DTF Textil va con fondo verde, para distinguirla. */
+export const isSpecialEffect = (sectorCode: string, variantCode: string | null | undefined): boolean =>
+  sectorCode === "DTF" && !!variantCode && variantCode !== DTF_NORMAL;
+
 /**
  * Catálogo que pasó Ricardo el 25/11 en los Excel "DETALLE …" (D-108): nombre, ancho, ancho útil y código
  * SKU de Tango, sin precios (se cotiza a mano por ahora). Los códigos cortos los propuse yo a partir del

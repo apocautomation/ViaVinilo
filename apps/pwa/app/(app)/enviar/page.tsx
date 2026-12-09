@@ -17,6 +17,7 @@ import {
   useUpload,
   useUrgencyAvailability,
 } from "../../upload-parts";
+import { SenderFields, useSenderIdentity } from "../../sender-identity";
 import { VariantPicker, type Variant } from "../../variant-picker";
 
 const INITIAL_MEASURE: MeasureDraft = { width: "", height: "", unit: "cm", copies: "1" };
@@ -42,17 +43,20 @@ export default function EnviarPage() {
   const { progress, error, send: sendFile } = useUpload<{ job: { label: string } }>();
   const [sent, setSent] = useState<string | null>(null);
   const extra = useExtraBoards();
+  /** D-167: nombre y empresa o marca; sin eso no se envía. */
+  const sender = useSenderIdentity();
 
   const service = help.SERVICES.find((s) => s.id === serviceId);
   const sectorCode = sectorCodeFor(serviceId, extra);
   const { availability, refresh: refreshUrgency } = useUrgencyAvailability(sectorCode);
   const branch = pickup ?? (sectorCode ? defaultPickupBranch(sectorCode) : null);
   const { widthCm, heightCm, measureOk, copiesOk, meters } = parseMeasureInputs(measure);
-  const ready = !!sectorCode && variantOk && measureOk && copiesOk && !!branch && !!file && progress === null;
+  const ready = sender.ok && !!sectorCode && variantOk && measureOk && copiesOk && !!branch && !!file && progress === null;
 
   async function send(e: FormEvent) {
     e.preventDefault();
     if (!ready || !file || !sectorCode || !branch) return;
+    if (!(await sender.save())) return;
     const form = new FormData();
     form.append("sector", sectorCode);
     form.append("pickupBranch", branch);
@@ -112,6 +116,9 @@ export default function EnviarPage() {
       <AppBar title="Enviar trabajo" />
       <main className="screen help">
         <form className="card card-pad compose" onSubmit={send} aria-label="Enviar un trabajo">
+          <h2 className="section-title">¿Quién lo envía?</h2>
+          <SenderFields sender={sender} />
+
           <h2 className="section-title">1 · ¿Qué servicio?</h2>
           <ServiceChoices value={serviceId} onChange={setServiceId} extra={extra} />
           {service && (
@@ -166,6 +173,7 @@ export default function EnviarPage() {
             <p className="muted compose-missing">
               Para enviar falta:{" "}
               {[
+                !sender.ok && "tu nombre y tu empresa o marca",
                 !sectorCode && "el servicio",
                 !variantOk && "la opción de impresión",
                 !measureOk && "las medidas",

@@ -59,6 +59,13 @@ export interface CardContext {
   onDragEnd: () => void;
 }
 
+/** D-166: urgente en rojo; un efecto especial de DTF Textil en verde. Urgente gana si es las dos cosas. */
+const highlight = (card: BoardCard) => (card.urgent ? "urgent" : card.specialEffect ? "effect" : undefined);
+
+/** D-167: la persona y su empresa o marca, para que el taller sepa quién es. */
+const whoName = (card: BoardCard) =>
+  [card.customer.business, card.customer.name].filter(Boolean).join(" · ") || null;
+
 const depositAmount = (card: BoardCard) => (card.depositAmount ? ars.format(Number(card.depositAmount)) : "");
 const depositLabel = (card: BoardCard) =>
   `Esperando seña${card.depositAmount ? ` de ${depositAmount(card)}` : ""}`;
@@ -107,7 +114,7 @@ export function CardView({ card, compact, ctx }: { card: BoardCard; compact: boo
 function CompactCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
   const open = () => ctx.onIntent({ kind: "panel", mode: "view" });
   return (
-    <article className="card card-compact" data-destination={card.destination} {...dragProps(card, ctx)}>
+    <article className="card card-compact" data-destination={card.destination} data-highlight={highlight(card)} {...dragProps(card, ctx)}>
       {/* Es un div y no un botón para que la tarjeta se pueda arrastrar también en Firefox (D-086). */}
       <div
         role="button"
@@ -124,10 +131,11 @@ function CompactCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
           <Age card={card} now={ctx.now} />
         </span>
         <span className="row">
-          <span className="who-line">{card.customer.name ?? `Cliente N.º ${card.customer.number}`}</span>
+          <span className="who-line">{whoName(card) ?? `Cliente N.º ${card.customer.number}`}</span>
           <CompactMarks card={card} />
         </span>
         {card.description && <CompactDescription card={card} />}
+        {card.errorReason && <span className="error-reason">{card.errorReason}</span>}
         {card.receiptAt && <ReceiptLine />}
       </div>
       <NextButton
@@ -189,7 +197,7 @@ function FullCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
   const open = (mode: PanelMode) => ctx.onIntent({ kind: "panel", mode });
   const active = isOpenJob(card);
   return (
-    <article className="card" data-destination={card.destination} {...dragProps(card, ctx)}>
+    <article className="card" data-destination={card.destination} data-highlight={highlight(card)} {...dragProps(card, ctx)}>
       <header>
         <button type="button" className="num num-btn" onClick={() => open("view")} title="Abrir el pedido">
           <CardNumber card={card} />
@@ -198,6 +206,7 @@ function FullCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
       </header>
       <CardWho card={card} />
       {card.description && <div className="desc">{card.description}</div>}
+      {card.errorReason && <div className="error-reason">{card.errorReason}</div>}
       <StepsBar flow={ctx.flow} step={ctx.flow.indexOf(card.status)} />
       <CardChips card={card} grouped={ctx.grouped} />
       {active && !ctx.readOnly && (
@@ -238,10 +247,12 @@ function CardSideActions({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
 function CardWho({ card }: { card: BoardCard }) {
   return (
     <div className="who">
-      <span className="avatar avatar-sm">{initials(card.customer.name)}</span>
+      <span className="avatar avatar-sm">{initials(card.customer.business ?? card.customer.name)}</span>
       <span>
-        {card.customer.name ?? "Cliente sin nombre"}
-        <small>Cliente N.º {card.customer.number}</small>
+        {card.customer.business ?? card.customer.name ?? "Cliente sin nombre"}
+        <small>
+          {card.customer.business && card.customer.name ? `${card.customer.name} · ` : ""}Cliente N.º {card.customer.number}
+        </small>
       </span>
     </div>
   );

@@ -85,6 +85,8 @@ model Customer {
   isTrade            Boolean            @default(true)
   /// Empresa o marca con la que trabaja el cliente (D-038).
   businessName       String?
+  /// D-167: el cliente dijo al enviar un trabajo que no tiene empresa ni marca.
+  noBusinessName     Boolean            @default(false)
   /// Datos fiscales para facturar con ARCA (E3). Opcionales hasta la E3 (D-038).
   /// CUIT con 11 dígitos, sin guiones.
   cuit               String?            @unique
@@ -558,6 +560,9 @@ model FileErrorReason {
   id        String     @id @default(cuid())
   code      String     @unique
   label     String
+  /// D-166: false para un motivo que no es del archivo (por ejemplo, esperar la tela del cliente).
+  /// El aviso al cliente dice que el pedido quedó en espera, no que corrija el archivo.
+  fileProblem Boolean  @default(true)
   active    Boolean    @default(true)
   sortOrder Int        @default(0)
   events    JobEvent[]

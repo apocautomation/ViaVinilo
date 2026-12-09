@@ -1777,6 +1777,30 @@ table.data tfoot td {
   background: var(--dest-bg);
   border-color: color-mix(in srgb, var(--dest) 22%, var(--color-border));
 }
+/* D-166: urgente en rojo y efecto especial de DTF Textil en verde, por encima del color de la sucursal.
+   Tinte suave y borde marcado: el texto se sigue leyendo; la etiqueta de la sucursal mantiene su color. */
+.card[data-highlight="urgent"] {
+  background: color-mix(in srgb, var(--color-danger) 14%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-danger) 55%, var(--color-border));
+}
+.card[data-highlight="effect"] {
+  background: color-mix(in srgb, var(--color-success) 16%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--color-success) 55%, var(--color-border));
+}
+/* D-166: el motivo por el que el pedido está en "Archivo con error". */
+.error-reason {
+  justify-self: start;
+  max-width: 100%;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .chip.chip-destination,
 .service-tag.tag-destination {
   background: var(--dest);

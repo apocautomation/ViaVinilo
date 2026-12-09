@@ -15,7 +15,8 @@ export { ApiError };
 /** La sesión vencida la maneja SessionGate: acá no se redirige. */
 export const { api, upload, downloadFile, getToken, saveToken, clearToken } = createApiClient({ baseUrl: API_URL, tokenKey: "vv.app.token" });
 
-const SessionContext = createContext<{ me: AppCustomer; logout: () => void } | null>(null);
+/** `setMe`: después de que el cliente cambia sus datos (D-167), sin volver a pedir `/app/me`. */
+const SessionContext = createContext<{ me: AppCustomer; setMe: (me: AppCustomer) => void; logout: () => void } | null>(null);
 
 /** Datos del cliente con sesión iniciada. Solo dentro de las pantallas de (app). */
 export function useSession() {
@@ -70,5 +71,5 @@ export function SessionGate({ children }: { children: ReactNode }) {
     clearToken();
     router.replace("/ingresar");
   };
-  return <SessionContext.Provider value={{ me, logout }}>{children}</SessionContext.Provider>;
+  return <SessionContext.Provider value={{ me, setMe, logout }}>{children}</SessionContext.Provider>;
 }

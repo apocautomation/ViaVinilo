@@ -235,7 +235,7 @@ export async function processBotReplies(
       include: {
         sector: { select: { name: true, code: true } },
         // D-092: el motivo del último error de archivo, para decírselo al cliente.
-        events: { where: { toStatus: "FILE_ERROR" }, orderBy: { createdAt: "desc" }, take: 1, select: { note: true, reason: { select: { label: true } } } },
+        events: { where: { toStatus: "FILE_ERROR" }, orderBy: { createdAt: "desc" }, take: 1, select: { note: true, reason: { select: { label: true, fileProblem: true } } } },
         // D-094: para decir si el pedido tiene o no su archivo.
         files: { where: { deletedAt: null, purgedAt: null }, orderBy: { createdAt: "desc" }, select: { filename: true } },
       },
@@ -268,8 +268,10 @@ export async function processBotReplies(
       createdAt: j.createdAt,
       files: j.files.map((f) => f.filename),
       hasLinks: j.externalLinks.length > 0,
+      // D-166: un motivo que no es del archivo (esperar la tela del cliente): el pedido está en espera.
+      onHold: j.status === "FILE_ERROR" && j.events[0]?.reason?.fileProblem === false ? j.events[0].reason.label : null,
       fileIssue:
-        j.status === "FILE_ERROR"
+        j.status === "FILE_ERROR" && j.events[0]?.reason?.fileProblem !== false
           ? [j.events[0]?.reason?.label, j.events[0]?.note?.replace(/^Control automático: /, "")]
               .filter(Boolean)
               .join(". ")

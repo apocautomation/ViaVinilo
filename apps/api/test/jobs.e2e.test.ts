@@ -73,7 +73,7 @@ beforeAll(async () => {
       data: { name: m.name, sectors: { create: m.sectors.map((c) => ({ sectorId: sectors[c]!.id })) } },
     });
   }
-  await prisma.fileErrorReason.createMany({ data: FILE_ERROR_REASONS });
+  await prisma.fileErrorReason.createMany({ data: FILE_ERROR_REASONS, skipDuplicates: true });
   reasonId = (await prisma.fileErrorReason.findUniqueOrThrow({ where: { code: "LOW_RESOLUTION" } })).id;
 
   const owner = await prisma.user.create({ data: { email: "duenio@vv.test", name: "Dueño", roles: ["OWNER"] } });
@@ -1143,5 +1143,42 @@ describe("listado de pedidos del ERP (Ventas → Pedidos)", () => {
     expect((await http("owner").get("/jobs?tab=ACTIVE&search=a")).status).toBe(200);
     const mixed = await http("owner").get(`/jobs?tab=ALL&search=VV-${String(job.number).padStart(6, "0")}`);
     expect(mixed.body.items.map((j: { id: string }) => j.id)).toContain(job.id);
+  });
+});
+
+describe("D-166: la tarjeta muestra el motivo del error y los efectos especiales", () => {
+  const cardOf = async (sector: string, id: string) => {
+    const res = await http("owner").get(`/jobs/board?sector=${sector}`);
+    return res.body.columns.flatMap((c: { cards: { id: string }[] }) => c.cards).find((c: { id: string }) => c.id === id);
+  };
+
+  it("D-166: en «Archivo con error» se ve el último motivo elegido, también en el detalle", async () => {
+    const job = await newJob("DTF");
+    await http("production").post(`/jobs/${job.id}/transition`, { to: "FILE_ERROR", reasonId });
+    await http("production").post(`/jobs/${job.id}/transition`, { to: "RECEIVED" });
+    const waiting = await prisma.fileErrorReason.create({ data: { code: "D166_WAIT", label: "Esperando tela del cliente", fileProblem: false } });
+    await http("production").post(`/jobs/${job.id}/transition`, { to: "FILE_ERROR", reasonId: waiting.id });
+    expect((await cardOf("DTF", job.id)).errorReason).toBe("Esperando tela del cliente");
+    expect((await http("production").get(`/jobs/${job.id}`)).body.errorReason).toBe("Esperando tela del cliente");
+    await http("production").post(`/jobs/${job.id}/transition`, { to: "RECEIVED" });
+    expect((await cardOf("DTF", job.id)).errorReason).toBeNull();
+  });
+
+  it("D-166: una opción de DTF Textil que no es Normal marca la tarjeta como efecto especial", async () => {
+    const normal = await prisma.sectorVariant.upsert({ where: { sectorId_code: { sectorId: sectors.DTF!.id, code: "NOR" } }, update: {}, create: { sectorId: sectors.DTF!.id, code: "NOR", name: "Normal" } });
+    const dorado = await prisma.sectorVariant.upsert({ where: { sectorId_code: { sectorId: sectors.DTF!.id, code: "DOR" } }, update: {}, create: { sectorId: sectors.DTF!.id, code: "DOR", name: "Dorado" } });
+    const a = await newJob("DTF");
+    const b = await newJob("DTF");
+    await prisma.jobOrder.update({ where: { id: a.id }, data: { variantId: dorado.id } });
+    await prisma.jobOrder.update({ where: { id: b.id }, data: { variantId: normal.id } });
+    expect((await cardOf("DTF", a.id)).specialEffect).toBe(true);
+    expect((await cardOf("DTF", b.id)).specialEffect).toBe(false);
+  });
+
+  it("D-167: la tarjeta trae la empresa o marca del cliente", async () => {
+    const job = await newJob("DTF");
+    await prisma.customer.update({ where: { id: customerId }, data: { businessName: "Corazón Textil" } });
+    expect((await cardOf("DTF", job.id)).customer).toMatchObject({ business: "Corazón Textil" });
+    await prisma.customer.update({ where: { id: customerId }, data: { businessName: null } });
   });
 });

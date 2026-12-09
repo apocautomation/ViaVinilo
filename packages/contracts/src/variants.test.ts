@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SECTOR_VARIANTS, createVariantSchema, detectVariant } from "./variants";
+import { DEFAULT_SECTOR_VARIANTS, createVariantSchema, detectVariant, isSpecialEffect } from "./variants";
 
 const withIds = (list: { code: string; name: string }[] = []) => list.map((v) => ({ ...v, id: v.code }));
 const dtf = withIds(DEFAULT_SECTOR_VARIANTS.DTF);
@@ -98,5 +98,19 @@ describe("opciones de impresión por tablero (D-095, D-108)", () => {
     expect(detectVariant("ideas zaun 300 x 155 jersey set", telas)).toBe("SET");
     expect(detectVariant("calandrado sobre tropical", telas)).toBe("TROP");
     expect(detectVariant("tropical y lycra", telas)).toBeNull();
+  });
+});
+
+describe("D-166: efectos especiales de DTF Textil", () => {
+  it("D-166: toda opción de DTF Textil que no es Normal es un efecto especial", () => {
+    expect(isSpecialEffect("DTF", "GLI")).toBe(true);
+    expect(isSpecialEffect("DTF", "FOTO")).toBe(true);
+    expect(isSpecialEffect("DTF", "NOR")).toBe(false);
+  });
+
+  it("D-166: sin opción, o en otro tablero, no es un efecto especial", () => {
+    expect(isSpecialEffect("DTF", null)).toBe(false);
+    expect(isSpecialEffect("CALANDRADO", "SET")).toBe(false);
+    expect(isSpecialEffect("DTF_UV", "UVN")).toBe(false);
   });
 });

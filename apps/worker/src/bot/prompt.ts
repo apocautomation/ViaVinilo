@@ -27,6 +27,8 @@ export interface BotJob {
   hasLinks?: boolean;
   /** Por qué está en "Archivo con error" (D-092): motivo y detalle del control. */
   fileIssue?: string | null;
+  /** D-166: está en "Archivo con error" por algo que no es del archivo (esperar la tela del cliente). */
+  onHold?: string | null;
   /** Resultado del control automático del archivo mientras está en "Archivo recibido" (D-092). */
   fileCheck?: "ok" | "review" | "error" | "unknown" | null;
   /** D-119: por qué ya no se puede cancelar (texto para el cliente); null si se puede. Sin el dato, el bot no afirma nada. */
@@ -104,6 +106,7 @@ function customerBlock(c: BotContext): string {
             `- ${j.label} · ${j.sector} · estado: ${j.status}`,
             j.description ? ` · "${j.description}"` : "",
             j.fileIssue ? ` · problema del archivo: ${j.fileIssue}` : "",
+            j.onHold ? ` · en espera: ${j.onHold} (no es un problema del archivo)` : "",
             j.quotedAmount ? ` · precio ${ars.format(Number(j.quotedAmount))}` : " · sin cotizar",
             j.depositRequired ? (j.depositPaid ? " · seña pagada" : " · seña pendiente") : "",
             j.estimatedReadyAt ? ` · listo para ${when(j.estimatedReadyAt)}` : "",

@@ -230,3 +230,30 @@ export const signupRequestSchema = z.object({
 export type SignupRequest = z.output<typeof signupRequestSchema>;
 /** Lo que escribe el cliente en el formulario, antes de normalizarlo. */
 export type SignupForm = Record<keyof z.input<typeof signupRequestSchema>, string>;
+
+/**
+ * D-167: el taller no sabía quién era "Corazón Textil" ni de qué marca era "Ana Paz". Para enviar un
+ * trabajo desde la app el cliente tiene que dar su nombre y su empresa o marca, o decir que no tiene.
+ * Se guarda en su ficha: la próxima vez ya está.
+ */
+export const senderIdentitySchema = z
+  .object({
+    firstName: nameSchema,
+    lastName: nameSchema,
+    businessName: z.string().trim().max(120),
+    noBusinessName: z.boolean(),
+  })
+  .refine((v) => v.noBusinessName || v.businessName.length >= 2, {
+    message: "Poné tu empresa o marca, o marcá que no tenés",
+    path: ["businessName"],
+  })
+  .transform((v) => ({ ...v, businessName: v.noBusinessName ? null : v.businessName }));
+export type SenderIdentity = z.output<typeof senderIdentitySchema>;
+
+/** D-167: hay que pedirle los datos antes de enviar: le falta el nombre o no dijo nada de la marca. */
+export const needsSenderIdentity = (c: {
+  firstName: string | null;
+  lastName: string | null;
+  businessName: string | null;
+  noBusinessName: boolean;
+}): boolean => !c.firstName?.trim() || !c.lastName?.trim() || (!c.businessName && !c.noBusinessName);

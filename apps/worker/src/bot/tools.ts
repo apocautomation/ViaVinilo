@@ -105,6 +105,7 @@ export function buildToolKit(c: ToolContext): ToolKit {
     archivos: j.files === undefined ? "sin dato" : j.files.length ? j.files : "ninguno",
     link_sin_bajar: j.hasLinks && j.files !== undefined && j.files.length === 0 ? true : undefined,
     problema_del_archivo: j.fileIssue ?? undefined,
+    en_espera: j.onHold ?? undefined,
     control_del_archivo: j.fileCheck === "ok" ? "dio bien" : j.fileCheck === "review" ? "lo revisa el equipo: todavía no se sabe si está bien" : undefined,
     precio: j.quotedAmount ?? undefined,
     // D-099: dónde lo retira. D-101: solo si está listo; si no, la IA decía "listo para retirar" de un pedido impreso.

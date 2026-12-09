@@ -79,7 +79,7 @@ const FILE_READY: Prisma.JobOrderWhereInput = {
 };
 
 const eventInclude = {
-  reason: { select: { label: true } },
+  reason: { select: { label: true, fileProblem: true } },
   job: {
     include: {
       sector: { select: { code: true, name: true } },
@@ -140,7 +140,7 @@ function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileChe
       depositAmount: job.depositAmount?.toString() ?? null,
       pickupBranch: job.pickupBranch,
     },
-    { firstName, reason, resent },
+    { firstName, reason, fileProblem: ev.reason?.fileProblem ?? true, resent },
   );
   return { kind: "status-notice", groupKey: null, job, render: () => text, coversAutoError: false, channels: BOTH };
 }

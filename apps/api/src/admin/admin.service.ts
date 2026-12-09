@@ -249,14 +249,14 @@ export class AdminService {
   // ───────────── Motivos de error ─────────────
 
   errorReasons() {
-    return this.prisma.fileErrorReason.findMany({ orderBy: [{ active: "desc" }, { sortOrder: "asc" }], select: { id: true, code: true, label: true, active: true } });
+    return this.prisma.fileErrorReason.findMany({ orderBy: [{ active: "desc" }, { sortOrder: "asc" }], select: { id: true, code: true, label: true, fileProblem: true, active: true } });
   }
 
-  async createErrorReason(label: string, actorId: string) {
+  async createErrorReason({ label, fileProblem }: { label: string; fileProblem: boolean }, actorId: string) {
     const last = await this.prisma.fileErrorReason.aggregate({ _max: { sortOrder: true } });
     try {
-      const r = await this.prisma.fileErrorReason.create({ data: { code: sectorCodeFromName(label), label, sortOrder: (last._max.sortOrder ?? 0) + 1 } });
-      await this.audit.log({ entity: "FileErrorReason", entityId: r.id, action: "create", userId: actorId, after: { label } });
+      const r = await this.prisma.fileErrorReason.create({ data: { code: sectorCodeFromName(label), label, fileProblem, sortOrder: (last._max.sortOrder ?? 0) + 1 } });
+      await this.audit.log({ entity: "FileErrorReason", entityId: r.id, action: "create", userId: actorId, after: { label, fileProblem } });
       return { id: r.id };
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") throw new ConflictException("Ese motivo ya existe");
@@ -264,11 +264,11 @@ export class AdminService {
     }
   }
 
-  async updateErrorReason(id: string, input: { label?: string; active?: boolean }, actorId: string) {
+  async updateErrorReason(id: string, input: { label?: string; active?: boolean; fileProblem?: boolean }, actorId: string) {
     const before = await this.prisma.fileErrorReason.findUnique({ where: { id } });
     if (!before) throw new NotFoundException("No encontramos ese motivo");
     const after = await this.prisma.fileErrorReason.update({ where: { id }, data: input });
-    await this.audit.log({ entity: "FileErrorReason", entityId: id, action: "update", userId: actorId, before: { label: before.label, active: before.active }, after: { label: after.label, active: after.active } });
+    await this.audit.log({ entity: "FileErrorReason", entityId: id, action: "update", userId: actorId, before: { label: before.label, active: before.active, fileProblem: before.fileProblem }, after: { label: after.label, active: after.active, fileProblem: after.fileProblem } });
     return { ok: true };
   }
 

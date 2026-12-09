@@ -57,6 +57,8 @@ export interface AppCustomer {
   firstName: string | null;
   lastName: string | null;
   businessName: string | null;
+  /** D-167: dijo que no tiene empresa ni marca. */
+  noBusinessName: boolean;
   emails: { email: string; isPrimary: boolean }[];
   phones: { phone: string; isPrimary: boolean }[];
   notificationPrefs: NotificationPrefs;

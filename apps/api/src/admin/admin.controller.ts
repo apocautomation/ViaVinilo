@@ -83,12 +83,12 @@ export class AdminController {
   }
 
   @Post("error-reasons")
-  createErrorReason(@ZodBody(errorReasonSchema) body: { label: string }, @CurrentUser() user: AuthUser) {
-    return this.admin.createErrorReason(body.label, user.id);
+  createErrorReason(@ZodBody(errorReasonSchema) body: { label: string; fileProblem: boolean }, @CurrentUser() user: AuthUser) {
+    return this.admin.createErrorReason(body, user.id);
   }
 
   @Patch("error-reasons/:id")
-  updateErrorReason(@Param("id") id: string, @ZodBody(updateErrorReasonSchema) body: { label?: string; active?: boolean }, @CurrentUser() user: AuthUser) {
+  updateErrorReason(@Param("id") id: string, @ZodBody(updateErrorReasonSchema) body: { label?: string; active?: boolean; fileProblem?: boolean }, @CurrentUser() user: AuthUser) {
     return this.admin.updateErrorReason(id, body, user.id);
   }
 

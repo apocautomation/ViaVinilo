@@ -66,7 +66,8 @@ const withDetail = (detail: string | null | undefined) => (detail ? `: ${detail.
 export function noticeText(
   status: NoticeStatus,
   job: NoticeJob,
-  opts: { firstName: string | null; reason?: string | null; resent?: boolean },
+  /** D-166: `fileProblem` en false si el motivo no es del archivo (esperar la tela del cliente). */
+  opts: { firstName: string | null; reason?: string | null; fileProblem?: boolean; resent?: boolean },
 ): { subject: string; text: string } {
   const label = formatJobNumber(job.number);
   const what = shortDescription(job.description);
@@ -75,6 +76,12 @@ export function noticeText(
     case "RECEIVED":
       return receivedNoticeText([job], opts);
     case "FILE_ERROR":
+      if (opts.fileProblem === false) {
+        return {
+          subject: `Tu pedido está en espera · ${label}`,
+          text: `${hi} El pedido ${label}${what} quedó en espera${withDetail(opts.reason)}. Si tenés dudas, escribinos por el chat de la app.`,
+        };
+      }
       return {
         subject: `Hay que corregir el archivo · ${label}`,
         text: `${hi} El archivo del pedido ${label}${what} tiene un problema${withDetail(opts.reason)}. ${fixFile(job.sector.name)}`,
