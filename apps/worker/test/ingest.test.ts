@@ -1070,8 +1070,8 @@ describe("cupo de urgencia por mail (D-151)", () => {
     expect(job.urgent).toBe(false);
     const [offer] = await offers();
     expect(offer).toMatchObject({ inReplyToUid: 77, fromAddress: "dtf@viavinilo.test" });
-    expect(offer.text).toContain(`VV-${String(job.number).padStart(6, "0")}`);
-    expect(offer.text).toContain("30%");
+    expect(offer?.text).toContain(`VV-${String(job.number).padStart(6, "0")}`);
+    expect(offer?.text).toContain("30%");
     // Otro pedido urgente del mismo cliente enseguida: no se le vuelve a preguntar.
     const again = await buildMail({ from: sender, to: "dtf@viavinilo.test", subject: "Otro, es urgente", text: "", messageId: nextId(), attachments: [fakePdf("otro.pdf")] });
     await ingestMail(deps(), dtf, again);
