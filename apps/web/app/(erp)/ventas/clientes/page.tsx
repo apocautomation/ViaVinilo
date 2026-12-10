@@ -80,7 +80,7 @@ export default function CustomersPage() {
               </button>
             ))}
           </div>
-          <SearchBox pushRight placeholder="Nombre, N.º de cliente, DNI, email o teléfono" value={search} onChange={setSearch} label="Buscar clientes" />
+          <SearchBox pushRight placeholder="Nombre, empresa, N.º de cliente, DNI, email o teléfono" value={search} onChange={setSearch} label="Buscar clientes" />
         </div>
 
         <div className="filters filters-sub">
