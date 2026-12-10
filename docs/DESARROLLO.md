@@ -2175,6 +2175,14 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Por mail, no por WhatsApp** (R-NOT-1). Sale aunque los avisos automáticos (D-060) estén apagados, porque responde algo que el cliente escribió.
 - **VV-004493**: no se cambió y no se le manda nada retroactivo.
 
+### D-181 · 10/12/2026 · Ricardo (vía Ezequiel) · buscar clientes por empresa
+- **Pedido** (WhatsApp, 10/12 15:51): «que en el buscador de clientes se pueda localizar con nombre (que ya lo hace) y también por empresa. Lo busco con empresa y no me sale el cliente».
+- **Qué se hizo**: el buscador de Clientes también busca en la marca (`businessName`) y la razón social (`legalName`):
+  - sin importar tildes ni mayúsculas;
+  - cada palabra puede estar en el nombre o en la empresa, así que «juan gráfica» encuentra a Juan de Gráfica Norte;
+  - el texto de ayuda del buscador ahora dice «Nombre, empresa, N.º de cliente, DNI, email o teléfono».
+- **Técnico**: columna `Customer.companySearchText`, con la empresa en minúsculas y sin tildes. La mantiene un trigger de Postgres, porque la empresa se guarda desde varios lados (ERP, app, mails, importación) y así no hay que acordarse de cada uno. La migración llena la columna para los clientes que ya existen. No se tocó `searchText`, que sigue siendo solo nombre y apellido (lo usa la detección de clientes repetidos, D-054).
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

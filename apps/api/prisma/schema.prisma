@@ -79,6 +79,8 @@ model Customer {
   /// Nombre y apellido sin tildes y en minúsculas, para buscar. Lo mantiene el servicio con
   /// customerSearchText() de @viavinilo/contracts; todo el que cree o edite clientes tiene que usarlo.
   searchText         String             @default("")
+  /// D-181: marca y razón social en minúsculas y sin tildes, para el buscador. La llena un trigger de la base.
+  companySearchText  String             @default("")
   /// Clave para identificar al cliente. Opcional mientras el alta está pendiente (D-014).
   dni                String?            @unique
   status             CustomerStatus     @default(PENDING)

@@ -219,6 +219,18 @@ describe("clientes", () => {
     }
   });
 
+  it("D-181: busca también por la empresa, con o sin tildes, sola o junto al nombre", async () => {
+    const { body: before } = await api("attention").get(`/customers/${customerId}`);
+    await api("attention").patch(`/customers/${customerId}`, { businessName: "Gráfica Norteña" });
+    for (const search of ["gráfica norteña", "GRAFICA", "nortena", "juan gráfica"]) {
+      const res = await api("production").get(`/customers?search=${encodeURIComponent(search)}`);
+      expect(res.body.items.map((i: { id: string }) => i.id)).toContain(customerId);
+    }
+    const none = await api("production").get(`/customers?search=${encodeURIComponent("gráfica sureña")}`);
+    expect(none.body.items.map((i: { id: string }) => i.id)).not.toContain(customerId);
+    await api("attention").patch(`/customers/${customerId}`, { businessName: before.businessName });
+  });
+
   it("agrega un segundo email y lo puede marcar como principal", async () => {
     const res = await api("attention").post(`/customers/${customerId}/emails`, {
       email: "Compras@Juan.com",

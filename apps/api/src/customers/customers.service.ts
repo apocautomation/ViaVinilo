@@ -142,10 +142,11 @@ export class CustomersService {
     if (gap === "NO_APP_PASSWORD") where.AND = [NO_OWN_PASSWORD];
 
     if (search) {
-      // Nombre y apellido: cada palabra tiene que aparecer, sin importar tildes ni el orden.
+      // Nombre, apellido y empresa (D-181): cada palabra tiene que aparecer en alguno, sin importar
+      // tildes, mayúsculas ni el orden.
       const terms = normalizeSearch(search).split(" ").filter(Boolean);
       const or: Prisma.CustomerWhereInput[] = [
-        { AND: terms.map((t) => ({ searchText: { contains: t } })) },
+        { AND: terms.map((t) => ({ OR: [{ searchText: { contains: t } }, { companySearchText: { contains: t } }] })) },
         { emails: { some: { email: { contains: search.trim().toLowerCase() } } } },
       ];
       const digits = search.replace(/\D/g, "");
