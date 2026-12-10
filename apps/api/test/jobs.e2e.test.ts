@@ -486,6 +486,15 @@ describe("la sucursal entrega los pedidos (D-164)", () => {
 describe("trabajos por cliente (D-084)", () => {
   type G = { customer: { id: string; name: string }; total: number; ready: number; boards: string[]; quotedTotal: string | null; jobs: { id: string; board: { code: string }; service: string | null; statusLabel: string }[] };
 
+  it("D-182: también encuentra al cliente por su empresa, en trabajos por cliente y en el tablero", async () => {
+    const c = await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Rubén", lastName: "Ibarra", searchText: "ruben ibarra", businessName: "Pampa Sportwear" } });
+    const job = await prisma.jobOrder.create({ data: { customerId: c.id, sectorId: sectors.DTF!.id, status: "RECEIVED", source: "EMAIL", sourceMessageId: `<bc-${++seq}@test>`, description: "Remeras" } });
+    const byCustomer = await http("owner").get(`/jobs/by-customer?search=${encodeURIComponent("pampa sportwear")}`);
+    expect(byCustomer.body.customers.map((g: G) => g.customer.id)).toEqual([c.id]);
+    const list = await http("owner").get(`/jobs?search=${encodeURIComponent("PAMPA")}`);
+    expect(list.body.items.map((j: { id: string }) => j.id)).toContain(job.id);
+  });
+
   it("D-084: junta los pedidos en curso de un cliente de todos los sectores, con el tablero y el sub-servicio de cada uno", async () => {
     const otro = await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Marta", lastName: "Quiroga", searchText: "marta quiroga" } });
     const mk = (sector: string, status: JobStatus = "RECEIVED") =>

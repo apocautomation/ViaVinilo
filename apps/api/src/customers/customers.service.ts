@@ -10,7 +10,6 @@ import {
   missingFieldsForApproval,
   normalizeDni,
   normalizePhone,
-  normalizeSearch,
   type CustomerGap,
   type CustomerStatus,
   type NotificationPrefs,
@@ -20,6 +19,7 @@ import { ActivationService } from "../app-auth/activation.service";
 import { AuditService } from "../audit/audit.service";
 import { appPasswordData } from "../auth/password";
 import { PrismaService } from "../prisma/prisma.service";
+import { customerNameOrCompany } from "./customer-search";
 
 const include = {
   emails: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }] },
@@ -142,11 +142,8 @@ export class CustomersService {
     if (gap === "NO_APP_PASSWORD") where.AND = [NO_OWN_PASSWORD];
 
     if (search) {
-      // Nombre, apellido y empresa (D-181): cada palabra tiene que aparecer en alguno, sin importar
-      // tildes, mayúsculas ni el orden.
-      const terms = normalizeSearch(search).split(" ").filter(Boolean);
       const or: Prisma.CustomerWhereInput[] = [
-        { AND: terms.map((t) => ({ OR: [{ searchText: { contains: t } }, { companySearchText: { contains: t } }] })) },
+        customerNameOrCompany(search),
         { emails: { some: { email: { contains: search.trim().toLowerCase() } } } },
       ];
       const digits = search.replace(/\D/g, "");

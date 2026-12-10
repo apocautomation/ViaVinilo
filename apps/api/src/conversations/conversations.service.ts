@@ -4,13 +4,13 @@ import {
   CONVERSATION_FILTERS,
   formatJobNumber,
   isResetCommand,
-  normalizeSearch,
   RESET_REPLY,
   type MessageAttachment,
   type MessageChannel, looksLikeReceipt } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
 import { FILE_NAMES, jobTitle } from "../jobs/job-title";
 import { PrismaService } from "../prisma/prisma.service";
+import { customerNameOrCompany } from "../customers/customer-search";
 
 const PREVIEW_CHARS = 140;
 const preview = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, PREVIEW_CHARS);
@@ -173,10 +173,9 @@ export class ConversationsService {
     if (q.filter === "HUMAN") where.needsHuman = true;
     if (q.filter === "APP" || q.filter === "MAIL") where.messages = { some: { channel: q.filter } };
     if (q.search) {
-      const terms = normalizeSearch(q.search).split(" ").filter(Boolean);
       const digits = q.search.replace(/\D/g, "");
       where.OR = [
-        { customer: { AND: terms.map((t) => ({ searchText: { contains: t } })) } },
+        { customer: customerNameOrCompany(q.search) },
         { customer: { emails: { some: { email: { contains: q.search.trim().toLowerCase() } } } } },
         { contactEmail: { contains: q.search.trim().toLowerCase() } },
         ...(digits && digits.length <= 9 && Number.isSafeInteger(Number(digits))
