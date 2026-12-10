@@ -1060,6 +1060,24 @@ describe("cupo de urgencia por mail (D-151)", () => {
     expect(await convOf()).toMatchObject({ needsHuman: true, needsHumanReason: "Pidió servicio de urgencia sin medidas" });
   });
 
+  it("D-180: 'urgencia' en el nombre del archivo no lo marca urgente: le pregunta si quiere el servicio con el 30%, una vez", async () => {
+    await setQuota({ maxMeters: 20 });
+    const sender = "Urgencias Prueba <urgencias.d180@cliente.test>";
+    const offers = () => prisma.outboundEmail.findMany({ where: { kind: "urgency-offer", to: "urgencias.d180@cliente.test" } });
+    const raw = await buildMail({ from: sender, to: "dtf@viavinilo.test", subject: "dtf 58 x 50 cm", text: "", messageId: nextId(), attachments: [fakePdf("cliente_ dtf uv_ urgencia.pdf")] });
+    const out = await ingestMail(deps(), dtf, raw, { uid: 77 });
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: out.jobId } });
+    expect(job.urgent).toBe(false);
+    const [offer] = await offers();
+    expect(offer).toMatchObject({ inReplyToUid: 77, fromAddress: "dtf@viavinilo.test" });
+    expect(offer?.text).toContain(`VV-${String(job.number).padStart(6, "0")}`);
+    expect(offer?.text).toContain("30%");
+    // Otro pedido urgente del mismo cliente enseguida: no se le vuelve a preguntar.
+    const again = await buildMail({ from: sender, to: "dtf@viavinilo.test", subject: "Otro, es urgente", text: "", messageId: nextId(), attachments: [fakePdf("otro.pdf")] });
+    await ingestMail(deps(), dtf, again);
+    expect(await offers()).toHaveLength(1);
+  });
+
   it("D-151: mail con servicio de urgencia fuera de horario entra normal y pide asesor", async () => {
     await setQuota({ maxMeters: 20, weekdayFrom: "08:00", weekdayTo: "15:00" });
     const raw = await buildMail({

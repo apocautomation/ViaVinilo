@@ -2163,6 +2163,18 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - Se cierra al tocar afuera o con Escape.
 - **Técnico**: la miniatura usa las mismas variables de color que la tarjeta, así que si cambia un color, cambia en los dos lados. El cierre al tocar afuera quedó en un solo hook (`useDismiss`) que usan esta guía y el menú ⋮ de la columna.
 
+### D-180 · 10/12/2026 · Ezequiel · «urgente» sin pedir el servicio: se le pregunta por el 30%
+- **Caso**: VV-004493 llegó por mail con el archivo «…_ dtf uv_ urgencia.png» y el mail sin texto. No se tomó como pedido de urgencia.
+- **Definición de Ezequiel**: «todos piden con urgencia pero no todos quieren pagar el servicio de urgencia, que es 30% más». No se marca urgente por decir «urgente» o por el nombre del archivo; se le pregunta.
+- **Qué se hizo**: si el mail dice «urgente» o «urgencia» (en el asunto, el cuerpo o el nombre de un archivo) y no pide el servicio de forma explícita (D-151), el pedido entra normal y se le responde por el mismo hilo, desde la casilla del sector:
+  - «Hola {nombre}. Vimos que el pedido VV-… lo necesitás con urgencia. Tenemos un servicio de urgencia, que tiene un costo adicional del 30%. ¿Lo querés con ese servicio? Respondé este mail y te confirmamos. Si no, el pedido sigue en el orden normal.»
+  - Al mismo cliente se le pregunta como mucho una vez cada 12 horas, para no repetirle el mensaje si manda varios archivos.
+  - «Sin urgencia» o «no es urgente» no cuentan.
+  - La respuesta del cliente llega al chat y la ve una persona, que lo marca urgente si acepta.
+- **Sin cambiar (D-151)**: si pide el servicio o acepta el 30% en el mail, sigue igual (cupo, medidas y horario).
+- **Por mail, no por WhatsApp** (R-NOT-1). Sale aunque los avisos automáticos (D-060) estén apagados, porque responde algo que el cliente escribió.
+- **VV-004493**: no se cambió y no se le manda nada retroactivo.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

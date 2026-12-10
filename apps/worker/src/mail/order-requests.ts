@@ -75,6 +75,37 @@ export async function answerCancelRequest(prisma: PrismaClient, input: { convers
   await replyInThread(prisma, { ...input, text, kind: "cancel-request" });
 }
 
+/** D-180: a un mismo cliente no se le pregunta por la urgencia más de una vez en este rato. */
+const URGENCY_OFFER_EVERY_MS = 12 * 60 * 60_000;
+
+/**
+ * D-180: dijo que lo necesita urgente sin pedir el servicio (+30%, D-148). No se marca urgente: se le
+ * pregunta por el mismo hilo si lo quiere con ese costo. La respuesta la ve una persona en el chat, que
+ * lo marca urgente si acepta. Nunca por WhatsApp (R-NOT-1).
+ */
+export async function offerUrgency(
+  prisma: PrismaClient,
+  input: { conversationId: string; customerId: string; sector: Sector; mail: ParsedMail; uid: number | null; jobId: string; now: Date },
+) {
+  if (!input.mail.fromEmail) return;
+  const recent = await prisma.outboundEmail.count({
+    where: { customerId: input.customerId, kind: URGENCY_OFFER_KIND, createdAt: { gt: new Date(input.now.getTime() - URGENCY_OFFER_EVERY_MS) } },
+  });
+  if (recent > 0) return;
+  const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: input.jobId }, select: { number: true, customer: { select: { firstName: true } } } });
+  await replyInThread(prisma, { ...input, text: urgencyOfferText(formatJobNumber(job.number), job.customer?.firstName ?? null), kind: URGENCY_OFFER_KIND });
+}
+
+export const URGENCY_OFFER_KIND = "urgency-offer";
+
+export function urgencyOfferText(label: string, firstName: string | null): string {
+  return [
+    `Hola${firstName ? ` ${firstName}` : ""}. Vimos que el pedido ${label} lo necesitás con urgencia.`,
+    "Tenemos un servicio de urgencia, que tiene un costo adicional del 30%. ¿Lo querés con ese servicio?",
+    "Respondé este mail y te confirmamos. Si no, el pedido sigue en el orden normal.",
+  ].join("\n\n");
+}
+
 /**
  * El pedido que ya existe al que va el archivo del mail, si hay uno (D-121, D-065):
  * - el que nombra ("VV-000123", como en la respuesta a un aviso), si todavía se le pueden sumar archivos.
