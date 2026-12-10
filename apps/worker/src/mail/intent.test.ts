@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ownText } from "@viavinilo/contracts";
-import { asksToCancel, asksUrgency, jobDescription, mentionsFile } from "./intent";
+import { asksToCancel, asksUrgency, jobDescription, mentionsFile, mentionsUrgency } from "./intent";
 import { isBounce } from "./parse";
 
 const quoted = `Te lo vuelvo a enviar.
@@ -94,6 +94,17 @@ describe("pedido urgente por mail (D-151, corrige D-150)", () => {
     expect(asksUrgency(mail(null, "Lo necesito con el 30% por favor"))).toBe(true);
     expect(asksUrgency(mail("DTF +30%", "58 x 100 cm"))).toBe(true);
     expect(asksUrgency(mail("Pedido", "Con 30% más para hoy"))).toBe(true);
+  });
+
+  it("D-180: urgencia en el nombre del archivo o un 'urgente' suelto: no pide el servicio, pero lo menciona", () => {
+    const withFile = (filename: string, text = "") => ({ subject: "dtf uv", text, files: [{ filename }] });
+    expect(asksUrgency(withFile("cliente_ dtf uv_ urgencia.png"))).toBe(false);
+    expect(mentionsUrgency(withFile("cliente_ dtf uv_ urgencia.png"))).toBe(true);
+    expect(mentionsUrgency(withFile("URGENTE-remeras.pdf"))).toBe(true);
+    expect(mentionsUrgency(withFile("logo.png", "Hola, es urgente, lo necesito hoy"))).toBe(true);
+    expect(mentionsUrgency(withFile("logo_sin_urgencia.png"))).toBe(false);
+    expect(mentionsUrgency(withFile("logo.png", "No es urgente, cuando puedan"))).toBe(false);
+    expect(mentionsUrgency(withFile("remeras 58x100.png", "Va el archivo"))).toBe(false);
   });
 
   it("D-151: negaciones, asunto de respuesta y texto citado no cuentan", () => {

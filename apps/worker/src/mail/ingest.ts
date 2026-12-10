@@ -5,8 +5,8 @@ import { customerSearchText, detectPickupBranch, detectSubService, detectVariant
 import { extractContact } from "./contact";
 import { addInstructionToJob, addInstructionToRecentJobs, instructionBefore } from "./follow-up";
 import { recordInboundMail } from "./conversation";
-import { asksToCancel, asksUrgency, jobDescription, mentionsFile } from "./intent";
-import { addFilesToJob, answerCancelRequest, existingJobFor, isUniqueViolation, replyInThread } from "./order-requests";
+import { asksToCancel, asksUrgency, jobDescription, mentionsFile, mentionsUrgency } from "./intent";
+import { addFilesToJob, answerCancelRequest, existingJobFor, isUniqueViolation, offerUrgency, replyInThread } from "./order-requests";
 import { parseMail, type ParsedMail } from "./parse";
 import { decideMailUrgency, URGENCY_LOCK_ID } from "./urgency";
 
@@ -338,6 +338,10 @@ async function decide(
   if (lateFile && conversationId) await prisma.conversation.update({ where: { id: conversationId }, data: { needsHuman: true, needsHumanReason: lateFile } });
   if (urgencyHandoff && conversationId && !cancel && !lateFile) {
     await prisma.conversation.update({ where: { id: conversationId }, data: { needsHuman: true, needsHumanReason: urgencyHandoff } });
+  }
+  // D-180: dice "urgente" sin pedir el servicio: se le pregunta si lo quiere con el 30%.
+  if (!wantsUrgency && !cancel && conversationId && mentionsUrgency(mail)) {
+    await offerUrgency(prisma, { conversationId, customerId: customer.id, sector, mail, uid: meta.uid ?? null, jobId, now });
   }
   await log(deps, sector, received, result, { jobId, fileCount: files.length });
 

@@ -44,11 +44,26 @@ const URGENCY_SERVICE =
 const NOT_URGENCY_SERVICE =
   /\b(no\s+(?:quiero|voy\s+a|puedo|necesito|hace\s+falta|corresponde|es|pago|pague|pagamos|acepto)?\s*(?:pagar\s+|abonar\s+|pedir\s+|usar\s+)?(?:el\s+|con\s+)?|sin\s+(?:el\s+|pagar\s+)?)(servicio\s+(de\s+)?urgen(cia|te)|(?:el\s+)?30\s*%|recargo\s+(del\s+)?30\s*%|\+\s*30\s*%)/i;
 
+const plain = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "");
+
 export function asksUrgency(mail: { subject: string | null; text: string }): boolean {
-  const words = `${isReplySubject(mail.subject) ? "" : (mail.subject ?? "")}\n${ownText(mail.text)}`
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "");
+  const words = plain(`${isReplySubject(mail.subject) ? "" : (mail.subject ?? "")}\n${ownText(mail.text)}`);
   return URGENCY_SERVICE.test(words) && !NOT_URGENCY_SERVICE.test(words);
+}
+
+/**
+ * D-180: dice que lo necesita urgente, en el mail o en el nombre de un archivo ("…_urgencia.png"), sin
+ * pedir el servicio. Casi todos lo dicen y no todos quieren pagar el 30%: no se marca urgente, se le
+ * pregunta. "Sin urgencia" o "no es urgente" no cuentan.
+ */
+const MENTIONS_URGENCY = /\burgen(?:cia|te)s?\b/i;
+const NOT_URGENT = /\b(?:sin|no(?:\s+(?:es|hay|tiene|corre))?)\s+urgen(?:cia|te)\b/i;
+const filenameWords = (filename: string) => filename.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_\-.]+/g, " ");
+
+export function mentionsUrgency(mail: { subject: string | null; text: string; files: readonly { filename: string }[] }): boolean {
+  const said = (s: string) => MENTIONS_URGENCY.test(s) && !NOT_URGENT.test(s);
+  const words = plain(`${isReplySubject(mail.subject) ? "" : (mail.subject ?? "")}\n${ownText(mail.text)}`);
+  return said(words) || mail.files.some((f) => said(plain(filenameWords(f.filename))));
 }
 
 /** Saludos y cierres sueltos: no sirven como descripción. */
