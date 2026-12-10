@@ -2183,6 +2183,16 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - el texto de ayuda del buscador ahora dice «Nombre, empresa, N.º de cliente, DNI, email o teléfono».
 - **Técnico**: columna `Customer.companySearchText`, con la empresa en minúsculas y sin tildes. La mantiene un trigger de Postgres, porque la empresa se guarda desde varios lados (ERP, app, mails, importación) y así no hay que acordarse de cada uno. La migración llena la columna para los clientes que ya existen. No se tocó `searchText`, que sigue siendo solo nombre y apellido (lo usa la detección de clientes repetidos, D-054).
 
+### D-182 · 10/12/2026 · Ezequiel · la empresa en todos los buscadores de clientes
+- **Caso**: en «Trabajos por cliente» buscó «tano sportwear» y no salió nada. La empresa sí está cargada (cliente N.º 1474, con 2 trabajos en curso), pero D-181 solo había cambiado el buscador de la pantalla Clientes.
+- **Qué se hizo**: todos los buscadores que buscan un cliente por nombre ahora buscan también por su empresa (marca o razón social), con las mismas reglas que D-181. Son estos:
+  - Clientes;
+  - Trabajos por cliente;
+  - la lista de pedidos;
+  - el buscador del tablero;
+  - Conversaciones.
+- **Técnico**: la búsqueda por nombre o empresa quedó en una sola función (`customerNameOrCompany`), que usan todos. Así un buscador nuevo no puede quedar afuera.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

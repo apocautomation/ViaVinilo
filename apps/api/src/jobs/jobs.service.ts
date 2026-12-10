@@ -27,7 +27,6 @@ import {
   type JobActor,
   jobDestination,
   jobMeters,
-  normalizeSearch,
   parseJobCode,
   parseJobNumber,
   receiptToCheck,
@@ -42,6 +41,7 @@ import { UrgencyQuotaService } from "../common/urgency-quota.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../files/storage.service";
 import { SectorAccess, branchJobsWhere, rootOf } from "./sector-access";
+import { customerNameOrCompany } from "../customers/customer-search";
 
 const BUSINESS_TZ = "America/Argentina/Salta";
 
@@ -255,9 +255,8 @@ export class JobsService {
     if (q.search) {
       // Solo los dígitos: con "/D/" (sin la barra) un nombre quedaba como "número" y la búsqueda fallaba.
       const digits = q.search.replace(/\D/g, "");
-      const terms = normalizeSearch(q.search).split(" ").filter(Boolean);
       where.OR = [
-        { customer: { AND: terms.map((t) => ({ searchText: { contains: t } })) } },
+        { customer: customerNameOrCompany(q.search) },
         { description: { contains: q.search, mode: "insensitive" } },
         // D-158: un pedido sin asunto se ve con el nombre de su archivo; se busca también por ahí.
         { files: { some: { deletedAt: null, filename: { contains: q.search, mode: "insensitive" } } } },
@@ -424,9 +423,8 @@ export class JobsService {
     if (allowed !== "all") where.sectorId = { in: allowed };
     if (q.search) {
       const digits = q.search.replace(/\D/g, "");
-      const terms = normalizeSearch(q.search).split(" ").filter(Boolean);
       where.OR = [
-        { customer: { AND: terms.map((t) => ({ searchText: { contains: t } })) } },
+        { customer: customerNameOrCompany(q.search) },
         ...(digits && digits.length <= 9 ? [{ number: Number(digits) }, { customer: { customerNumber: Number(digits) } }] : []),
       ];
     }
@@ -541,11 +539,10 @@ export class JobsService {
     if (query.q) {
       // D-109: "SET-000002" también se busca por el número.
       const n = parseJobNumber(query.q) ?? parseJobCode(query.q)?.number ?? (/^\d+$/.test(query.q.trim()) ? Number(query.q.trim()) : null);
-      const terms = normalizeSearch(query.q).split(" ").filter(Boolean);
       and.push({
         OR: [
           ...(n ? [{ number: n }, { customer: { customerNumber: n } }] : []),
-          { customer: { AND: terms.map((t) => ({ searchText: { contains: t } })) } },
+          { customer: customerNameOrCompany(query.q) },
           { customer: { emails: { some: { email: { contains: query.q.trim().toLowerCase() } } } } },
           // D-095: también por el código o el nombre del material ("SET", "glitter").
           { variant: { OR: [{ code: query.q.trim().toUpperCase() }, { name: { contains: query.q.trim(), mode: "insensitive" } }] } },
