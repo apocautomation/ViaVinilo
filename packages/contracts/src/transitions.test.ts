@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SECTOR_SEQUENCES, stageLabel, type JobStatus } from "./job-status";
+import { DEFAULT_SECTOR_SEQUENCES, type JobStatus } from "./job-status";
 import { allowedTransitions, canChangeBoard, checkTransition, jobActions, previousStep, skipDepositTarget, transitionSchema } from "./transitions";
 
 const dtf = DEFAULT_SECTOR_SEQUENCES.DTF;
@@ -45,12 +45,10 @@ describe("transiciones de estado", () => {
     expect(allowedTransitions({ sequence: dtf, status: "PRINTED", depositRequired: false }).next).toBe("READY");
   });
 
-  it("D-152: en Sublimación se pasa de la seña a 'Impreso, listo para retirar', sin calandra", () => {
+  it("D-152: en Sublimación se pasa de la seña a 'Listo para retirar', sin calandra", () => {
     expect(subli).toEqual(["RECEIVED", "QUOTED", "DEPOSIT_RECEIVED", "READY", "DELIVERED"]);
     expect(allowedTransitions({ sequence: subli, status: "DEPOSIT_RECEIVED", depositRequired: true }).next).toBe("READY");
     expect(allowedTransitions({ sequence: subli, status: "QUOTED", depositRequired: false }).next).toBe("READY");
-    expect(stageLabel("SUBLIMACION", "READY")).toBe("Impreso, listo para retirar");
-    expect(stageLabel("DTF", "READY")).toBe("Terminado, listo para retirar");
   });
 
   it("D-152: el error de archivo se corta al imprimir aunque el tablero no tenga el paso 'Impreso'", () => {
@@ -117,7 +115,7 @@ describe("volver al paso anterior (D-160)", () => {
     for (const s of ["RECEIVED", "FILE_ERROR", "PENDING_SIGNUP", "CANCELLED"] as const) expect(at(s)).toBeNull();
   });
 
-  it("D-152, D-160: en Sublimación desde 'Impreso, listo para retirar' vuelve a la seña o a Cotizado", () => {
+  it("D-152, D-160: en Sublimación desde 'Listo para retirar' vuelve a la seña o a Cotizado", () => {
     expect(previousStep({ sequence: subli, status: "READY", depositRequired: false, depositPaid: false })).toBe("QUOTED");
     expect(previousStep({ sequence: subli, status: "READY", depositRequired: true, depositPaid: true })).toBe("DEPOSIT_RECEIVED");
   });

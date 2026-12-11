@@ -15,7 +15,7 @@ const job = (label: string, status: string, cancelBlocked: string | null): BotJo
   cancelBlocked,
 });
 const quoted = job("VV-000051", "Cotizado", null);
-const printed = job("VV-000052", "Impreso", "Tu pedido ya está en impresión y no se puede cancelar desde acá. Si necesitás frenarlo, llamanos al 387 000-0002.");
+const printed = job("VV-000052", "Imprimiendo", "Tu pedido ya está en impresión y no se puede cancelar desde acá. Si necesitás frenarlo, llamanos al 387 000-0002.");
 
 describe("el bot y los pedidos de cancelar (D-119)", () => {
   it("D-119: si el pedido se puede cancelar, le dice cómo hacerlo en la app (el bot no cancela solo)", () => {

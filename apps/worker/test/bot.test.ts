@@ -98,7 +98,7 @@ describe("bot del chat de la app (D-056)", () => {
     expect(system).toContain("Ana Gómez");
     expect(system).toContain("ver_mis_pedidos");
     expect(kits[0]!.definitions.map((d) => d.name)).toEqual(["ver_mis_pedidos", "info_servicio", "sucursales_y_horarios", "datos_de_pago", "preguntas_frecuentes", "cupo_urgencia", "derivar_a_asesor"]);
-    expect(results[0]).toMatch(/"estado":"Terminado, listo para retirar"/);
+    expect(results[0]).toMatch(/"estado":"Listo para retirar"/);
     expect(calls[0]!.at(-1)).toEqual({ role: "user", content: "Soy nueva, les cuento que trabajo con remeras estampadas" });
 
     const reply = await prisma.message.findFirstOrThrow({ where: { fromBot: true } });
@@ -410,7 +410,7 @@ describe("ajustes de la IA con herramientas (D-098)", () => {
   });
 
   it("D-099: si el cliente saluda y pregunta, la respuesta armada también saluda; ver_mis_pedidos dice dónde se retira", async () => {
-    const jobs = [{ label: "VV-000564", sector: "DTF Textil", status: "Terminado, listo para retirar", description: null, quotedAmount: null, depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date(), pickupBranch: "san-juan" }];
+    const jobs = [{ label: "VV-000564", sector: "DTF Textil", status: "Listo para retirar", description: null, quotedAmount: null, depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date(), pickupBranch: "san-juan" }];
     const { llm, results } = fakeLlm({ reply: "Sí, ya está.", tools: [["ver_mis_pedidos", {}]] });
     await decideAnswer({ ...base, alreadyTalking: false, jobs, text: "Hola que tal mi pedido ya esta para retirar", llm });
     expect(results[0]).toContain('"retira_en":"Sucursal Centro, San Juan 714, Salta"');
@@ -432,12 +432,12 @@ describe("ajustes de la IA con herramientas (D-098)", () => {
 
   it("D-101: con varios pedidos y sin decir cuál, va la lista con '¿por cuál?'; el pedido sin listo no da sucursal", async () => {
     const job = (n: string, status: string) => ({ label: n, sector: "DTF Textil", status, description: null, quotedAmount: null, depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date(), files: ["a.png"] });
-    const jobs = [job("VV-000111", "Archivo recibido"), job("VV-000112", "Impreso")];
+    const jobs = [job("VV-000111", "Archivo recibido"), job("VV-000112", "Imprimiendo")];
     const r = await decideAnswer({ ...base, jobs, text: "tenes mi archivo?", llm: fakeLlm({ reply: "No, todavía no está listo." }).llm });
     expect(r.source).toBe("flow");
     expect(r.reply).toContain("¿Por cuál me consultás?");
     const k = fakeLlm({ reply: "ok", tools: [["ver_mis_pedidos", {}]] });
-    await decideAnswer({ ...base, jobs: [job("VV-000108", "Impreso")], text: "y ahora en qué está?", llm: k.llm });
+    await decideAnswer({ ...base, jobs: [job("VV-000108", "Imprimiendo")], text: "y ahora en qué está?", llm: k.llm });
     expect(k.results[0]).toContain('"listo_para_retirar":false');
     expect(k.results[0]).not.toContain('"retira_en"');
     const g = await decideAnswer({ ...base, alreadyTalking: false, text: "buen día! tengo una consulta", llm: fakeLlm({ reply: "Buen día, Ana! ¿en qué te ayudo?" }).llm });

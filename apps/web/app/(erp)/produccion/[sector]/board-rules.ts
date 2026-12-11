@@ -22,7 +22,7 @@ const NEXT_ACTION: Partial<Record<JobStatus, string>> = {
   DEPOSIT_RECEIVED: "Registrar seña",
   PRINTED: "Marcar impreso",
   CALENDERING: "Pasar a calandra",
-  // D-152: sirve para "Terminado, listo para retirar" y para "Impreso, listo para retirar" (Sublimación).
+  // D-152: sirve para "Listo para retirar" en todos los tableros, Sublimación incluido.
   READY: "Listo para retirar",
   DELIVERED: "Entregar",
 };

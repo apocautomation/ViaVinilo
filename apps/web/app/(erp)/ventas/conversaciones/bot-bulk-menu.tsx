@@ -8,7 +8,7 @@ import { errorText, type BotStatus } from "./inbox";
 type Confirm = "on" | "off" | "notices" | "appBot";
 
 const NOTICES_ON_TEXT =
-  "A cada cliente le llega un aviso por el chat de la app y por mail cuando su pedido pasa a Archivo recibido, Archivo con error, Cotizado (con la seña si corresponde) y Terminado, listo para retirar. Solo de los cambios que pasen desde ahora.";
+  "A cada cliente le llega un aviso por el chat de la app y por mail cuando su pedido pasa a Archivo recibido, Archivo con error, Cotizado (con la seña si corresponde) y Listo para retirar. Solo de los cambios que pasen desde ahora.";
 
 const APP_BOT_ON_TEXT =
   "El bot va a responder en los chats de los clientes que escriben desde la app, y en los de los que escriban por primera vez. Los mails los sigue atendiendo una persona, y los que piden asesor siguen esperando a una persona.";

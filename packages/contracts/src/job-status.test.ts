@@ -12,12 +12,13 @@ import {
 import { SECTOR_CODES } from "./sectors";
 
 describe("estados de la orden", () => {
-  it("todos los estados tienen texto para el cliente y ninguno dice 'imprimiendo'", () => {
-    for (const status of JOB_STATUSES) {
-      const label = JOB_STATUS_LABELS[status];
-      expect(label.length).toBeGreaterThan(0);
-      expect(label.toLowerCase()).not.toContain("imprimiendo");
-    }
+  it("todos los estados tienen texto para el cliente", () => {
+    for (const status of JOB_STATUSES) expect(JOB_STATUS_LABELS[status].length).toBeGreaterThan(0);
+  });
+
+  it("D-188: los pasos se llaman «Imprimiendo» y «Listo para retirar»", () => {
+    expect(JOB_STATUS_LABELS.PRINTED).toBe("Imprimiendo");
+    expect(JOB_STATUS_LABELS.READY).toBe("Listo para retirar");
   });
 
   it("cada sector tiene secuencia, empieza en RECEIVED y termina en DELIVERED", () => {
@@ -42,7 +43,7 @@ describe("estados de la orden", () => {
       const seq = DEFAULT_SECTOR_SEQUENCES[code];
       const quoted = seq.indexOf("QUOTED");
       const deposit = seq.indexOf("DEPOSIT_RECEIVED");
-      // D-152: en Sublimación lo que sigue a la seña es "Impreso, listo para retirar" (READY).
+      // D-152: en Sublimación lo que sigue a la seña es "Listo para retirar" (READY).
       const printed = seq.indexOf(code === "SUBLIMACION" ? "READY" : "PRINTED");
       expect(quoted).toBeGreaterThanOrEqual(0);
       expect(deposit).toBe(quoted + 1);

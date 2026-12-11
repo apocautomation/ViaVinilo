@@ -16,7 +16,7 @@ import {
   type FileCheckNotices,
   type UrgencyQuotaSetting,
 } from "@viavinilo/contracts";
-import { botToggleSchema, createSectorSchema, createVariantSchema, updateVariantSchema, sectorCodeFromName, sequenceForNewSector, stageLabel, updateSectorSchema } from "@viavinilo/contracts";
+import { botToggleSchema, createSectorSchema, createVariantSchema, updateVariantSchema, sectorCodeFromName, sequenceForNewSector, JOB_STATUS_LABELS, updateSectorSchema } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
 import { BranchCanRead, CurrentUser, CustomerAuth, Roles, type AuthUser } from "../auth/decorators";
 import { UrgencyQuotaService } from "../common/urgency-quota.service";
@@ -186,7 +186,7 @@ export class CatalogController {
       inboxEmail: s.inboxEmail,
       active: s.active,
       jobs: s._count.jobs,
-      stages: s.stages.map((st) => stageLabel(s.code, st.status)),
+      stages: s.stages.map((st) => JOB_STATUS_LABELS[st.status]),
       /** Materiales u opciones de impresión (D-095), también los desactivados. */
       variants: s.variants,
     }));
@@ -347,7 +347,7 @@ export class CatalogController {
       code: s.code,
       name: s.name,
       services: s.children.filter((c) => allowed === "all" || allowed.includes(c.id)).map((c) => ({ code: c.code, name: c.name })),
-      stages: s.stages.map((st) => ({ status: st.status, label: stageLabel(s.code, st.status) })),
+      stages: s.stages.map((st) => ({ status: st.status, label: JOB_STATUS_LABELS[st.status] })),
     }));
   }
 

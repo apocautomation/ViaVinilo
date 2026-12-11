@@ -23,7 +23,10 @@ export const JOB_STATUSES = [
 export const jobStatusSchema = z.enum(JOB_STATUSES);
 export type JobStatus = z.infer<typeof jobStatusSchema>;
 
-/** Textos que ve el cliente. Nunca "Imprimiendo": el cliente lo lee y sale a buscar el trabajo (actualización §2.4). */
+/**
+ * Textos que ven el taller y el cliente. D-188: "Imprimiendo" y "Listo para retirar", pedido del cliente
+ * el 11/12/2026; reemplaza "Impreso" de la actualización §2.4. Iguales en todos los tableros.
+ */
 export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   PENDING_SIGNUP: "Alta pendiente",
   RECEIVED: "Archivo recibido",
@@ -32,9 +35,9 @@ export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   FILE_ERROR: "Archivo con error",
   QUOTED: "Cotizado",
   DEPOSIT_RECEIVED: "Seña recibida",
-  PRINTED: "Impreso",
+  PRINTED: "Imprimiendo",
   CALENDERING: "En proceso de calandra",
-  READY: "Terminado, listo para retirar",
+  READY: "Listo para retirar",
   DELIVERED: "Entregado",
   CANCELLED: "Cancelado",
 };
@@ -165,14 +168,6 @@ export const DEFAULT_SECTOR_SEQUENCES: Record<BaseSectorCode, readonly JobStatus
   CALANDRADO: CALENDER_SEQUENCE,
   SUBLIMACION: PRINT_IS_READY_SEQUENCE,
 };
-
-/** Nombre propio de un paso en un tablero (D-152). Sin uno propio, el nombre de siempre. */
-const SECTOR_STAGE_LABELS: Partial<Record<string, Partial<Record<JobStatus, string>>>> = {
-  SUBLIMACION: { READY: "Impreso, listo para retirar" },
-};
-
-export const stageLabel = (sectorCode: string, status: JobStatus): string =>
-  SECTOR_STAGE_LABELS[sectorCode]?.[status] ?? JOB_STATUS_LABELS[status];
 
 /** Secuencia de un tablero nuevo (D-064): la común, o con "En proceso de calandra". */
 export const sequenceForNewSector = (withCalender: boolean): readonly JobStatus[] => (withCalender ? CALENDER_SEQUENCE : BASE_SEQUENCE);

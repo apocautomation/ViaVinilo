@@ -112,7 +112,7 @@ function StagesField({ a }: { a: Access }) {
   return (
     <div className="field">
       Pasos del tablero que ve
-      <span className="muted">Sin marcar ninguno, ve todos. En Calandrado, por ejemplo: quien imprime, de "Archivo recibido" a "Impreso"; quien calandra, "En proceso de calandra" y "Listo".</span>
+      <span className="muted">Sin marcar ninguno, ve todos. En Calandrado, por ejemplo: quien imprime, de "Archivo recibido" a "Imprimiendo"; quien calandra, "En proceso de calandra" y "Listo para retirar".</span>
       <div className="check-grid">
         {BOARD_STEPS.map((s) => (
           <label key={s} className="check">

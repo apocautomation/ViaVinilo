@@ -2230,6 +2230,13 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - El tilde no aparece sin el permiso, ni para el dueño o producción, que ya ven todo. Sin el permiso, la API ignora el pedido de ver las dos.
 - **Sin cambiar (D-186)**: el permiso sigue en Configuración → Usuarios. Con el permiso, el detalle del pedido y Trabajos por cliente muestran las dos sucursales; en Trabajos por cliente está el filtro «Retira en…». Así un pedido abierto desde el tablero con las dos a la vista no da error.
 
+### D-188 · 11/12/2026 · Cliente, vía Ezequiel · «Imprimiendo» y «Listo para retirar»
+- **Pedido**: «En todos los tableros y al cliente. Cambiaría: IMPRESO por IMPRIMIENDO; TERMINADO, LISTO PARA RETIRAR por LISTO PARA RETIRAR».
+- **Qué se hizo**: el paso `PRINTED` se llama «Imprimiendo» y `READY` se llama «Listo para retirar». El cambio vale en los tableros, en la app de clientes, en los avisos, en el bot y en el historial del pedido.
+  - En Sublimación, «Impreso, listo para retirar» pasa a «Listo para retirar», igual que el resto. Se borró el nombre propio por tablero (`stageLabel`, D-152), que ya no hacía falta.
+- **Cambia la actualización §2.4**: la actualización había sacado «Imprimiendo» de lo que ve el cliente, para que no saliera a buscar un trabajo sin terminar. Ahora lo pide el cliente. Ese riesgo baja porque «Listo para retirar» es el único paso que dice que se puede retirar, y el bot sigue contestando «Todavía no está listo para retirar» en cualquier otro paso (D-101).
+- **Técnico**: solo cambian textos en `JOB_STATUS_LABELS`. Los estados y la base de datos quedan igual, y no hay migración.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

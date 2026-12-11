@@ -92,7 +92,7 @@ describe("flujos fijos del bot (D-060)", () => {
   });
 
   it("D-099: un pedido listo dice en qué sucursal se retira: la que eligió el cliente o, si no eligió, la del servicio", () => {
-    const base = { description: "remeras", quotedAmount: null, depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date(), status: "Terminado, listo para retirar" };
+    const base = { description: "remeras", quotedAmount: null, depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date(), status: "Listo para retirar" };
     const dtf = fixedFlow("ya está para retirar?", { ...ctx, jobs: [{ ...base, label: "VV-000564", sector: "DTF Textil", pickupBranch: "san-juan" }] });
     expect(dtf).toContain("está listo para retirar en Sucursal Centro, San Juan 714");
     const eligioChile = fixedFlow("ya está para retirar?", { ...ctx, jobs: [{ ...base, label: "VV-000565", sector: "DTF Textil", pickupBranch: "chile" }] });
@@ -102,7 +102,7 @@ describe("flujos fijos del bot (D-060)", () => {
   });
 
   it("D-100: '¿en qué sucursal?' con un pedido listo responde dónde se retira ese pedido; sin pedido listo, las sucursales", () => {
-    const listo = { label: "VV-000564", sector: "DTF Textil", status: "Terminado, listo para retirar", description: null, quotedAmount: null, depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date(), pickupBranch: "san-juan" };
+    const listo = { label: "VV-000564", sector: "DTF Textil", status: "Listo para retirar", description: null, quotedAmount: null, depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date(), pickupBranch: "san-juan" };
     for (const q of ["en que sucursal?", "¿dónde lo retiro?", "donde lo paso a retirar?"]) {
       expect(fixedFlow(q, { ...ctx, jobs: [listo] }), q).toBe("Tu pedido: VV-000564 (DTF Textil): está listo para retirar en Sucursal Centro, San Juan 714, Salta (Lunes a viernes 08:30 a 19:30; Sábados 08:30 a 13:00).");
       expect(toolFor(q, [listo]), q).toBe("ver_mis_pedidos");
@@ -119,7 +119,7 @@ describe("flujos fijos del bot (D-060)", () => {
   });
 
   it("D-101: 'lo puedo pasar a buscar?' con un pedido listo dice dónde retirarlo", () => {
-    const jobs = [{ label: "VV-000109", sector: "Calandrado", status: "Terminado, listo para retirar", description: null, quotedAmount: null, depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date(), files: ["t.pdf"], pickupBranch: "chile" }];
+    const jobs = [{ label: "VV-000109", sector: "Calandrado", status: "Listo para retirar", description: null, quotedAmount: null, depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date(), files: ["t.pdf"], pickupBranch: "chile" }];
     expect(toolFor("lo puedo pasar a buscar?", jobs)).toBe("ver_mis_pedidos");
     expect(fixedFlow("lo puedo pasar a buscar?", { ...ctx, jobs })).toContain("listo para retirar en Planta");
   });
@@ -159,8 +159,8 @@ describe("preguntas frecuentes con datos del sistema (D-060)", () => {
   });
 
   it("D-135: '¿cuánto tarda?' con pedidos en curso dice cómo va cada uno; sin pedidos, el plazo general sin prometer lo del sábado", () => {
-    const enCurso = { label: "VV-000031", sector: "DTF Textil", status: "Impreso", description: null, quotedAmount: "1000", depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date() };
-    expect(fixedFlow("cuanto tarda mi pedido?", { ...ctx, jobs: [enCurso] })).toBe("Tu pedido: VV-000031 (DTF Textil): Impreso. Todavía no está listo para retirar.");
+    const enCurso = { label: "VV-000031", sector: "DTF Textil", status: "Imprimiendo", description: null, quotedAmount: "1000", depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date() };
+    expect(fixedFlow("cuanto tarda mi pedido?", { ...ctx, jobs: [enCurso] })).toBe("Tu pedido: VV-000031 (DTF Textil): Imprimiendo. Todavía no está listo para retirar.");
     const entregado = { ...enCurso, status: "Entregado" };
     const general = fixedFlow("cuanto tardan?", { ...ctx, jobs: [entregado] })!;
     expect(general).toMatch(/^Entre 24 y 48 horas hábiles/);
@@ -250,7 +250,7 @@ describe("respuestas que la IA contestaba mal (D-066)", () => {
 
   it("D-101: un pedido impreso no está listo para retirar; uno entregado ya se entregó", () => {
     const j = { label: "VV-000108", sector: "DTF Textil", description: null, quotedAmount: null, depositRequired: false, depositPaid: false, estimatedReadyAt: null, createdAt: new Date() };
-    expect(jobLine({ ...j, status: "Impreso" })).toBe("VV-000108 (DTF Textil): Impreso. Todavía no está listo para retirar");
+    expect(jobLine({ ...j, status: "Imprimiendo" })).toBe("VV-000108 (DTF Textil): Imprimiendo. Todavía no está listo para retirar");
     expect(jobLine({ ...j, status: "Entregado" })).toBe("VV-000108 (DTF Textil): ya lo entregamos");
   });
 

@@ -13,7 +13,6 @@ import {
   DELIVERED_DAYS_KEY,
   deliveredSince,
   parseDeliveredDays,
-  stageLabel,
   checkTransition,
   previousStep,
   formatJobCode,
@@ -197,7 +196,7 @@ export class JobsService {
       /** Código en el ERP (D-109): "SET-000002" con la opción elegida; si no, el VV-. */
       code: formatJobCode(row.number, row.variant?.code),
       status: row.status,
-      statusLabel: stageLabel(row.sector.code, row.status),
+      statusLabel: JOB_STATUS_LABELS[row.status],
       customer: { id: row.customer.id, number: row.customer.customerNumber, name: name || null, business: row.customer.businessName },
       description: jobTitle(row),
       measure: row.measure,
@@ -235,7 +234,7 @@ export class JobsService {
       next: actions.next,
       other: actions.other,
       skipDepositTo: actions.skipDepositTo,
-      previous: actions.previous && { status: actions.previous, label: stageLabel(row.sector.code, actions.previous) },
+      previous: actions.previous && { status: actions.previous, label: JOB_STATUS_LABELS[actions.previous] },
     };
   }
 
@@ -636,7 +635,7 @@ export class JobsService {
             column(AWAITING_DEPOSIT_COLUMN, "Esperando seña", own.filter(waiting)),
           ];
         }
-        return [column(status, stageLabel(sector.code, status), own)];
+        return [column(status, JOB_STATUS_LABELS[status], own)];
       }),
       version: await this.version(sector.id),
       readOnly,

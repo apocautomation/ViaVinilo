@@ -872,7 +872,7 @@ describe("cambios y cancelaciones de un pedido por mail (D-121)", () => {
     expect(out.result).toBe("CREATED");
     expect(out.jobId).not.toBe(printed.id);
     const conv = await prisma.conversation.findUniqueOrThrow({ where: { customerId: juanId } });
-    expect(conv).toMatchObject({ needsHuman: true, needsHumanReason: `Mandó por mail un archivo para el ${label(printed.number)}, que está en «Impreso»` });
+    expect(conv).toMatchObject({ needsHuman: true, needsHumanReason: `Mandó por mail un archivo para el ${label(printed.number)}, que está en «Imprimiendo»` });
   });
 
   it("D-121: pedir cancelar por mail un pedido que todavía se puede: le contestamos que lo vemos, y lo cancela una persona", async () => {
