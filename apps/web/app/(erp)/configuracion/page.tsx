@@ -280,7 +280,7 @@ export default function ConfiguracionPage() {
                         {u.branch && <div className="cell-sub">{PICKUP_LABELS[u.branch]}</div>}
                         {u.canSeeBilling && !u.roles.includes("OWNER") && <div className="cell-sub">Ve los totales en pesos</div>}
                       </td>
-                      <td>{u.branch ? (u.seesBothBranches ? "Todos, de las dos sucursales" : `Todos, lo que retira en ${PICKUP_LABELS[u.branch]}`) : u.roles.some((r) => r !== "PRODUCTION") ? "Todos" : u.sectors.map((s) => s.name).join(", ") || <span className="muted">Ninguno</span>}</td>
+                      <td>{u.branch ? (u.seesBothBranches ? `Todos, lo que retira en ${PICKUP_LABELS[u.branch]}; puede ver la otra` : `Todos, lo que retira en ${PICKUP_LABELS[u.branch]}`) : u.roles.some((r) => r !== "PRODUCTION") ? "Todos" : u.sectors.map((s) => s.name).join(", ") || <span className="muted">Ninguno</span>}</td>
                       <td>
                         <Badge tone={u.active ? "ok" : "neutral"}>{u.active ? "Activo" : "Desactivado"}</Badge>
                         {u.active && !u.loginReady && (

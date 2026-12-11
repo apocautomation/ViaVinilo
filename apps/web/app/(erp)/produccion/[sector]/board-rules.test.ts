@@ -111,6 +111,8 @@ describe("filtros del tablero", () => {
         groupByMaterial: true,
       }),
     ).toBe("sector=DTF&q=vv-12&machineId=m1&service=LATEX&variant=v1&groupByMaterial=true");
+    // D-187: «Ver las dos sucursales» va solo si está prendido.
+    expect(boardQuery({ sector: "DTF", q: "", machineId: "", service: "", variant: "", groupByMaterial: false, bothBranches: true })).toBe("sector=DTF&bothBranches=true");
   });
 });
 

@@ -2220,6 +2220,16 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - Por defecto, apagado: sin tocarlo, cada sucursal sigue viendo solo lo suyo. Si el usuario pasa a otro rol, el tilde se borra. Queda en la auditoría.
 - **Técnico**: columna `User.seesBothBranches` (migración `20261211160000_branch_sees_both`). `branchJobsWhere` no filtra cuando está prendido. Esa regla la usan el tablero, Trabajos por cliente y el detalle, así que vale igual en los tres.
 
+- **11/12, en producción**: Ezequiel pidió prenderlo en los dos usuarios de sucursal y se prendió directo en la base («Sí, y prendelo»). Por eso no figura en la auditoría como un cambio hecho desde Configuración.
+
+### D-187 · 11/12/2026 · Ezequiel · «Ver las dos sucursales» en la barra del tablero
+- **Pedido**: Ezequiel esperaba el tilde en la barra del tablero, no en Configuración: «¿dónde está el tilde? Pensé que iba a estar acá».
+- **Qué se hizo**: en la barra del tablero, la sucursal con el permiso de D-186 tiene el tilde «Ver las dos sucursales».
+  - Apagado, que es lo de siempre, ve solo los pedidos de su sucursal. Prendido, ve también los de la otra.
+  - La elección se recuerda en esa computadora, como «Vista compacta».
+  - El tilde no aparece sin el permiso, ni para el dueño o producción, que ya ven todo. Sin el permiso, la API ignora el pedido de ver las dos.
+- **Sin cambiar (D-186)**: el permiso sigue en Configuración → Usuarios. Con el permiso, el detalle del pedido y Trabajos por cliente muestran las dos sucursales; en Trabajos por cliente está el filtro «Retira en…». Así un pedido abierto desde el tablero con las dos a la vista no da error.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

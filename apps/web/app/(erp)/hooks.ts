@@ -55,6 +55,16 @@ export function useSeesOnlyOwnBranch(): boolean {
   return only;
 }
 
+/** D-187: la sucursal con permiso de ver las dos (D-186): tiene el tilde en la barra del tablero. */
+export function useCanSeeBothBranches(): boolean {
+  const [can, setCan] = useState(false);
+  useEffect(() => {
+    const user = getUser();
+    setCan(user ? isBranchUser(user) && user.seesBothBranches : false);
+  }, []);
+  return can;
+}
+
 /** Si quien entró es una sucursal, que solo consulta pedidos (D-133). False hasta montar. */
 export function useIsBranch(): boolean {
   const [isBranch, setIsBranch] = useState(false);

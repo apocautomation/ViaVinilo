@@ -16,11 +16,12 @@ export function pickupBranchWhere(branch: PickupBranch): Prisma.JobOrderWhereInp
 
 /**
  * D-133: pedidos que ve un usuario de sucursal: los de su sucursal. Tableros, trabajos por cliente y el
- * detalle del pedido lo usan. Sin sucursal cargada, ninguno. Para el resto, y para la sucursal con el
- * tilde de ver las dos (D-186), sin filtro ({}).
+ * detalle del pedido lo usan. Sin sucursal cargada, ninguno. Para el resto, sin filtro ({}).
+ * D-186/D-187: la sucursal con permiso de ver las dos las ve en el detalle y en Trabajos por cliente; en el
+ * tablero, solo si prende «Ver las dos sucursales» (`ownOnly` en false).
  */
-export function branchJobsWhere(user: AuthUser): Prisma.JobOrderWhereInput {
-  if (!isBranchUser(user) || user.seesBothBranches) return {};
+export function branchJobsWhere(user: AuthUser, { ownOnly = false }: { ownOnly?: boolean } = {}): Prisma.JobOrderWhereInput {
+  if (!isBranchUser(user) || (user.seesBothBranches && !ownOnly)) return {};
   return user.branch ? pickupBranchWhere(user.branch) : { id: { in: [] } };
 }
 
