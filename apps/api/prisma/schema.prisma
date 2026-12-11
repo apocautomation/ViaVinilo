@@ -322,6 +322,8 @@ model User {
   stages            JobStatus[]  @default([])
   /// Sucursal de un usuario con rol BRANCH (D-133): "chile" o "san-juan".
   branch            String?
+  /// D-186: con el rol Sucursal, ve también los pedidos de la otra sucursal (sigue sin poder cambiarlos).
+  seesBothBranches  Boolean      @default(false)
   active            Boolean      @default(true)
   /// Sectores de un usuario con rol PRODUCTION.
   sectors           UserSector[]

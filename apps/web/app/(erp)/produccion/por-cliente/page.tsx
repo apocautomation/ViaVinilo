@@ -5,7 +5,7 @@ import { Select } from "../../select";
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { isPickupBranch, PICKUP_BRANCHES, PICKUP_LABELS, type JobStatus } from "@viavinilo/contracts";
-import { useApiQuery, useDebounced, useIsBranch } from "../../hooks";
+import { useApiQuery, useDebounced, useIsBranch, useSeesOnlyOwnBranch } from "../../hooks";
 import { Badge, EmptyState, Loading, PageHead, SearchBox, ars, type Tone } from "../../ui";
 
 /**
@@ -65,6 +65,8 @@ export default function JobsByCustomerPage() {
   const [page, setPage] = useState(1);
   /** D-133: la sucursal ve solo lo que se retira ahí y no entra a la ficha del cliente. */
   const isBranch = useIsBranch();
+  /** D-186: la sucursal que ve las dos puede filtrar por dónde se retira. */
+  const onlyOwnBranch = useSeesOnlyOwnBranch();
   /** D-085: cada cliente arranca plegado; se abre con un clic. Con una búsqueda se abren todos. */
   const [opened, setOpened] = useState<Set<string>>(new Set());
   useEffect(() => setPage(1), [query, pickup, several]);
@@ -99,7 +101,7 @@ export default function JobsByCustomerPage() {
       <section className="panel">
         <div className="filters">
           <SearchBox placeholder="Cliente, N.º de cliente o N.º de pedido" value={search} onChange={setSearch} label="Buscar cliente" autoFocus />
-          {!isBranch && (
+          {!onlyOwnBranch && (
             <Select value={pickup} onChange={setPickup} ariaLabel="Sucursal de retiro" options={[{ value: "", label: "Retiro en cualquier sucursal" }, ...PICKUP_BRANCHES.map((b) => ({ value: b, label: `Retira en ${PICKUP_LABELS[b]}` }))]} />
           )}
           <label className="toggle">

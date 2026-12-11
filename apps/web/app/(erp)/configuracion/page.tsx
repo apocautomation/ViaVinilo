@@ -31,6 +31,8 @@ interface StaffUser {
   stages: JobStatus[];
   /** Sucursal del rol Sucursal (D-133). */
   branch: PickupBranch | null;
+  /** D-186: la sucursal ve también los pedidos de la otra. */
+  seesBothBranches: boolean;
   active: boolean;
   sectors: SectorRef[];
   /** D-114: ya tiene contraseña (entró alguna vez o se la puso el dueño). */
@@ -278,7 +280,7 @@ export default function ConfiguracionPage() {
                         {u.branch && <div className="cell-sub">{PICKUP_LABELS[u.branch]}</div>}
                         {u.canSeeBilling && !u.roles.includes("OWNER") && <div className="cell-sub">Ve los totales en pesos</div>}
                       </td>
-                      <td>{u.branch ? `Todos, lo que retira en ${PICKUP_LABELS[u.branch]}` : u.roles.some((r) => r !== "PRODUCTION") ? "Todos" : u.sectors.map((s) => s.name).join(", ") || <span className="muted">Ninguno</span>}</td>
+                      <td>{u.branch ? (u.seesBothBranches ? "Todos, de las dos sucursales" : `Todos, lo que retira en ${PICKUP_LABELS[u.branch]}`) : u.roles.some((r) => r !== "PRODUCTION") ? "Todos" : u.sectors.map((s) => s.name).join(", ") || <span className="muted">Ninguno</span>}</td>
                       <td>
                         <Badge tone={u.active ? "ok" : "neutral"}>{u.active ? "Activo" : "Desactivado"}</Badge>
                         {u.active && !u.loginReady && (

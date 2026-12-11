@@ -400,6 +400,24 @@ describe("usuario de sucursal (D-133)", () => {
     expect(ownerDtf).toEqual(expect.arrayContaining([j.dtfSinElegir.id, j.dtfEnChile.id]));
   });
 
+  it("D-186: con el tilde de ver las dos, la sucursal ve y abre también los pedidos de la otra, sin poder cambiarlos", async () => {
+    const j = await branchJobs();
+    const chileUser = await prisma.user.findUniqueOrThrow({ where: { email: "chile@vv.test" } });
+    await prisma.user.update({ where: { id: chileUser.id }, data: { seesBothBranches: true } });
+    try {
+      const dtf = cardsOf((await http("chile").get("/jobs/board?sector=DTF")).body).map((c) => c.id);
+      expect(dtf).toEqual(expect.arrayContaining([j.dtfSinElegir.id, j.dtfEnChile.id]));
+      const other = await http("chile").get(`/jobs/${j.dtfSinElegir.id}`);
+      expect(other.status).toBe(200);
+      expect(other.body).toMatchObject({ readOnly: true, externalLinks: [] });
+      const byCustomer = await http("chile").get("/jobs/by-customer?search=lucia sucursal");
+      const mine = byCustomer.body.customers.find((g: { customer: { id: string } }) => g.customer.id === j.customerId);
+      expect(mine.jobs.map((x: { id: string }) => x.id)).toEqual(expect.arrayContaining([j.latexEnSanJuan.id, j.dtfSinElegir.id]));
+    } finally {
+      await prisma.user.update({ where: { id: chileUser.id }, data: { seesBothBranches: false } });
+    }
+  });
+
   it("D-133: la sucursal consulta el pedido sin acciones; el de la otra sucursal no lo abre", async () => {
     const j = await branchJobs();
     const own = await http("chile").get(`/jobs/${j.dtfEnChile.id}`);

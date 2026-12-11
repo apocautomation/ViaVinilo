@@ -28,11 +28,13 @@ export interface AuthUser {
   roles: UserRole[];
   /** Sucursal del rol Sucursal (D-133). Null para el resto. */
   branch: PickupBranch | null;
+  /** D-186: la sucursal ve también los pedidos de la otra. */
+  seesBothBranches: boolean;
 }
 
 /** El usuario de la base como lo ven los controladores. */
-export function toAuthUser(user: { id: string; email: string; name: string; roles: UserRole[]; branch: string | null }): AuthUser {
-  return { id: user.id, email: user.email, name: user.name, roles: user.roles, branch: isPickupBranch(user.branch) ? user.branch : null };
+export function toAuthUser(user: { id: string; email: string; name: string; roles: UserRole[]; branch: string | null; seesBothBranches: boolean }): AuthUser {
+  return { id: user.id, email: user.email, name: user.name, roles: user.roles, branch: isPickupBranch(user.branch) ? user.branch : null, seesBothBranches: user.seesBothBranches };
 }
 
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser => {

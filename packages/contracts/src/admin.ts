@@ -27,6 +27,8 @@ export const createUserSchema = z.object({
   canSeeBilling: z.boolean().default(false),
   /** Sucursal cuyos pedidos consulta (solo el rol Sucursal, D-133). */
   branch: pickupBranchSchema.nullable().default(null),
+  /** D-186: la sucursal ve también los pedidos de la otra. */
+  seesBothBranches: z.boolean().default(false),
   /**
    * D-114: sin contraseña, el sistema le manda un mail con un link para que la cree la persona (lo
    * recomendado: nadie más la conoce). Con contraseña, se la pasa el dueño en persona.
@@ -43,6 +45,7 @@ export const updateUserSchema = z
     sectorIds: sectorIdsSchema,
     stages: z.array(jobStatusSchema),
     branch: pickupBranchSchema.nullable(),
+    seesBothBranches: z.boolean(),
     canSeeBilling: z.boolean(),
     active: z.boolean(),
   })

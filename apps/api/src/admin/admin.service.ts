@@ -30,6 +30,7 @@ const userSelect = {
   canSeeBilling: true,
   stages: true,
   branch: true,
+  seesBothBranches: true,
   active: true,
   createdAt: true,
   passwordHash: true,
@@ -40,11 +41,12 @@ const userSelect = {
  * D-133: roles sin repetir y la sucursal, que se guarda solo para el rol Sucursal (que la necesita y va
  * solo). La sucursal no ve los totales en pesos.
  */
-function checkedAccess(requested: UserRole[], branch: string | null | undefined) {
+function checkedAccess(requested: UserRole[], branch: string | null | undefined, seesBothBranches: boolean) {
   const roles = [...new Set(requested)];
   const problem = branchRoleError(roles, branch);
   if (problem) throw new UnprocessableEntityException(problem);
-  return isBranchUser({ roles }) ? { roles, branch: branch ?? null, canSeeBilling: false } : { roles, branch: null };
+  // D-186: ver las dos sucursales solo tiene sentido para el rol Sucursal.
+  return isBranchUser({ roles }) ? { roles, branch: branch ?? null, seesBothBranches, canSeeBilling: false } : { roles, branch: null, seesBothBranches: false };
 }
 
 type CreateUser = z.output<typeof createUserSchema>;
@@ -74,6 +76,7 @@ export class AdminService {
       canSeeBilling: u.canSeeBilling,
       stages: u.stages,
       branch: u.branch,
+      seesBothBranches: u.seesBothBranches,
       active: u.active,
       createdAt: u.createdAt,
       sectors: u.sectors.map((s) => s.sector),
@@ -96,7 +99,7 @@ export class AdminService {
     input: CreateUser,
     actorId: string,
   ) {
-    const access = checkedAccess(input.roles, input.branch);
+    const access = checkedAccess(input.roles, input.branch, input.seesBothBranches);
     const passwordHash = input.password ? await hashPassword(input.password) : null;
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -146,8 +149,8 @@ export class AdminService {
     actorId: string,
   ) {
     const before = await this.guardOwners(id, actorId, input);
-    const { sectorIds, branch: requested, ...data } = input;
-    const access = checkedAccess(input.roles ?? before.roles, requested === undefined ? before.branch : requested);
+    const { sectorIds, branch: requested, seesBothBranches, ...data } = input;
+    const access = checkedAccess(input.roles ?? before.roles, requested === undefined ? before.branch : requested, seesBothBranches ?? before.seesBothBranches);
     try {
       return await this.prisma.$transaction(async (tx) => {
         if (sectorIds) {
@@ -161,8 +164,8 @@ export class AdminService {
             entityId: id,
             action: "update",
             userId: actorId,
-            before: { name: before.name, email: before.email, roles: before.roles, stages: before.stages, branch: before.branch, canSeeBilling: before.canSeeBilling, active: before.active },
-            after: { name: user.name, email: user.email, roles: user.roles, stages: user.stages, branch: user.branch, canSeeBilling: user.canSeeBilling, active: user.active, ...(sectorIds ? { sectors: sectorIds.length } : {}) },
+            before: { name: before.name, email: before.email, roles: before.roles, stages: before.stages, branch: before.branch, seesBothBranches: before.seesBothBranches, canSeeBilling: before.canSeeBilling, active: before.active },
+            after: { name: user.name, email: user.email, roles: user.roles, stages: user.stages, branch: user.branch, seesBothBranches: user.seesBothBranches, canSeeBilling: user.canSeeBilling, active: user.active, ...(sectorIds ? { sectors: sectorIds.length } : {}) },
           },
           tx,
         );

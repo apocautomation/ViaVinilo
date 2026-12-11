@@ -78,4 +78,6 @@ export interface SessionUser {
   roles: UserRole[];
   /** Sucursal del usuario con rol Sucursal (D-133); null para el resto. */
   branch: PickupBranch | null;
+  /** D-186: la sucursal ve también los pedidos de la otra. */
+  seesBothBranches: boolean;
 }
