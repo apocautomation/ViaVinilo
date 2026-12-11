@@ -45,6 +45,16 @@ export function useIsOwner(): boolean | null {
   return isOwner;
 }
 
+/** D-186: la sucursal que ve solo lo suyo. False hasta montar y para el resto. */
+export function useSeesOnlyOwnBranch(): boolean {
+  const [only, setOnly] = useState(false);
+  useEffect(() => {
+    const user = getUser();
+    setOnly(user ? isBranchUser(user) && !user.seesBothBranches : false);
+  }, []);
+  return only;
+}
+
 /** Si quien entró es una sucursal, que solo consulta pedidos (D-133). False hasta montar. */
 export function useIsBranch(): boolean {
   const [isBranch, setIsBranch] = useState(false);

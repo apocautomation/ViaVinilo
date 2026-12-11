@@ -15,6 +15,7 @@ interface AccessSource {
   sectors: SectorRef[];
   stages: JobStatus[];
   branch: PickupBranch | null;
+  seesBothBranches: boolean;
   canSeeBilling: boolean;
 }
 
@@ -40,6 +41,7 @@ export function useAccess(user: AccessSource | null) {
   const [canSeeBilling, setCanSeeBilling] = useState(user?.canSeeBilling ?? false);
   const [stages, setStages] = useState<JobStatus[]>(user?.stages ?? []);
   const [branch, setBranch] = useState<PickupBranch | null>(user?.branch ?? null);
+  const [seesBothBranches, setSeesBothBranches] = useState(user?.seesBothBranches ?? false);
   const onlyProduction = roles.length > 0 && roles.every((r) => r === "PRODUCTION");
   const isBranch = isBranchUser({ roles });
   // D-133: Sucursal va solo; marcar otro rol lo saca, y marcarlo saca los demás.
@@ -56,10 +58,12 @@ export function useAccess(user: AccessSource | null) {
     setStages,
     branch,
     setBranch,
+    seesBothBranches,
+    setSeesBothBranches,
     onlyProduction,
     isBranch,
     valid: roles.length > 0 && (!isBranch || branch !== null),
-    payload: { roles, sectorIds, stages: onlyProduction ? stages : [], canSeeBilling: isBranch ? false : canSeeBilling, branch: isBranch ? branch : null },
+    payload: { roles, sectorIds, stages: onlyProduction ? stages : [], canSeeBilling: isBranch ? false : canSeeBilling, branch: isBranch ? branch : null, seesBothBranches: isBranch && seesBothBranches },
   };
 }
 
@@ -67,7 +71,10 @@ type Access = ReturnType<typeof useAccess>;
 
 function BoardsChoice({ a, sectors }: { a: Access; sectors: SectorRef[] }) {
   if (a.onlyProduction) return <SectorChecks sectors={sectors} value={a.sectorIds} onChange={a.setSectorIds} />;
-  if (a.isBranch) return <span className="muted">Todos, pero solo los pedidos que se retiran en su sucursal. Consulta y entrega: pasa los impresos a listos para retirar y a entregados.</span>;
+  if (a.isBranch) {
+    const which = a.seesBothBranches ? "los pedidos de las dos sucursales" : "solo los pedidos que se retiran en su sucursal";
+    return <span className="muted">Todos, con {which}. Consulta y entrega: pasa los impresos a listos para retirar y a entregados.</span>;
+  }
   return <span className="muted">Dueño y Atención ven todos los tableros.</span>;
 }
 
@@ -92,6 +99,11 @@ function BranchField({ a }: { a: Access }) {
           </label>
         ))}
       </div>
+      {/* D-186: para consultar por un cliente que se acerca a la otra sucursal. */}
+      <label className="check">
+        <input type="checkbox" checked={a.seesBothBranches} onChange={(e) => a.setSeesBothBranches(e.target.checked)} />
+        Ve también los pedidos de la otra sucursal
+      </label>
     </div>
   );
 }

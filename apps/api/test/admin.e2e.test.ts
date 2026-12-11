@@ -143,6 +143,9 @@ describe("Configuración: usuario de sucursal (D-133)", () => {
     const moved = await as("owner").patch(`/admin/users/${res.body.id}`, { branch: "san-juan" });
     expect(moved.body.branch).toBe("san-juan");
     expect((await as("owner").patch(`/admin/users/${res.body.id}`, { branch: null })).status).toBe(422);
+    // D-186: el tilde de ver las dos sucursales se guarda en la sucursal y no queda en otros roles.
+    expect((await as("owner").patch(`/admin/users/${res.body.id}`, { seesBothBranches: true })).body.seesBothBranches).toBe(true);
+    expect((await as("owner").patch(`/admin/users/${res.body.id}`, { roles: ["ATTENTION"] })).body.seesBothBranches).toBe(false);
     // Al pasar a otro rol, la sucursal se borra.
     expect((await as("owner").patch(`/admin/users/${res.body.id}`, { roles: ["ATTENTION"] })).body).toMatchObject({ roles: ["ATTENTION"], branch: null });
     const audit = await prisma.auditLog.findFirst({ where: { entityId: res.body.id, action: "update" }, orderBy: { createdAt: "asc" } });

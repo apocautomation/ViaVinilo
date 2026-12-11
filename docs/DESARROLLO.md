@@ -2212,6 +2212,14 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Causa**: «Archivos» muestra los links que guardó el sistema, que de WeTransfer es uno solo, sin el seguimiento (D-157). En cambio, el texto del mail en «Pedido» mostraba como botón cada link del aviso: logo, botones, seguimiento y pie.
 - **Qué se hizo**: en el panel del pedido, el texto del mail se muestra sin sus links. Los que sirven siguen en «Archivos». En Conversaciones el mail se sigue viendo completo, con sus links.
 
+### D-186 · 11/12/2026 · Ezequiel · la sucursal puede ver también los pedidos de la otra
+- **Pedido**: «agregá un tilde para que puedan ver las de las 2». La administrativa de caja buscaba un cliente y no lo encontraba. Esta vez era porque el pedido ya estaba entregado (ver D-184). Pero la regla de D-133 también esconde los pedidos de la otra sucursal, y un cliente puede preguntar en cualquiera de las dos.
+- **Qué se hizo**: en Configuración → Usuarios, el usuario con rol Sucursal tiene el tilde «Ve también los pedidos de la otra sucursal».
+  - Con el tilde puesto, ve los pedidos de las dos sucursales en los tableros, en Trabajos por cliente y en el detalle del pedido. En Trabajos por cliente tiene además el filtro por sucursal de retiro.
+  - Sigue siendo solo consulta y entrega, como en D-133. Tampoco ve los links ni los totales en pesos.
+  - Por defecto, apagado: sin tocarlo, cada sucursal sigue viendo solo lo suyo. Si el usuario pasa a otro rol, el tilde se borra. Queda en la auditoría.
+- **Técnico**: columna `User.seesBothBranches` (migración `20261211160000_branch_sees_both`). `branchJobsWhere` no filtra cuando está prendido. Esa regla la usan el tablero, Trabajos por cliente y el detalle, así que vale igual en los tres.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
