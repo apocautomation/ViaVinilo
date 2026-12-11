@@ -389,6 +389,8 @@ describe("usuario de sucursal (D-133)", () => {
     const chileDtf = cardsOf((await http("chile").get("/jobs/board?sector=DTF")).body).map((c) => c.id);
     expect(chileDtf).toContain(j.dtfEnChile.id);
     expect(chileDtf).not.toContain(j.dtfSinElegir.id);
+    // D-187: sin el permiso de ver las dos, pedirlo no cambia nada.
+    expect(cardsOf((await http("chile").get("/jobs/board?sector=DTF&bothBranches=true")).body).map((c) => c.id)).not.toContain(j.dtfSinElegir.id);
     // Una sucursal que no existe cuenta como sin elegir: DTF es de San Juan.
     expect(sanJuanDtf).toContain(j.dtfRaro.id);
     expect(chileDtf).not.toContain(j.dtfRaro.id);
@@ -400,12 +402,15 @@ describe("usuario de sucursal (D-133)", () => {
     expect(ownerDtf).toEqual(expect.arrayContaining([j.dtfSinElegir.id, j.dtfEnChile.id]));
   });
 
-  it("D-186: con el tilde de ver las dos, la sucursal ve y abre también los pedidos de la otra, sin poder cambiarlos", async () => {
+  it("D-186, D-187: con permiso, la sucursal abre los pedidos de la otra; en el tablero los ve solo con «Ver las dos sucursales»", async () => {
     const j = await branchJobs();
     const chileUser = await prisma.user.findUniqueOrThrow({ where: { email: "chile@vv.test" } });
     await prisma.user.update({ where: { id: chileUser.id }, data: { seesBothBranches: true } });
     try {
-      const dtf = cardsOf((await http("chile").get("/jobs/board?sector=DTF")).body).map((c) => c.id);
+      const own = cardsOf((await http("chile").get("/jobs/board?sector=DTF")).body).map((c) => c.id);
+      expect(own).toContain(j.dtfEnChile.id);
+      expect(own).not.toContain(j.dtfSinElegir.id);
+      const dtf = cardsOf((await http("chile").get("/jobs/board?sector=DTF&bothBranches=true")).body).map((c) => c.id);
       expect(dtf).toEqual(expect.arrayContaining([j.dtfSinElegir.id, j.dtfEnChile.id]));
       const other = await http("chile").get(`/jobs/${j.dtfSinElegir.id}`);
       expect(other.status).toBe(200);

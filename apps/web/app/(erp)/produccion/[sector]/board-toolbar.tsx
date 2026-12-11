@@ -2,6 +2,7 @@ import type { Board } from "@viavinilo/contracts";
 import type { BoardFilterState } from "./use-board";
 import { Select } from "../../select";
 import { ColorGuide } from "./color-guide";
+import { useCanSeeBothBranches } from "../../hooks";
 
 /** Una lista de filtro que solo aparece si el tablero tiene opciones para elegir. */
 function FilterSelect({
@@ -36,6 +37,7 @@ export function BoardToolbar({
   const services = board?.services.map((s) => ({ value: s.code, text: s.name })) ?? [];
   const variants = board?.variants.map((v) => ({ value: v.code, text: `${v.code} · ${v.name}` })) ?? [];
   const machines = board?.machines.map((m) => ({ value: m.id, text: m.name })) ?? [];
+  const canSeeBoth = useCanSeeBothBranches();
   return (
     <div className="toolbar">
       <input
@@ -82,6 +84,12 @@ export function BoardToolbar({
         <input type="checkbox" checked={compact} onChange={(e) => onCompact(e.target.checked)} />
         Vista compacta
       </label>
+      {canSeeBoth && (
+        <label className="toggle">
+          <input type="checkbox" checked={f.bothBranches} onChange={(e) => f.setBothBranches(e.target.checked)} />
+          Ver las dos sucursales
+        </label>
+      )}
       <ColorGuide />
     </div>
   );

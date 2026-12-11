@@ -23,6 +23,11 @@ const boardQuerySchema = z.object({
     .enum(["true", "false"])
     .transform((v) => v === "true")
     .optional(),
+  /** D-187: «Ver las dos sucursales» de la barra del tablero. */
+  bothBranches: z
+    .enum(["true", "false"])
+    .transform((v) => v === "true")
+    .optional(),
 });
 
 const streamQuerySchema = z.object({ sector: sectorCodeSchema });

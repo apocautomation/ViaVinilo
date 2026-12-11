@@ -72,7 +72,7 @@ type Access = ReturnType<typeof useAccess>;
 function BoardsChoice({ a, sectors }: { a: Access; sectors: SectorRef[] }) {
   if (a.onlyProduction) return <SectorChecks sectors={sectors} value={a.sectorIds} onChange={a.setSectorIds} />;
   if (a.isBranch) {
-    const which = a.seesBothBranches ? "los pedidos de las dos sucursales" : "solo los pedidos que se retiran en su sucursal";
+    const which = a.seesBothBranches ? "los pedidos de su sucursal y, si lo elige, también los de la otra" : "solo los pedidos que se retiran en su sucursal";
     return <span className="muted">Todos, con {which}. Consulta y entrega: pasa los impresos a listos para retirar y a entregados.</span>;
   }
   return <span className="muted">Dueño y Atención ven todos los tableros.</span>;
@@ -102,7 +102,7 @@ function BranchField({ a }: { a: Access }) {
       {/* D-186: para consultar por un cliente que se acerca a la otra sucursal. */}
       <label className="check">
         <input type="checkbox" checked={a.seesBothBranches} onChange={(e) => a.setSeesBothBranches(e.target.checked)} />
-        Ve también los pedidos de la otra sucursal
+        Puede ver también los pedidos de la otra sucursal (en el tablero, con el tilde «Ver las dos sucursales»)
       </label>
     </div>
   );

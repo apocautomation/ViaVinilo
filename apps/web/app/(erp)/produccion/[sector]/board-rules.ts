@@ -88,6 +88,8 @@ export interface BoardFilters {
   service: string;
   variant: string;
   groupByMaterial: boolean;
+  /** D-187: la sucursal con permiso pidió ver las dos. */
+  bothBranches?: boolean;
 }
 
 /** Consulta de `GET /jobs/board` con los filtros que estén puestos. */
@@ -98,6 +100,7 @@ export function boardQuery(f: BoardFilters): string {
   if (f.service) p.set("service", f.service);
   if (f.variant) p.set("variant", f.variant);
   if (f.groupByMaterial) p.set("groupByMaterial", "true");
+  if (f.bothBranches) p.set("bothBranches", "true");
   return p.toString();
 }
 

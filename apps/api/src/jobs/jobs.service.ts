@@ -76,6 +76,8 @@ export interface BoardQuery {
   /** Día de llegada (AAAA-MM-DD, hora de Salta). */
   date?: string;
   groupByMaterial?: boolean;
+  /** D-187: la sucursal con permiso ve también la otra; sin esto, solo la suya. */
+  bothBranches?: boolean;
 }
 
 /** Columna del tablero para los cotizados que esperan la seña (D-081). */
@@ -546,7 +548,7 @@ export class JobsService {
     if (query.service && !only) throw new NotFoundException("Ese servicio no es de este tablero");
 
     // D-133: la sucursal ve solo lo suyo; cada filtro que se sume va a esta lista, así no se pierde.
-    const and: Prisma.JobOrderWhereInput[] = [branchJobsWhere(user)];
+    const and: Prisma.JobOrderWhereInput[] = [branchJobsWhere(user, { ownOnly: !query.bothBranches })];
     const where: Prisma.JobOrderWhereInput = {
       sectorId: only ? only.id : { in: family.map((f) => f.id) },
       deletedAt: null,

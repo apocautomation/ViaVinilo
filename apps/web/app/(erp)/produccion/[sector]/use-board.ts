@@ -5,31 +5,33 @@ import type { Board, BoardCard, FileErrorReason, SectorRef } from "@viavinilo/co
 import { api, downloadFile, getUser, watchBoard } from "../../../lib/api";
 import { afterDownloadIntent, boardQuery, type BoardIntent, type PanelMode } from "./board-rules";
 
-const COMPACT_KEY = "vv.board.compact";
+/** Un tilde del tablero que se recuerda en el navegador. Sin almacenamiento, queda en `fallback`. */
+function useStoredToggle(key: string, fallback: boolean) {
+  const [value, setValue] = useState(fallback);
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(key);
+      if (stored !== null) setValue(stored === "1");
+    } catch {
+      /* sin almacenamiento */
+    }
+  }, [key]);
+  const toggle = (next: boolean) => {
+    setValue(next);
+    try {
+      localStorage.setItem(key, next ? "1" : "0");
+    } catch {
+      /* sin almacenamiento */
+    }
+  };
+  return [value, toggle] as const;
+}
 
 /**
  * Vista compacta (D-066): cada tarjeta ocupa 3 renglones, para que un tablero con muchos pedidos no
  * sea un scroll interminable. La elección se recuerda en el navegador.
  */
-function useCompactPref() {
-  const [compact, setCompact] = useState(true);
-  useEffect(() => {
-    try {
-      if (localStorage.getItem(COMPACT_KEY) === "0") setCompact(false);
-    } catch {
-      /* sin almacenamiento: queda compacta */
-    }
-  }, []);
-  const toggle = (value: boolean) => {
-    setCompact(value);
-    try {
-      localStorage.setItem(COMPACT_KEY, value ? "1" : "0");
-    } catch {
-      /* sin almacenamiento */
-    }
-  };
-  return [compact, toggle] as const;
-}
+const useCompactPref = () => useStoredToggle("vv.board.compact", true);
 
 /** La hora actual, refrescada cada minuto para la antigüedad de las tarjetas. */
 function useMinuteClock() {
@@ -59,13 +61,15 @@ function useBoardFilters(sector: string) {
   const [service, setService] = useState("");
   const [variant, setVariant] = useState("");
   const [groupByMaterial, setGroupByMaterial] = useState(false);
+  /** D-187: «Ver las dos sucursales», solo para la sucursal con permiso. Se recuerda en el navegador. */
+  const [bothBranches, setBothBranches] = useStoredToggle("vv.board.both-branches", false);
   useEffect(() => {
     setService("");
     setVariant("");
   }, [sector]);
   const query = useMemo(
-    () => boardQuery({ sector, q, machineId, service, variant, groupByMaterial }),
-    [sector, q, machineId, service, variant, groupByMaterial],
+    () => boardQuery({ sector, q, machineId, service, variant, groupByMaterial, bothBranches }),
+    [sector, q, machineId, service, variant, groupByMaterial, bothBranches],
   );
   return {
     q,
@@ -78,6 +82,8 @@ function useBoardFilters(sector: string) {
     setVariant,
     groupByMaterial,
     setGroupByMaterial,
+    bothBranches,
+    setBothBranches,
     query,
   };
 }
