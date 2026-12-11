@@ -621,6 +621,10 @@ table.data tr:last-child td {
 table.data tbody tr:hover {
   background: var(--color-neutral-50);
 }
+/* D-184: un pedido ya entregado, en el historial de un cliente. */
+table.data tbody tr.row-done td {
+  color: var(--color-text-muted);
+}
 table.data .num {
   text-align: right;
   font-variant-numeric: tabular-nums;

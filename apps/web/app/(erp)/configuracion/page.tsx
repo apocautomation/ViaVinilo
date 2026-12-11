@@ -9,6 +9,7 @@ import { errorText, useIsOwner } from "../hooks";
 import { Badge, OwnerGate, PageHead, TableMessage } from "../ui";
 import { AccessFields, SectorChecks, useAccess, type SectorRef } from "./access-fields";
 import { BranchContactsPanel } from "./branch-contacts";
+import { DeliveredDaysPanel } from "./delivered-days";
 import { FileCheckNoticesPanel } from "./file-check-notices";
 import { MachineName } from "./machine-name";
 import { UrgencyQuotaPanel } from "./urgency-quota";
@@ -336,6 +337,7 @@ export default function ConfiguracionPage() {
             </div>
           </Panel>
           <UrgencyQuotaPanel />
+          <DeliveredDaysPanel />
           <Panel title="Máquinas">
             <form
               className="panel-body form-grid"

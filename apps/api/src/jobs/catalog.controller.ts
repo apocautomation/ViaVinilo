@@ -1,6 +1,10 @@
 import { BadRequestException, ConflictException, Controller, Get, NotFoundException, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import {
+  DELIVERED_DAYS_KEY,
+  deliveredDaysSchema,
+  parseDeliveredDays,
+  type DeliveredDaysSetting,
   FILE_CHECK_NOTICES_KEY,
   fileCheckNoticesEnabled,
   fileCheckNoticesSchema,
@@ -90,6 +94,29 @@ export class CatalogController {
       await this.audit.log({ entity: "AppSetting", entityId: FILE_CHECK_NOTICES_KEY, action: "update", userId: user.id, before: fileCheckNoticesEnabled(before), after: body }, tx);
     });
     return this.fileCheckNotices();
+  }
+
+  /** D-184: cuántos días se siguen viendo los entregados en el tablero y en Trabajos por cliente. */
+  @Get("settings/delivered-days")
+  async deliveredDays(): Promise<DeliveredDaysSetting> {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: DELIVERED_DAYS_KEY } });
+    return { days: parseDeliveredDays(row?.value) };
+  }
+
+  /** Solo el dueño. Queda auditado. */
+  @Put("settings/delivered-days")
+  @Roles("OWNER")
+  async setDeliveredDays(@ZodBody(deliveredDaysSchema) body: DeliveredDaysSetting, @CurrentUser() user: AuthUser) {
+    const before = await this.deliveredDays();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.appSetting.upsert({
+        where: { key: DELIVERED_DAYS_KEY },
+        create: { key: DELIVERED_DAYS_KEY, value: body, updatedById: user.id },
+        update: { value: body, updatedById: user.id },
+      });
+      await this.audit.log({ entity: "AppSetting", entityId: DELIVERED_DAYS_KEY, action: "update", userId: user.id, before, after: body }, tx);
+    });
+    return this.deliveredDays();
   }
 
   /** Cupo de urgencia (D-151): el general, el de cada tablero con lo que tiene en curso (D-153) y el horario. */

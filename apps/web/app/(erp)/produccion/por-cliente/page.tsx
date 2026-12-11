@@ -28,6 +28,7 @@ interface Job {
   estimatedReadyAt: string | null;
   pickupBranch: string | null;
   createdAt: string;
+  deliveredAt: string | null;
 }
 
 interface Group {
@@ -53,6 +54,7 @@ const STATUS_TONE: Partial<Record<JobStatus, Tone>> = {
 };
 
 const TZ = "America/Argentina/Salta";
+const deliveredDay = new Intl.DateTimeFormat("es-AR", { timeZone: TZ, day: "2-digit", month: "2-digit" });
 const when = new Intl.DateTimeFormat("es-AR", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 export default function JobsByCustomerPage() {
@@ -78,7 +80,7 @@ export default function JobsByCustomerPage() {
   if (query) params.set("search", query);
   if (pickup) params.set("pickup", pickup);
   if (several) params.set("several", "true");
-  const { data, error } = useApiQuery<{ customers: Group[]; totalCustomers: number; totalJobs: number; pageSize: number }>(
+  const { data, error } = useApiQuery<{ customers: Group[]; deliveredDays: number; totalCustomers: number; totalJobs: number; pageSize: number }>(
     `/jobs/by-customer?${params}`,
     "No pudimos cargar los trabajos",
   );
@@ -91,7 +93,7 @@ export default function JobsByCustomerPage() {
     <div className="page">
       <PageHead
         title="Trabajos por cliente"
-        help="Los pedidos en curso de cada cliente, de todos los sectores juntos. Sirve para juntar lo que un cliente tiene repartido en varios tableros. Tocá el número de un pedido y se abre en su tablero."
+        help="Los pedidos en curso de cada cliente, de todos los sectores juntos. Sirve para juntar lo que un cliente tiene repartido en varios tableros. Si buscás un cliente, también ves lo que se le entregó en los últimos días. Tocá el número de un pedido y se abre en su tablero."
       />
 
       <section className="panel">
@@ -111,6 +113,11 @@ export default function JobsByCustomerPage() {
           )}
         </div>
 
+        {data && query && (
+          <p className="muted" style={{ padding: "0 16px", fontSize: 13 }}>
+            También se muestran los pedidos entregados en los últimos {data.deliveredDays} {data.deliveredDays === 1 ? "día" : "días"}.
+          </p>
+        )}
         {error && <p className="error" style={{ padding: "0 16px" }}>{error}</p>}
         {!data && !error && <Loading />}
         {data && groups.length === 0 && <EmptyState>{query || pickup || several ? "No hay clientes con ese filtro." : "No hay trabajos en curso."}</EmptyState>}
@@ -140,7 +147,7 @@ export default function JobsByCustomerPage() {
                     </Badge>
                   )}
                   <Badge tone={g.boards.length > 1 ? "warn" : "neutral"}>
-                    {g.total} {g.total === 1 ? "trabajo" : "trabajos"}
+                    {g.total === 0 ? "Sin trabajos en curso" : `${g.total} ${g.total === 1 ? "trabajo" : "trabajos"}`}
                     {g.boards.length > 1 ? ` en ${g.boards.length} sectores` : ""}
                   </Badge>
                   {g.quotedTotal && <strong className="mono">{ars.format(Number(g.quotedTotal))}</strong>}
@@ -162,7 +169,7 @@ export default function JobsByCustomerPage() {
                   </thead>
                   <tbody>
                     {g.jobs.map((j) => (
-                      <tr key={j.id}>
+                      <tr key={j.id} className={j.deliveredAt ? "row-done" : undefined}>
                         <td>
                           <Link href={`/produccion/${j.board.code}?pedido=${j.id}`} className="cell-title mono" title="Abrir el pedido en su tablero">
                             {j.label}
@@ -184,7 +191,9 @@ export default function JobsByCustomerPage() {
                           {j.quotedAmount ? ars.format(Number(j.quotedAmount)) : "—"}
                           {j.depositPending && <div className="cell-sub">Seña {j.depositAmount ? ars.format(Number(j.depositAmount)) : ""} pendiente</div>}
                         </td>
-                        <td>{j.estimatedReadyAt ? when.format(new Date(j.estimatedReadyAt)) : "—"}</td>
+                        <td>
+                          {j.deliveredAt ? `Entregado el ${deliveredDay.format(new Date(j.deliveredAt))}` : j.estimatedReadyAt ? when.format(new Date(j.estimatedReadyAt)) : "—"}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
