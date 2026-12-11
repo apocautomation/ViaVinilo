@@ -24,6 +24,7 @@ const http = (role: keyof typeof tokens) => ({
     request(app.getHttpServer()).delete(url).set("Authorization", `Bearer ${tokens[role]}`).send(body),
   patch: (url: string, body: object) =>
     request(app.getHttpServer()).patch(url).set("Authorization", `Bearer ${tokens[role]}`).send(body),
+  put: (url: string, body: object) => request(app.getHttpServer()).put(url).set("Authorization", `Bearer ${tokens[role]}`).send(body),
 });
 
 let seq = 0;
@@ -480,6 +481,50 @@ describe("la sucursal entrega los pedidos (D-164)", () => {
     expect((await http("chile").post(`/jobs/${ready.id}/transition`, { to: "DELIVERED" })).status).toBe(404);
     expect((await http("chile").post(`/jobs/${ready.id}/step-back`, {})).status).toBe(404);
     expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: ready.id } })).status).toBe("READY");
+  });
+});
+
+describe("historial de entregados (D-184)", () => {
+  const DAY = 86_400_000;
+  const boardIds = async () =>
+    (await http("owner").get("/jobs/board?sector=DTF")).body.columns.flatMap((c: { cards: { id: string }[] }) => c.cards.map((x) => x.id));
+  const setDays = (days: number) => http("owner").put("/settings/delivered-days", { days });
+
+  it("D-184: el tablero muestra los entregados de los últimos días configurados (10 si no se tocó)", async () => {
+    const c = await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Elsa", lastName: "Vidal", searchText: "elsa vidal" } });
+    const mk = (daysAgo: number) =>
+      prisma.jobOrder.create({ data: { customerId: c.id, sectorId: sectors.DTF!.id, status: "DELIVERED", deliveredAt: new Date(Date.now() - daysAgo * DAY), source: "EMAIL", sourceMessageId: `<dh-${++seq}@test>` } });
+    const fiveDays = await mk(5);
+    const twentyDays = await mk(20);
+    expect((await http("owner").get("/settings/delivered-days")).body).toEqual({ days: 10 });
+    let ids = await boardIds();
+    expect(ids).toContain(fiveDays.id);
+    expect(ids).not.toContain(twentyDays.id);
+
+    expect((await setDays(1)).status).toBe(200);
+    expect(await boardIds()).not.toContain(fiveDays.id);
+    await setDays(30);
+    ids = await boardIds();
+    expect(ids).toContain(twentyDays.id);
+
+    // Al buscar al cliente en Trabajos por cliente aparecen sus entregados, sin contarlos como en curso.
+    const res = await http("owner").get("/jobs/by-customer?search=elsa vidal");
+    expect(res.body.deliveredDays).toBe(30);
+    expect(res.body.customers[0]).toMatchObject({ total: 0, ready: 0 });
+    expect(res.body.customers[0].jobs.map((j: { id: string }) => j.id)).toEqual([fiveDays.id, twentyDays.id]);
+    // Sin buscar, solo lo que está en curso.
+    const all = await http("owner").get("/jobs/by-customer?pageSize=100");
+    expect(all.body.customers.map((g: { customer: { id: string } }) => g.customer.id)).not.toContain(c.id);
+    await setDays(10);
+  });
+
+  it("D-184: solo el dueño cambia los días, entre 1 y 30, y queda auditado", async () => {
+    expect((await http("production").put("/settings/delivered-days", { days: 15 })).status).toBe(403);
+    expect((await setDays(0)).status).toBe(400);
+    expect((await setDays(31)).status).toBe(400);
+    expect((await setDays(15)).status).toBe(200);
+    expect(await prisma.auditLog.findFirst({ where: { entityId: "delivered-days", action: "update" }, orderBy: { createdAt: "desc" } })).toMatchObject({ after: { days: 15 } });
+    await setDays(10);
   });
 });
 

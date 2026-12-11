@@ -154,8 +154,9 @@ export function OrderBlock({ job, p }: { job: JobDetail; p: OrderPanelState }) {
     <section className="order-block">
       <h3>Pedido</h3>
       {job.description && <p className="order-strong">{job.description}</p>}
-      {/* El mail del cliente ordenado: los links de Drive como lista con el nombre del archivo. */}
-      {message && <MailBody body={message} className="order-message" />}
+      {/* D-185: el mail sin sus links. Los que sirven (Drive, WeTransfer…) ya están en Archivos, de a uno; los
+          demás del aviso de WeTransfer (logo, botones, pie) eran 10 botones iguales que confundían. */}
+      {message && <MailBody body={message} className="order-message" showLinks={false} />}
       <dl className="kv order-kv">
         <dt>Medida</dt>
         <dd>

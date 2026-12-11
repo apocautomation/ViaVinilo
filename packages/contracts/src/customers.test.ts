@@ -121,6 +121,12 @@ describe("D-167: quién envía el trabajo", () => {
     expect(r).toEqual({ firstName: "Ana", lastName: "Paz", businessName: null, noBusinessName: true });
   });
 
+  it("D-183: lo que arma la app con «No tengo» (marca null) lo acepta la API, que lo vuelve a validar", () => {
+    const fromApp = senderIdentitySchema.parse({ firstName: "Ana", lastName: "Paz", businessName: "", noBusinessName: true });
+    expect(senderIdentitySchema.safeParse(fromApp).success).toBe(true);
+    expect(senderIdentitySchema.safeParse({ ...fromApp, noBusinessName: false }).success).toBe(false);
+  });
+
   it("D-167: sin nombre no se puede enviar", () => {
     expect(senderIdentitySchema.safeParse({ firstName: "", lastName: "Paz", businessName: "Taller Norte", noBusinessName: false }).success).toBe(false);
   });

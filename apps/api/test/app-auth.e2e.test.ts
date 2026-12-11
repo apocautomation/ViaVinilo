@@ -488,6 +488,13 @@ describe("D-167: nombre y empresa o marca al enviar un trabajo", () => {
     expect(await prisma.customer.findUniqueOrThrow({ where: { id: c.id } })).toMatchObject({ businessName: "Taller Norte", noBusinessName: false });
   });
 
+  it("D-183: «No tengo» como lo manda la app (marca null) se guarda", async () => {
+    const c = await createCustomer(5);
+    const res = await patch(await tokenFor(c.id), { firstName: "Mario", lastName: "Paz", businessName: null, noBusinessName: true });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ businessName: null, noBusinessName: true });
+  });
+
   it("D-167: sin sesión de cliente no se puede cambiar", async () => {
     expect((await http().patch("/app/me/identity").send({ firstName: "A", lastName: "B", businessName: "", noBusinessName: true })).status).toBe(401);
   });

@@ -240,10 +240,11 @@ export const senderIdentitySchema = z
   .object({
     firstName: nameSchema,
     lastName: nameSchema,
-    businessName: z.string().trim().max(120),
+    // D-183: null es lo que deja el transform con «No tengo»; la app manda eso y la API lo vuelve a validar.
+    businessName: z.string().trim().max(120).nullable(),
     noBusinessName: z.boolean(),
   })
-  .refine((v) => v.noBusinessName || v.businessName.length >= 2, {
+  .refine((v) => v.noBusinessName || (v.businessName ?? "").length >= 2, {
     message: "Poné tu empresa o marca, o marcá que no tenés",
     path: ["businessName"],
   })

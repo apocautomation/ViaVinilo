@@ -10,6 +10,9 @@ import {
 import { Prisma, type JobStatus } from "@prisma/client";
 import {
   JOB_STATUS_LABELS,
+  DELIVERED_DAYS_KEY,
+  deliveredSince,
+  parseDeliveredDays,
   stageLabel,
   checkTransition,
   previousStep,
@@ -412,6 +415,13 @@ export class JobsService {
     return { from: fromDay, to: toDay, period: { entered, delivered }, now, urgency, perBoard, canSeeAmounts, amounts, conversations };
   }
 
+  /** D-184: cuántos días se siguen viendo los entregados y desde cuándo, según la configuración. */
+  private async deliveredWindow(): Promise<{ days: number; since: Date }> {
+    const row = await this.prisma.appSetting.findUnique({ where: { key: DELIVERED_DAYS_KEY } });
+    const days = parseDeliveredDays(row?.value);
+    return { days, since: deliveredSince(startOfBusinessDay(), days) };
+  }
+
   /**
    * Trabajos por cliente (D-084): los pedidos en curso (ni entregados ni cancelados) agrupados por
    * cliente, de todos los sectores que ve el usuario. Sirve para que caja junte lo que un cliente
@@ -419,13 +429,24 @@ export class JobsService {
    */
   async byCustomer(user: AuthUser, q: { search?: string; pickup?: string; several?: boolean; page?: number; pageSize?: number }) {
     const allowed = await this.access.allowedSectorIds(user);
-    const where: Prisma.JobOrderWhereInput = { deletedAt: null, status: { notIn: ["DELIVERED", "CANCELLED"] }, AND: [branchJobsWhere(user)] };
+    const delivered = await this.deliveredWindow();
+    // D-184: al buscar un cliente se ven también sus entregados de los últimos días, para responderle.
+    const where: Prisma.JobOrderWhereInput = {
+      deletedAt: null,
+      OR: [{ status: { notIn: ["DELIVERED", "CANCELLED"] } }, ...(q.search ? [{ status: "DELIVERED" as const, deliveredAt: { gte: delivered.since } }] : [])],
+      AND: [branchJobsWhere(user)],
+    };
     if (allowed !== "all") where.sectorId = { in: allowed };
     if (q.search) {
       const digits = q.search.replace(/\D/g, "");
-      where.OR = [
-        { customer: customerNameOrCompany(q.search) },
-        ...(digits && digits.length <= 9 ? [{ number: Number(digits) }, { customer: { customerNumber: Number(digits) } }] : []),
+      where.AND = [
+        branchJobsWhere(user),
+        {
+          OR: [
+            { customer: customerNameOrCompany(q.search) },
+            ...(digits && digits.length <= 9 ? [{ number: Number(digits) }, { customer: { customerNumber: Number(digits) } }] : []),
+          ],
+        },
       ];
     }
     const rows = await this.prisma.jobOrder.findMany({
@@ -446,6 +467,7 @@ export class JobsService {
         estimatedReadyAt: true,
         pickupBranch: true,
         createdAt: true,
+        deliveredAt: true,
         sector: { select: { code: true, name: true, parent: { select: { code: true, name: true } } } },
         customer: { select: { id: true, customerNumber: true, firstName: true, lastName: true, businessName: true } },
         files: FILE_NAMES,
@@ -463,21 +485,24 @@ export class JobsService {
     const customers = [...groups.values()]
       .filter((g) => !q.pickup || g.jobs.some((j) => j.pickupBranch === q.pickup))
       .map((g) => {
-        const boards = new Set(g.jobs.map((j) => j.sector.parent?.name ?? j.sector.name));
-        const amounts = g.jobs.filter((j) => j.quotedAmount);
+        // Los contadores son de lo que está en curso; los entregados van al final, el último primero (D-184).
+        const active = g.jobs.filter((j) => j.status !== "DELIVERED");
+        const done = g.jobs.filter((j) => j.status === "DELIVERED").sort((a, b) => (b.deliveredAt?.getTime() ?? 0) - (a.deliveredAt?.getTime() ?? 0));
+        const boards = new Set(active.map((j) => j.sector.parent?.name ?? j.sector.name));
+        const amounts = active.filter((j) => j.quotedAmount);
         return {
           customer: {
             id: g.customer.id,
             number: g.customer.customerNumber,
             name: [g.customer.firstName, g.customer.lastName].filter(Boolean).join(" ") || g.customer.businessName || null,
           },
-          total: g.jobs.length,
-          ready: g.jobs.filter((j) => j.status === "READY").length,
+          total: active.length,
+          ready: active.filter((j) => j.status === "READY").length,
           /** En cuántos tableros tiene trabajos: más de uno es lo que hay que juntar. */
           boards: [...boards].sort(),
           /** Suma de lo cotizado; null si ninguno está cotizado. */
           quotedTotal: amounts.length ? amounts.reduce((sum, j) => sum.plus(j.quotedAmount!), new Prisma.Decimal(0)).toString() : null,
-          jobs: g.jobs.map((j) => ({
+          jobs: [...active, ...done].map((j) => ({
             id: j.id,
             label: formatJobNumber(j.number),
             status: j.status,
@@ -493,6 +518,7 @@ export class JobsService {
             estimatedReadyAt: j.estimatedReadyAt,
             pickupBranch: j.pickupBranch,
             createdAt: j.createdAt,
+            deliveredAt: j.deliveredAt,
           })),
         };
       })
@@ -503,6 +529,8 @@ export class JobsService {
     const page = q.page ?? 1;
     return {
       customers: customers.slice((page - 1) * pageSize, page * pageSize),
+      /** D-184: al buscar, también vienen los entregados de estos últimos días. */
+      deliveredDays: delivered.days,
       page,
       pageSize,
       totalCustomers: customers.length,
@@ -524,8 +552,8 @@ export class JobsService {
       deletedAt: null,
       OR: [
         { status: { notIn: ["PENDING_SIGNUP", "CANCELLED", "DELIVERED"] } },
-        // Los entregados solo del día, para que el tablero no crezca sin fin.
-        { status: "DELIVERED", deliveredAt: { gte: startOfBusinessDay() } },
+        // D-184: los entregados de los últimos días que configura el dueño (antes, solo los del día).
+        { status: "DELIVERED", deliveredAt: { gte: (await this.deliveredWindow()).since } },
       ],
       ...(query.machineId ? { machineId: query.machineId } : {}),
       ...(query.materialId ? { materialProductId: query.materialId } : {}),

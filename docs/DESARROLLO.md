@@ -2193,6 +2193,25 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - Conversaciones.
 - **Técnico**: la búsqueda por nombre o empresa quedó en una sola función (`customerNameOrCompany`), que usan todos. Así un buscador nuevo no puede quedar afuera.
 
+### D-183 · 11/12/2026 · Ezequiel · la app no dejaba enviar con «No tengo» empresa
+- **Caso**: un cliente quiso mandar un trabajo desde la app y le salió «Invalid input: expected string, received null».
+- **Causa** (bug de D-167): con «No tengo» marcado, la app deja la marca en `null` y se la manda así a la API. La API vuelve a validar con el mismo schema, que pedía texto, y la rechazaba. Nadie pudo guardar «No tengo»: en producción no había ningún cliente con esa marca.
+- **Qué se hizo**: el schema acepta la marca en `null`, que es lo que él mismo devuelve. Hay un test de contracts que valida dos veces lo que arma la app, y un e2e que guarda «No tengo» como lo manda la app.
+
+### D-184 · 11/12/2026 · Verónica y el equipo de caja (vía Ezequiel) · historial de entregados
+- **Pedido**: «que no se borre el historial de entregados, solo 10/15 días, que sea configurable». Sirve para responderle a un cliente que pregunta por un trabajo de hace unos días. También: en Trabajos por cliente buscaban a un cliente y no salía nada.
+- **Causa de lo segundo**: no era un problema de permisos. El cliente buscado (N.º 1674) solo tenía un pedido, y ya estaba entregado. Trabajos por cliente mostraba solo lo que está en curso, y la columna Entregados del tablero mostraba solo lo entregado en el día.
+- **Qué se hizo**:
+  - En Configuración → Tableros y máquinas, «Historial de entregados»: cuántos días se siguen viendo los entregados. Por defecto 10, entre 1 y 30. Solo lo cambia el dueño y queda auditado.
+  - La columna Entregados de cada tablero muestra lo entregado en esos días (antes, solo lo de hoy).
+  - En Trabajos por cliente, al buscar un cliente, también aparecen sus entregados de esos días, al final y en gris, con la fecha de entrega. No cuentan como trabajos en curso: un cliente con solo entregados dice «Sin trabajos en curso». Sin búsqueda, la lista sigue mostrando solo lo que está en curso.
+- **Volumen**: DTF entrega unos 13 pedidos por día, así que con 10 días su columna Entregados tiene unos 130.
+
+### D-185 · 11/12/2026 · Verónica (vía Ezequiel) · sin los botones repetidos de WeTransfer en el pedido
+- **Caso**: VV-004582 llegó con un aviso de WeTransfer. En la sección «Pedido» del panel se veían 10 botones «WeTransfer» y el texto «Descarga tus archivos», y eso confundía: el archivo ya estaba descargado más abajo, en «Archivos».
+- **Causa**: «Archivos» muestra los links que guardó el sistema, que de WeTransfer es uno solo, sin el seguimiento (D-157). En cambio, el texto del mail en «Pedido» mostraba como botón cada link del aviso: logo, botones, seguimiento y pie.
+- **Qué se hizo**: en el panel del pedido, el texto del mail se muestra sin sus links. Los que sirven siguen en «Archivos». En Conversaciones el mail se sigue viendo completo, con sus links.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
