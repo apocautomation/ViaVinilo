@@ -1,4 +1,4 @@
-import { help, URGENT_SURCHARGE_PERCENT, type UrgencyAvailability } from "@viavinilo/contracts";
+import { help, JOB_STATUS_LABELS, URGENT_SURCHARGE_PERCENT, type UrgencyAvailability } from "@viavinilo/contracts";
 import { boardFor, jobLine, jobNumberIn, pickupOf, serviceFor, type ExtraBoard } from "./flows";
 import type { BotJob } from "./prompt";
 
@@ -109,9 +109,9 @@ export function buildToolKit(c: ToolContext): ToolKit {
     control_del_archivo: j.fileCheck === "ok" ? "dio bien" : j.fileCheck === "review" ? "lo revisa el equipo: todavía no se sabe si está bien" : undefined,
     precio: j.quotedAmount ?? undefined,
     // D-099: dónde lo retira. D-101: solo si está listo; si no, la IA decía "listo para retirar" de un pedido impreso.
-    listo_para_retirar: j.status === "Terminado, listo para retirar",
-    retira_en: j.status === "Terminado, listo para retirar" ? `${pickupOf(j).name}, ${pickupOf(j).address}` : undefined,
-    cuando_este_listo_se_retira_en: j.status === "Terminado, listo para retirar" ? undefined : pickupOf(j).name,
+    listo_para_retirar: j.status === JOB_STATUS_LABELS.READY,
+    retira_en: j.status === JOB_STATUS_LABELS.READY ? `${pickupOf(j).name}, ${pickupOf(j).address}` : undefined,
+    cuando_este_listo_se_retira_en: j.status === JOB_STATUS_LABELS.READY ? undefined : pickupOf(j).name,
     sena: j.depositRequired ? (j.depositPaid ? "pagada" : `pendiente${j.depositAmount ? ` (${j.depositAmount})` : ""}`) : undefined,
     // La frase ya armada con los datos: la IA la puede usar tal cual o decirla con sus palabras.
     resumen: jobLine(j),

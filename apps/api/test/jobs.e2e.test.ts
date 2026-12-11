@@ -899,7 +899,7 @@ describe("cambios de estado", () => {
     expect(row.deliveredAt).not.toBeNull();
     const board = await http("owner").get("/jobs/board?sector=SUBLIMACION");
     const labels = board.body.columns.map((c: { label: string }) => c.label);
-    expect(labels).toContain("Impreso, listo para retirar");
+    expect(labels).toContain("Listo para retirar");
     expect(labels).not.toContain("En proceso de calandra");
     const delivered = board.body.columns.find((c: { status: string }) => c.status === "DELIVERED");
     expect(delivered.cards.map((c: { id: string }) => c.id)).toContain(job.id);
@@ -962,7 +962,7 @@ describe("volver al paso anterior (D-160)", () => {
     await advance(job.id, "QUOTED", { quotedAmount: "1000" });
     await advance(job.id, "PRINTED");
     const ready = await advance(job.id, "READY");
-    expect(ready.body.previous).toEqual({ status: "PRINTED", label: "Impreso" });
+    expect(ready.body.previous).toEqual({ status: "PRINTED", label: "Imprimiendo" });
 
     const res = await back(job.id);
     expect(res.status).toBe(200);

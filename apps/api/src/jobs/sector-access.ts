@@ -60,7 +60,7 @@ export class SectorAccess {
 
   /**
    * Pasos del tablero que ve un usuario de producción (D-124), por ejemplo en Calandrado: quien imprime
-   * (de "Archivo recibido" a "Impreso") y quien calandra. null: ve todos (dueño, atención o sin elegir).
+   * (de "Archivo recibido" a "Imprimiendo") y quien calandra. null: ve todos (dueño, atención o sin elegir).
    */
   async visibleStatuses(user: AuthUser): Promise<JobStatus[] | null> {
     if (seesAllBoards(user)) return null;

@@ -1,4 +1,4 @@
-import { help, normalizeSearch, URGENT_SURCHARGE_PERCENT, type UrgencyAvailability } from "@viavinilo/contracts";
+import { help, JOB_STATUS_LABELS, normalizeSearch, URGENT_SURCHARGE_PERCENT, type UrgencyAvailability } from "@viavinilo/contracts";
 import type { BotJob } from "./prompt";
 
 /**
@@ -160,7 +160,7 @@ export function pickupOf(j: Pick<BotJob, "pickupBranch" | "sector">): (typeof he
 
 export function jobLine(j: BotJob): string {
   const base = `${j.label} (${j.sector}${j.description ? `, ${j.description}` : ""})`;
-  if (j.status === "Terminado, listo para retirar") {
+  if (j.status === JOB_STATUS_LABELS.READY) {
     // D-099: el cliente lo que quiere saber es dónde y hasta qué hora.
     const b = pickupOf(j);
     return `${base}: está listo para retirar en ${b.name}, ${b.address} (${b.hours.map((h) => `${h.days} ${h.time}`).join("; ")})`;
@@ -192,7 +192,7 @@ export function jobLine(j: BotJob): string {
     // D-101: "¿cuándo lo imprimen?" con un pedido cotizado: lo que falta saber es que ya entra a producción.
     return `${base}: ${price}. Entra a producción por orden de llegada (24 a 48 h hábiles)`;
   }
-  // D-101: con el estado solo ("Impreso") la IA decía que ya estaba listo para retirar.
+  // D-101: con el estado solo ("Impreso", hoy "Imprimiendo") la IA decía que ya estaba listo para retirar.
   if (j.status === "Entregado") return `${base}: ya lo entregamos`;
   if (j.status === "Cancelado") return `${base}: está cancelado`;
   return `${base}: ${j.status}. Todavía no está listo para retirar`;
@@ -215,7 +215,7 @@ export function asksAboutOrders(text: string): boolean {
  * pedido, no a las sucursales en general. "¿Hasta qué hora abren?" sigue siendo de horarios.
  */
 const asksWhereToPickUp = (text: string, jobs?: BotJob[]) =>
-  ASKS.test(text) && (WHERE.test(text) || PICKUP.test(text)) && !HOURS.test(text) && !!jobs?.some((j) => j.status === "Terminado, listo para retirar");
+  ASKS.test(text) && (WHERE.test(text) || PICKUP.test(text)) && !HOURS.test(text) && !!jobs?.some((j) => j.status === JOB_STATUS_LABELS.READY);
 
 function urgencyReply(u: UrgencyAvailability | undefined): string {
   if (!u) return faq("¿Tienen servicio de urgencia?");
@@ -314,7 +314,7 @@ export function fixedFlow(text: string, c: FlowContext): string | null {
     return "Atendemos por este chat de la app. Si necesitás hablar con una persona, decime y te paso con un asesor.";
   }
   if (asksWhereToPickUp(text, c.jobs)) {
-    const ready = c.jobs.filter((j) => j.status === "Terminado, listo para retirar");
+    const ready = c.jobs.filter((j) => j.status === JOB_STATUS_LABELS.READY);
     return `${ready.length === 1 ? "Tu pedido" : "Tus pedidos"}: ${ready.slice(0, 3).map(jobLine).join("; ")}.`;
   }
   if (asks && (WHERE.test(text) || HOURS.test(text) || PICKUP.test(text))) return whereAndWhen(text, service?.id ?? null, c.now);

@@ -142,7 +142,7 @@ export function buildSystemPrompt(c: BotContext): string {
 2. Via Vinilo revisa el archivo. Si tiene un problema, queda "Archivo con error" y hay que mandarlo de nuevo.
 3. Se cotiza: queda "Cotizado" con el precio.
 4. Si corresponde seña, se paga y queda "Seña recibida". Recién ahí entra a producción.
-5. Se imprime y queda "Terminado, listo para retirar". Después, "Entregado".
+5. Se imprime y queda "Listo para retirar". Después, "Entregado".
 Si el cliente te cuenta un trabajo nuevo (medidas, material, cantidades) y no hay un pedido con ese archivo, NO digas que va a estar listo: pedile que lo cargue desde este chat con el clip 📎 (elige el servicio, pone medidas, cantidad y sucursal, y adjunta el archivo) y explicale que después le pasan el precio. Si ver_mis_pedidos muestra un pedido recién cargado con ese trabajo, ya está hecho: no le pidas que lo mande de nuevo.
 
 # A qué casilla va cada trabajo
@@ -207,7 +207,7 @@ export function buildAgentPrompt(c: BotContext): string {
 Usá derivar_a_asesor y decile que un asesor del equipo le responde por este chat${""} si: pide precio o presupuesto de algo que no está cotizado, quiere cancelar o cambiar un pedido, reclama por una falla, manda un comprobante, pide cambiar de sucursal, pide hablar con una persona, o no sabés qué responder.
 
 # Cómo es un pedido
-1. El cliente manda el archivo (clip del chat o mail a la casilla del servicio). 2. Se revisa: si tiene un problema queda "Archivo con error" y hay que mandarlo corregido. 3. Se cotiza. 4. Si corresponde seña, se paga. 5. Se imprime y queda "Terminado, listo para retirar".
+1. El cliente manda el archivo (clip del chat o mail a la casilla del servicio). 2. Se revisa: si tiene un problema queda "Archivo con error" y hay que mandarlo corregido. 3. Se cotiza. 4. Si corresponde seña, se paga. 5. Se imprime y queda "Listo para retirar".
 Nunca digas que un trabajo va a estar listo si no hay un pedido con ese archivo.
 
 # Ahora

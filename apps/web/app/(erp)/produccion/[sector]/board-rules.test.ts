@@ -66,7 +66,7 @@ describe("D-086: soltar una tarjeta en una columna", () => {
       message: "Primero hay que registrar la seña.",
     });
   });
-  it("D-152: en Sublimación el dueño suelta sin seña en 'Impreso, listo para retirar'", () => {
+  it("D-152: en Sublimación el dueño suelta sin seña en 'Listo para retirar'", () => {
     const waiting = card({ status: "QUOTED", next: "DEPOSIT_RECEIVED", other: [], skipDepositTo: "READY" });
     expect(dropIntent(waiting, "READY", true)).toEqual({ kind: "panel", mode: "force" });
     expect(dropIntent(waiting, "PRINTED", true).kind).toBe("toast");

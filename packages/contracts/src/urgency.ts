@@ -5,7 +5,7 @@ import type { JobStatus } from "./job-status";
 /**
  * D-148 / D-151: servicio de urgencia (+30%).
  * El cupo es global en metros lineales en curso: se ocupa al entrar el urgente y se libera al
- * pasar a "Terminado, listo para retirar" (READY), "Entregado" (DELIVERED) o "Cancelado" (CANCELLED).
+ * pasar a "Listo para retirar" (READY), "Entregado" (DELIVERED) o "Cancelado" (CANCELLED).
  */
 export const URGENT_SURCHARGE_PERCENT = 30;
 export const URGENT_SERVICE_LABEL = `Servicio de urgencia (+${URGENT_SURCHARGE_PERCENT}%)`;

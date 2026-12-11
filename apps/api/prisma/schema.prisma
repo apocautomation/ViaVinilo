@@ -21,9 +21,9 @@ enum JobStatus {
   FILE_ERROR // Archivo con error
   QUOTED // Cotizado
   DEPOSIT_RECEIVED // Seña recibida (D-013), solo si la orden requiere seña
-  PRINTED // Impreso
+  PRINTED // Imprimiendo (D-188)
   CALENDERING // En proceso de calandra (Sublimación / Calandrado)
-  READY // Terminado, listo para retirar
+  READY // Listo para retirar (D-188)
   DELIVERED // Entregado
   CANCELLED // Cancelado
 }
