@@ -45,6 +45,11 @@ describe("links de transferencia", () => {
     ]);
   });
 
+  it("D-189: guarda los links de Transfer.it y SwissTransfer", () => {
+    const text = "Envío archivo para impresión. https://transfer.it/t/AbC123xYz y https://www.swisstransfer.com/d/0a1b2c3d";
+    expect(extractTransferLinks(text)).toEqual(["https://transfer.it/t/AbC123xYz", "https://www.swisstransfer.com/d/0a1b2c3d"]);
+  });
+
   it("no repite el mismo link del texto y del HTML", () => {
     const url = "https://wetransfer.com/downloads/abcdef0123456789/a1b2c3";
     expect(extractTransferLinks(url, `<a href="${url}">${url}</a>`)).toEqual([url]);

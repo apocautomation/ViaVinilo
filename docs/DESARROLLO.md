@@ -2237,6 +2237,11 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Cambia la actualización §2.4**: la actualización había sacado «Imprimiendo» de lo que ve el cliente, para que no saliera a buscar un trabajo sin terminar. Ahora lo pide el cliente. Ese riesgo baja porque «Listo para retirar» es el único paso que dice que se puede retirar, y el bot sigue contestando «Todavía no está listo para retirar» en cualquier otro paso (D-101).
 - **Técnico**: solo cambian textos en `JOB_STATUS_LABELS`. Los estados y la base de datos quedan igual, y no hay migración.
 
+### D-189 · 15/12/2026 · Cristian (Sublimación), vía Ezequiel · links de Transfer.it
+- **Problema**: Cristian avisó que los pedidos de una clienta no aparecían en el tablero de Sublimación. Entre el 09/12 y el 14/12 llegaron 4 mails suyos, cada uno con un link de `transfer.it`, el servicio de transferencias de MEGA. El sistema no tenía ese servicio en su lista, así que los tomó como mails sin archivo: no creó pedidos y los mandó a Conversaciones (I-15, D-045).
+- **Qué se hizo**: se agregaron `transfer.it` y `swisstransfer.com` a la lista de servicios de transferencia. Desde ahora, un mail con uno de esos links crea el pedido con el link guardado, igual que con WeTransfer o Drive. El archivo se baja a mano: la descarga automática (D-157) sigue siendo solo para Drive, OneDrive, WeTransfer y Dropbox.
+- **Los mails que ya entraron** no se vuelven a procesar solos. Son 3 pedidos distintos, porque uno de los 4 mails se reenvió dos veces.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

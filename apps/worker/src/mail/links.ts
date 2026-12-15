@@ -17,6 +17,9 @@ const TRANSFER_HOSTS = [
   "transfernow.net",
   "smash.gg",
   "fromsmash.com",
+  // D-189: Transfer.it (de MEGA) y SwissTransfer, que también usan los clientes.
+  "transfer.it",
+  "swisstransfer.com",
 ];
 
 const URL_RE = /https?:\/\/[^\s<>"')\]]+/gi;
