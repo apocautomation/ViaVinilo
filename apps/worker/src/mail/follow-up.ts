@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { detectPickupBranch, detectVariant, extractMeasures, ownText, UNPRINTED_STATUSES } from "@viavinilo/contracts";
+import { detectPickupBranch, detectVariant, extractMeasures, MAIL_GROUPING_STATUSES, ownText, UNPRINTED_STATUSES } from "@viavinilo/contracts";
 import { mentionsFile } from "./intent";
 
 /**
@@ -47,6 +47,15 @@ async function noteData(prisma: PrismaClient, job: JobForNote, note: string, at:
   };
 }
 
+/**
+ * Pedidos que recibieron un mail en este rato: los nuevos y, con D-191, los que juntaron otro mail (su
+ * último cambio es de ahora aunque se hayan creado antes).
+ */
+const recentlyFed = (at: Date): Prisma.JobOrderWhereInput[] => {
+  const since = new Date(at.getTime() - FOLLOW_UP_MS);
+  return [{ createdAt: { gte: since } }, { status: { in: [...MAIL_GROUPING_STATUSES] }, updatedAt: { gte: since } }];
+};
+
 /** Caso 1: la indicación llega después de los archivos. Devuelve a qué pedidos se sumó. */
 export async function addInstructionToRecentJobs(
   prisma: PrismaClient,
@@ -54,7 +63,7 @@ export async function addInstructionToRecentJobs(
 ): Promise<string[]> {
   if (!isInstruction(args.mail)) return [];
   const jobs = await prisma.jobOrder.findMany({
-    where: { customerId: args.customerId, sectorId: { in: args.familyIds }, source: "EMAIL", deletedAt: null, status: OPEN, createdAt: { gte: new Date(args.at.getTime() - FOLLOW_UP_MS) } },
+    where: { customerId: args.customerId, sectorId: { in: args.familyIds }, source: "EMAIL", deletedAt: null, status: OPEN, OR: recentlyFed(args.at) },
     orderBy: { createdAt: "asc" },
     select: { id: true, sectorId: true, status: true, description: true, variantId: true, pickupBranch: true, requestedSpecs: true },
   });

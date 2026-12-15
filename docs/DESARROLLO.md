@@ -2250,6 +2250,27 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Si el equipo lo vuelve atrás** desde «Entregado» (D-160), el pedido reaparece en la app del cliente: un pedido en curso nunca queda oculto.
 - El bot de WhatsApp sigue viendo los pedidos borrados cuando el cliente pregunta por uno viejo.
 
+### D-191 · 15/12/2026 · Ezequiel · un mail por archivo es el mismo pedido
+- **Pedido**: muchos clientes (por ejemplo Contreras) mandan un mail por archivo, todos para el mismo rubro, y para ellos es un solo pedido. Que se junten. Ezequiel eligió hacerlo **en todos los tableros** y **solo mientras el pedido está en «Archivo recibido»**: «después que se cotiza no entra más nada en ese pedido».
+- **Qué se hizo**: si llega un mail con archivo o link de un cliente que ya tiene un pedido por mail en ese mismo tablero en «Archivo recibido» (o con el alta pendiente), el mail se suma a ese pedido en vez de crear otro:
+  - Se suman los archivos, los links, las medidas (los metros del pedido cuentan todo) y el texto del mail (sin lo citado), que queda en el pedido debajo del primero. Si el texto se hace muy largo, se pierde lo más viejo.
+  - Un link nuevo se baja solo, aunque los del primer mail ya se hayan bajado (D-157).
+  - Si el mail dice dónde retira o nombra el material y el pedido todavía no lo tenía, se carga (D-083, D-095).
+  - En el historial queda «Se juntó otro mail del cliente («asunto»): archivos». No cambia de paso ni le manda aviso al cliente, y el chat no queda marcado «Pide asesor» (no es un cambio para revisar, como en D-121).
+  - **Control automático del archivo** (D-065): con varios mails juntos no se sabe qué medida va con qué archivo. El pedido queda con «Se juntaron N mails del cliente: revisá cada archivo con su medida», lo revisa el equipo y nunca pasa solo a «Archivo con error». Al cliente le llega el aviso de que lo está revisando el equipo.
+  - Una indicación en otro mail sin archivo (D-145) llega también al pedido que juntó un mail en la última media hora, aunque se haya creado antes.
+  - El mismo mail leído dos veces no se suma de nuevo, tampoco si el pedido ya avanzó. Si el taller lo baja justo mientras entra el mail, el mail queda como pedido nuevo.
+- **Cuándo no se junta** (entra como pedido nuevo, como antes):
+  - El taller ya lo bajó, lo preparó, lo cotizó o está más adelante (D-171, D-177).
+  - Es para otro tablero (también un sub-servicio distinto, D-092).
+  - Los dos mails nombran materiales distintos (D-095).
+  - El pedido es urgente: sumarle metros pasaría por encima del cupo de urgencia (D-151).
+  - El mail pide el servicio de urgencia (D-151), pide cancelar algo (D-111) o nombra un pedido que ya está en producción (D-121): esos casos siguen su propio camino.
+  - En «Archivo con error» tampoco: ahí el archivo es el corregido (D-065, D-171).
+  - Pedidos cargados en mostrador o por la app no reciben mails.
+- **Copias**: para los metros cuentan las del primer mail. Si un mail posterior dice otra cantidad, el taller la lee en el texto del pedido.
+- **Riesgo aceptado**: dos trabajos distintos del mismo rubro mandados antes de que el taller baje el primero quedan en el mismo pedido.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
