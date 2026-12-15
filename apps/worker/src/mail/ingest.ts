@@ -6,7 +6,7 @@ import { extractContact } from "./contact";
 import { addInstructionToJob, addInstructionToRecentJobs, instructionBefore } from "./follow-up";
 import { recordInboundMail } from "./conversation";
 import { asksToCancel, asksUrgency, jobDescription, mentionsFile, mentionsUrgency } from "./intent";
-import { addFilesToJob, answerCancelRequest, existingJobFor, isUniqueViolation, offerUrgency, replyInThread } from "./order-requests";
+import { addFilesToJob, addMailToJob, answerCancelRequest, existingJobFor, isUniqueViolation, offerUrgency, openMailJobFor, replyInThread } from "./order-requests";
 import { parseMail, type ParsedMail } from "./parse";
 import { decideMailUrgency, URGENCY_LOCK_ID } from "./urgency";
 
@@ -134,7 +134,8 @@ async function decide(
   const familyIds = [sector.id, ...related.map((r) => r.id)];
 
   const existing = await prisma.jobOrder.findFirst({
-    where: { sectorId: { in: familyIds }, sourceMessageId: mail.messageId },
+    // D-191: también si ese mail se juntó con otro pedido.
+    where: { sectorId: { in: familyIds }, OR: [{ sourceMessageId: mail.messageId }, { requestedSpecs: { path: ["groupedMailIds"], array_contains: [mail.messageId] } }] },
     select: { id: true },
   });
   if (existing) {
@@ -263,72 +264,85 @@ async function decide(
 
   const now = (deps.now ?? (() => new Date()))();
   const wantsUrgency = asksUrgency(mail);
-  let jobId: string;
+
+  // D-191: un mail por archivo es el mismo pedido mientras el taller no lo bajó. Si pide urgencia, cancelar
+  // algo o manda un archivo para un pedido que ya está en producción, va aparte: tienen su propio camino.
+  const open = wantsUrgency || cancel || lateFile ? null : await openMailJobFor(prisma, { customerId: customer.id, sectorId: target?.id ?? sector.id, variantId });
+  const grouped = open ? await addMailToJob(prisma, open.id, mail, files, variantId) : null;
+  if (open && grouped === "DUPLICATE") {
+    await log(deps, sector, received, "DUPLICATE", { jobId: open.id });
+    return { ...base, result: "DUPLICATE", jobId: open.id };
+  }
+  // Si el taller lo bajó justo ("MOVED"), el mail es otro pedido.
+  const joined = open !== null && grouped === "ADDED_TO_JOB";
+  let jobId = open?.id ?? "";
   let urgencyHandoff: string | null = null;
-  try {
-    const created = await prisma.$transaction(async (tx) => {
-      if (wantsUrgency) await tx.$executeRaw`SELECT pg_advisory_xact_lock(${URGENCY_LOCK_ID})`;
-      const urgency = wantsUrgency ? await decideMailUrgency(tx, mail, target?.id ?? sector.id, now) : { urgent: false, handoffReason: null };
-      const baseNote = pendingSignup ? "Ingreso por mail (cliente con alta pendiente de aprobación)" : "Ingreso por mail";
-      const job = await tx.jobOrder.create({
-        data: {
-          customerId: customer.id,
-          sectorId: target?.id ?? sector.id,
-          variantId,
-          status,
-          source: "EMAIL",
-          sourceMessageId: mail.messageId,
-          // D-083: si el mail dice dónde retira, queda en el pedido; si no, lo define el asesor.
-          pickupBranch: detectPickupBranch(`${mail.subject}\n${mail.text}`),
-          // D-151: solo entra urgente si pide el servicio explícitamente, trae medidas, está en horario y hay cupo.
-          urgent: urgency.urgent,
-          // D-111: en una respuesta ("Re: PEDIDO CANCELADO") el asunto es del mail anterior. Si pide cancelar
-          // otro pedido, se ve en la tarjeta.
-          description: cancel ? `Pide cancelar un pedido · ${jobDescription(mail.subject, mail.text) ?? ""}`.trim() : jobDescription(mail.subject, mail.text),
-          requestedSpecs: {
-            subject: mail.subject,
-            body: mail.text.slice(0, MAX_BODY_CHARS),
-            measures: mail.measures as unknown as Prisma.InputJsonValue,
-            ...(mail.copies ? { copies: mail.copies } : {}),
-          },
-          externalLinks: mail.links,
-          files: {
-            create: files.map((f) => ({
-              filename: f.filename,
-              storageKey: f.storageKey,
-              sizeBytes: BigInt(f.size),
-              mime: f.mime,
-              checksum: f.checksum,
-            })),
-          },
-          events: {
-            create: {
-              toStatus: status,
-              note: urgency.urgent ? `${baseNote} · ${URGENT_SERVICE_LABEL}` : baseNote,
+  if (!joined) {
+    try {
+      const created = await prisma.$transaction(async (tx) => {
+        if (wantsUrgency) await tx.$executeRaw`SELECT pg_advisory_xact_lock(${URGENCY_LOCK_ID})`;
+        const urgency = wantsUrgency ? await decideMailUrgency(tx, mail, target?.id ?? sector.id, now) : { urgent: false, handoffReason: null };
+        const baseNote = pendingSignup ? "Ingreso por mail (cliente con alta pendiente de aprobación)" : "Ingreso por mail";
+        const job = await tx.jobOrder.create({
+          data: {
+            customerId: customer.id,
+            sectorId: target?.id ?? sector.id,
+            variantId,
+            status,
+            source: "EMAIL",
+            sourceMessageId: mail.messageId,
+            // D-083: si el mail dice dónde retira, queda en el pedido; si no, lo define el asesor.
+            pickupBranch: detectPickupBranch(`${mail.subject}\n${mail.text}`),
+            // D-151: solo entra urgente si pide el servicio explícitamente, trae medidas, está en horario y hay cupo.
+            urgent: urgency.urgent,
+            // D-111: en una respuesta ("Re: PEDIDO CANCELADO") el asunto es del mail anterior. Si pide cancelar
+            // otro pedido, se ve en la tarjeta.
+            description: cancel ? `Pide cancelar un pedido · ${jobDescription(mail.subject, mail.text) ?? ""}`.trim() : jobDescription(mail.subject, mail.text),
+            requestedSpecs: {
+              subject: mail.subject,
+              body: mail.text.slice(0, MAX_BODY_CHARS),
+              measures: mail.measures as unknown as Prisma.InputJsonValue,
+              ...(mail.copies ? { copies: mail.copies } : {}),
+            },
+            externalLinks: mail.links,
+            files: {
+              create: files.map((f) => ({
+                filename: f.filename,
+                storageKey: f.storageKey,
+                sizeBytes: BigInt(f.size),
+                mime: f.mime,
+                checksum: f.checksum,
+              })),
+            },
+            events: {
+              create: {
+                toStatus: status,
+                note: urgency.urgent ? `${baseNote} · ${URGENT_SERVICE_LABEL}` : baseNote,
+              },
             },
           },
-        },
+          select: { id: true },
+        });
+        return { id: job.id, handoffReason: urgency.handoffReason };
+      });
+      jobId = created.id;
+      urgencyHandoff = created.handoffReason;
+    } catch (err) {
+      if (!isUniqueViolation(err)) throw err;
+      const dup = await prisma.jobOrder.findFirstOrThrow({
+        where: { sectorId: { in: familyIds }, sourceMessageId: mail.messageId },
         select: { id: true },
       });
-      return { id: job.id, handoffReason: urgency.handoffReason };
-    });
-    jobId = created.id;
-    urgencyHandoff = created.handoffReason;
-  } catch (err) {
-    if (!isUniqueViolation(err)) throw err;
-    const dup = await prisma.jobOrder.findFirstOrThrow({
-      where: { sectorId: { in: familyIds }, sourceMessageId: mail.messageId },
-      select: { id: true },
-    });
-    await log(deps, sector, received, "DUPLICATE", { jobId: dup.id });
-    return { ...base, result: "DUPLICATE", jobId: dup.id };
+      await log(deps, sector, received, "DUPLICATE", { jobId: dup.id });
+      return { ...base, result: "DUPLICATE", jobId: dup.id };
+    }
   }
 
   // D-145: si un rato antes mandó la indicación en otro mail sin archivo, se le suma a este pedido.
   const instruction = await instructionBefore(prisma, { customerId: customer.id, familyIds, at: mail.sentAt ?? now });
   if (instruction) await addInstructionToJob(prisma, jobId, instruction);
 
-  const result: MailIngestResult = pendingSignup ? "PENDING_SIGNUP" : "CREATED";
+  const result: MailIngestResult = joined ? "ADDED_TO_JOB" : pendingSignup ? "PENDING_SIGNUP" : "CREATED";
   const conversationId = await toInbox(customer.id, jobId);
   // Esa indicación había quedado como "Pide asesor" porque hablaba de archivos que no venían: ya llegaron.
   if (instruction && conversationId) {
@@ -345,7 +359,7 @@ async function decide(
   }
   await log(deps, sector, received, result, { jobId, fileCount: files.length });
 
-  if (result === "PENDING_SIGNUP") await maybeInvite(deps, sector, customer.id, mail);
+  if (pendingSignup) await maybeInvite(deps, sector, customer.id, mail);
 
   return { ...base, result, jobId };
 }

@@ -23,6 +23,12 @@ const IMAGE = /\.(png|jpe?g)$/i;
 const PDF = /\.pdf$/i;
 
 
+/** Cuántos mails se juntaron con el pedido después del primero (D-191). */
+function mergedMails(specs: Prisma.JsonValue): number {
+  const ids = specs && typeof specs === "object" && !Array.isArray(specs) ? specs.groupedMailIds : null;
+  return Array.isArray(ids) ? ids.length : 0;
+}
+
 export async function processFileChecks(
   prisma: PrismaClient,
   storage: Pick<FileStorage, "getHead">,
@@ -41,10 +47,15 @@ export async function processFileChecks(
   let errors = 0;
 
   for (const job of jobs) {
+    // D-191: con varios mails juntos no se sabe qué medida va con qué archivo: lo revisa el equipo y el
+    // pedido nunca pasa solo a "Archivo con error".
+    const merged = mergedMails(job.requestedSpecs);
     // Se controla el archivo más nuevo que se pueda leer: primero una imagen, si no un PDF.
-    const file = job.files.find((f) => IMAGE.test(f.filename)) ?? job.files.find((f) => PDF.test(f.filename));
+    const file = merged ? undefined : (job.files.find((f) => IMAGE.test(f.filename)) ?? job.files.find((f) => PDF.test(f.filename)));
     let check: FileCheck;
-    if (!file) {
+    if (merged) {
+      check = { verdict: "unknown", detail: `Se juntaron ${merged + 1} mails del cliente en este pedido: revisá cada archivo con su medida.` };
+    } else if (!file) {
       const noFile = job.linksNote ?? (job.externalLinks.length && !job.linksFetchedAt ? "El archivo llegó por un link: se está bajando." : "El pedido no tiene archivos guardados.");
       check = job.files.length
         ? { verdict: "unknown", detail: "El archivo no es PNG, JPG ni PDF: no se puede controlar solo." }
