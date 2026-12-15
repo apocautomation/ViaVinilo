@@ -2242,6 +2242,14 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Qué se hizo**: se agregaron `transfer.it` y `swisstransfer.com` a la lista de servicios de transferencia. Desde ahora, un mail con uno de esos links crea el pedido con el link guardado, igual que con WeTransfer o Drive. El archivo se baja a mano: la descarga automática (D-157) sigue siendo solo para Drive, OneDrive, WeTransfer y Dropbox.
 - **Los mails que ya entraron** no se vuelven a procesar solos. Son 3 pedidos distintos, porque uno de los 4 mails se reenvió dos veces.
 
+### D-190 · 15/12/2026 · Ezequiel · el cliente borra sus pedidos entregados
+- **Pedido**: que en la app de clientes, cuando un pedido pasa a «Entregado», el cliente lo pueda borrar cuando quiera.
+- **Qué se hizo**: en el detalle de un pedido entregado aparece «Borrar de mis pedidos», con confirmación. El pedido deja de aparecer en la lista y en el detalle de la app de ese cliente.
+- **Qué no borra**: el pedido sigue en el sistema, porque lo necesitan el tablero, el historial del cliente en el ERP, la facturación y la auditoría. Se guarda la fecha en `JobOrder.hiddenByCustomerAt` y queda una fila `customer_hide` en la auditoría. No se puede deshacer desde la app; si el cliente lo necesita, lo consulta por el chat.
+- **Solo entregados**: un pedido en curso o cancelado no se puede borrar (un cancelado se puede volver a pedir, D-075).
+- **Si el equipo lo vuelve atrás** desde «Entregado» (D-160), el pedido reaparece en la app del cliente: un pedido en curso nunca queda oculto.
+- El bot de WhatsApp sigue viendo los pedidos borrados cuando el cliente pregunta por uno viejo.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

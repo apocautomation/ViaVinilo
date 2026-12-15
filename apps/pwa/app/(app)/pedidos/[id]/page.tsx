@@ -11,6 +11,7 @@ import { api, ApiError } from "../../../session";
 import { UrgencyChoices, useUrgencyAvailability } from "../../../upload-parts";
 import { CancelBlocked } from "./cancel-blocked";
 import { EditOrder } from "./edit-order";
+import { HideOrder } from "./hide-order";
 
 /** Detalle de un pedido: estado, precio, cuándo está listo, historial y archivos (SPEC E1.5). */
 export default function PedidoPage() {
@@ -366,6 +367,8 @@ export default function PedidoPage() {
             </button>
           </section>
         )}
+        {/* D-190: un pedido entregado el cliente lo puede sacar de su lista. */}
+        {o.canHide && <HideOrder id={id} num={o.num} onHidden={() => router.replace("/")} />}
         {o.cancelBlocked && <CancelBlocked blocked={o.cancelBlocked} />}
         {cancelError && <p className="muted center" style={{ color: "var(--color-danger)" }}>{cancelError}</p>}
       </main>

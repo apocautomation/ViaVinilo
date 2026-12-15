@@ -133,12 +133,12 @@ type CardRow = Prisma.JobOrderGetPayload<{ include: typeof cardInclude }>;
  * - Cotizado: el precio y la fecha. Sin precio, "Cotizar" vuelve a pedirlo (no se recotiza en un clic con
  *   el precio equivocado) y no cuenta en lo cotizado del día. El precio anterior queda en la auditoría.
  * - Seña recibida: la fecha de la seña; el pago vuelve a pendiente (el único estado previo posible).
- * - Entregado: la fecha de entrega.
+ * - Entregado: la fecha de entrega, y si el cliente lo había borrado de su app (D-190), lo vuelve a ver.
  */
 const UNDO_ON_LEAVE: Partial<Record<JobStatus, Prisma.JobOrderUpdateManyMutationInput>> = {
   QUOTED: { quotedAmount: null, quotedAt: null },
   DEPOSIT_RECEIVED: { depositPaidAt: null, paymentStatus: "PENDING" },
-  DELIVERED: { deliveredAt: null },
+  DELIVERED: { deliveredAt: null, hiddenByCustomerAt: null },
 };
 
 @Injectable()

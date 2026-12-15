@@ -12,6 +12,7 @@ import {
   customerStatus,
   customerSteps,
   CUSTOMER_CANCELLABLE,
+  CUSTOMER_HIDEABLE,
   DEFAULT_ALERT_SETTINGS,
   DEFAULT_BRANCH_CONTACTS,
   jobBranch,
@@ -21,6 +22,7 @@ import {
   formatJobNumber,
   isCustomerCancellable,
   isCustomerEditable,
+  isCustomerHideable,
   jobEditSchema,
   MAX_UPLOAD_BYTES,
   PICKUP_LABELS,
@@ -51,6 +53,9 @@ const jobInclude = {
 } satisfies Prisma.JobOrderInclude;
 
 type JobRow = Prisma.JobOrderGetPayload<{ include: typeof jobInclude }>;
+
+/** Los pedidos que el cliente ve en su app: los suyos, menos los que borró (D-190). */
+const visibleToCustomer = (customerId: string) => ({ customerId, deletedAt: null, hiddenByCustomerAt: null }) satisfies Prisma.JobOrderWhereInput;
 
 /** Copias que pidió el cliente en el formulario de Enviar o al modificar el pedido (D-087, D-120). */
 const copiesOf = (specs: Prisma.JsonValue | null): number | null => {
@@ -116,6 +121,8 @@ export class AppJobsService {
       canAddFile: canAddFile(job.status),
       /** Un pedido cancelado se puede volver a pedir (D-075). */
       canReorder: job.status === "CANCELLED",
+      /** "Borrar de mis pedidos" (D-190): solo entregado. */
+      canHide: isCustomerHideable(job.status),
       // D-166: en espera no hay nada que corregir; el cliente ve el motivo, no un error.
       error: fileError?.kind === "file" ? (lastError?.reason?.label ?? "Hay que corregir el archivo.") : null,
       onHold: fileError?.kind === "hold" ? fileError.reason : null,
@@ -138,7 +145,7 @@ export class AppJobsService {
   }
 
   async list(customerId: string) {
-    const base = { customerId, deletedAt: null } as const;
+    const base = visibleToCustomer(customerId);
     const [showCancelled, contacts] = await Promise.all([this.showCancelled(), this.contacts()]);
     const closed: JobStatus[] = showCancelled ? ["DELIVERED", "CANCELLED"] : ["DELIVERED"];
     const [active, finished] = await Promise.all([
@@ -150,8 +157,8 @@ export class AppJobsService {
 
   async one(customerId: string, number: number) {
     const [showCancelled, contacts] = await Promise.all([this.showCancelled(), this.contacts()]);
-    const hidden: JobStatus[] = showCancelled ? [] : ["CANCELLED"];
-    const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null, status: { notIn: hidden } }, include: jobInclude });
+    const excludedStatuses: JobStatus[] = showCancelled ? [] : ["CANCELLED"];
+    const job = await this.prisma.jobOrder.findFirst({ where: { ...visibleToCustomer(customerId), number, status: { notIn: excludedStatuses } }, include: jobInclude });
     // Mismo error si no existe o si es de otro cliente: no se revela cuál.
     if (!job) throw new NotFoundException("No encontramos ese pedido");
     return this.shape(job, contacts);
@@ -185,6 +192,24 @@ export class AppJobsService {
       const now = await this.prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id }, select: { status: true } });
       if (now.status !== "CANCELLED") throw await refuse(now.status);
     }
+    return { ok: true };
+  }
+
+  /**
+   * El cliente borra de su app un pedido entregado (D-190). Solo lo deja de ver él: el pedido sigue
+   * en el tablero, en su historial del ERP y en la facturación. Queda en la auditoría.
+   */
+  async hide(customerId: string, number: number) {
+    const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null }, select: { id: true, status: true } });
+    if (!job) throw new NotFoundException("No encontramos ese pedido");
+    if (!isCustomerHideable(job.status)) throw new ConflictException("Solo podés borrar un pedido que ya se entregó.");
+    await this.prisma.$transaction(async (tx) => {
+      // Solo si sigue entregado y sin borrar: dos toques seguidos dejan una sola fila de auditoría.
+      const hiddenAt = new Date();
+      const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: { in: CUSTOMER_HIDEABLE }, hiddenByCustomerAt: null }, data: { hiddenByCustomerAt: hiddenAt } });
+      if (count === 0) return;
+      await tx.auditLog.create({ data: { entity: "JobOrder", entityId: job.id, action: "customer_hide", before: { hiddenByCustomerAt: null }, after: { hiddenByCustomerAt: hiddenAt, customerId } } });
+    });
     return { ok: true };
   }
 
@@ -250,6 +275,14 @@ export class AppJobsController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   cancel(@Param("number", ParseIntPipe) number: number, @CurrentCustomer() customer: AuthCustomer) {
     return this.jobs.cancel(customer.id, number);
+  }
+
+  @Post(":number/hide")
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  hide(@Param("number", ParseIntPipe) number: number, @CurrentCustomer() customer: AuthCustomer) {
+    return this.jobs.hide(customer.id, number);
   }
 
   @Post(":number/edit")
