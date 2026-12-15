@@ -16,22 +16,23 @@ export type CancelBlock = "DEPOSIT" | "PRINTING" | "DONE";
  * - edit (D-120, D-159): "Modificar pedido" solo en "Archivo recibido". Cotizado ya no: el taller
  *   tendría que estar atento a cambios después de cotizar. D-168: descargado o preparado, tampoco: el
  *   taller ya está armando el archivo. Para el cliente sigue "Archivo recibido".
+ * - hide (D-190): "Borrar de mis pedidos" solo cuando ya se entregó.
  */
-const STAGES: Record<JobStatus, { cancel: "OPEN" | "CANCELLED" | CancelBlock; addFile: boolean; edit: boolean }> = {
-  PENDING_SIGNUP: { cancel: "OPEN", addFile: true, edit: true },
-  RECEIVED: { cancel: "OPEN", addFile: true, edit: true },
+const STAGES: Record<JobStatus, { cancel: "OPEN" | "CANCELLED" | CancelBlock; addFile: boolean; edit: boolean; hide: boolean }> = {
+  PENDING_SIGNUP: { cancel: "OPEN", addFile: true, edit: true, hide: false },
+  RECEIVED: { cancel: "OPEN", addFile: true, edit: true, hide: false },
   // D-171: el taller ya lo bajó; otro archivo es otro pedido.
-  DOWNLOADED: { cancel: "OPEN", addFile: false, edit: false },
-  PREPARED: { cancel: "OPEN", addFile: false, edit: false },
-  FILE_ERROR: { cancel: "OPEN", addFile: true, edit: false },
+  DOWNLOADED: { cancel: "OPEN", addFile: false, edit: false, hide: false },
+  PREPARED: { cancel: "OPEN", addFile: false, edit: false, hide: false },
+  FILE_ERROR: { cancel: "OPEN", addFile: true, edit: false, hide: false },
   // D-177: cotizado o con seña, tampoco: otro archivo es otro pedido.
-  QUOTED: { cancel: "OPEN", addFile: false, edit: false },
-  DEPOSIT_RECEIVED: { cancel: "DEPOSIT", addFile: false, edit: false },
-  PRINTED: { cancel: "PRINTING", addFile: false, edit: false },
-  CALENDERING: { cancel: "PRINTING", addFile: false, edit: false },
-  READY: { cancel: "DONE", addFile: false, edit: false },
-  DELIVERED: { cancel: "DONE", addFile: false, edit: false },
-  CANCELLED: { cancel: "CANCELLED", addFile: false, edit: false },
+  QUOTED: { cancel: "OPEN", addFile: false, edit: false, hide: false },
+  DEPOSIT_RECEIVED: { cancel: "DEPOSIT", addFile: false, edit: false, hide: false },
+  PRINTED: { cancel: "PRINTING", addFile: false, edit: false, hide: false },
+  CALENDERING: { cancel: "PRINTING", addFile: false, edit: false, hide: false },
+  READY: { cancel: "DONE", addFile: false, edit: false, hide: false },
+  DELIVERED: { cancel: "DONE", addFile: false, edit: false, hide: true },
+  CANCELLED: { cancel: "CANCELLED", addFile: false, edit: false, hide: false },
 };
 
 const STATUSES = Object.keys(STAGES) as JobStatus[];
@@ -43,6 +44,10 @@ export const CUSTOMER_CANCELLABLE = STATUSES.filter(isCustomerCancellable);
 /** Estados en los que el cliente modifica su pedido desde la app (D-159). */
 export const isCustomerEditable = (status: JobStatus): boolean => STAGES[status].edit;
 export const CUSTOMER_EDITABLE = STATUSES.filter(isCustomerEditable);
+
+/** Estados en los que el cliente borra el pedido de su app (D-190). */
+export const isCustomerHideable = (status: JobStatus): boolean => STAGES[status].hide;
+export const CUSTOMER_HIDEABLE = STATUSES.filter(isCustomerHideable);
 
 /** Estados en los que todavía se le suma un archivo al pedido (D-094). */
 export const FILE_OPEN_STATUSES = STATUSES.filter((s) => STAGES[s].addFile);

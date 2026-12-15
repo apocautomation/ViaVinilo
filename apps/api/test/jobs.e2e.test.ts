@@ -989,8 +989,10 @@ describe("volver al paso anterior (D-160)", () => {
     await advance(job.id, "PRINTED");
     await advance(job.id, "READY");
     await advance(job.id, "DELIVERED");
+    // D-190: si el cliente lo había borrado de su app, al volver a "Listo para retirar" lo ve otra vez.
+    await prisma.jobOrder.update({ where: { id: job.id }, data: { hiddenByCustomerAt: new Date() } });
     expect((await back(job.id, "owner")).body).toMatchObject({ status: "READY" });
-    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } })).deliveredAt).toBeNull();
+    expect(await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } })).toMatchObject({ deliveredAt: null, hiddenByCustomerAt: null });
   });
 
   it("D-160: sin paso anterior no hace nada, y producción no lo hace en un tablero ajeno", async () => {

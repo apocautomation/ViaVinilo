@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  CUSTOMER_HIDEABLE,
+  isCustomerHideable,
   branchContactsSchema,
   canAddFile,
   cancelBlock,
@@ -40,6 +42,11 @@ describe("qué puede hacer el cliente con su pedido según el estado (D-119)", (
     expect(canAddFile("QUOTED")).toBe(false);
     expect(canAddFile("DEPOSIT_RECEIVED")).toBe(false);
     expect(FILE_OPEN_STATUSES).toEqual(["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR"]);
+  });
+
+  it("D-190: borra el pedido de su app solo cuando ya se entregó", () => {
+    expect(CUSTOMER_HIDEABLE).toEqual(["DELIVERED"]);
+    expect(isCustomerHideable("READY")).toBe(false);
   });
 
   it("D-119: con la seña paga lo manda al WhatsApp de la sucursal", () => {

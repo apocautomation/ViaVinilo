@@ -318,4 +318,34 @@ describe("pedidos del cliente en la app (D-069)", () => {
     expect([401, 403]).toContain(res.status);
     expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("CANCELLED");
   });
+
+  it("D-190: el cliente borra de su app un pedido entregado; el pedido sigue en el sistema", async () => {
+    const hide = (who: "ana" | "beto", n: number) => request(app.getHttpServer()).post(`/app/jobs/${n}/hide`).set("Authorization", `Bearer ${tokens[who]}`);
+    const delivered = await prisma.jobOrder.create({ data: { customerId: anaId, sectorId, status: "DELIVERED", source: "EMAIL", quotedAmount: "5000" } });
+    expect((await get("ana", `/app/jobs/${delivered.number}`)).body.canHide).toBe(true);
+    // Otro cliente no puede borrarlo.
+    expect((await hide("beto", delivered.number)).status).toBe(404);
+    expect((await hide("ana", delivered.number)).status).toBe(200);
+
+    expect((await get("ana", `/app/jobs/${delivered.number}`)).status).toBe(404);
+    expect((await get("ana", "/app/jobs")).body.orders.map((o: { id: string }) => o.id)).not.toContain(String(delivered.number));
+    const after = await prisma.jobOrder.findUniqueOrThrow({ where: { id: delivered.id } });
+    expect(after).toMatchObject({ status: "DELIVERED", deletedAt: null });
+    expect(after.hiddenByCustomerAt).not.toBeNull();
+    expect(await prisma.auditLog.count({ where: { entity: "JobOrder", entityId: delivered.id, action: "customer_hide" } })).toBe(1);
+    // El equipo lo sigue viendo.
+    expect((await get("staff", `/jobs/${delivered.id}`)).status).toBe(200);
+    // Repetirlo no hace nada.
+    expect((await hide("ana", delivered.number)).status).toBe(200);
+    expect(await prisma.auditLog.count({ where: { entity: "JobOrder", entityId: delivered.id, action: "customer_hide" } })).toBe(1);
+  });
+
+  it("D-190: un pedido que todavía no se entregó no se puede borrar", async () => {
+    for (const status of ["RECEIVED", "QUOTED", "READY", "CANCELLED"] as const) {
+      const job = await prisma.jobOrder.create({ data: { customerId: anaId, sectorId, status, source: "EMAIL" } });
+      const res = await request(app.getHttpServer()).post(`/app/jobs/${job.number}/hide`).set("Authorization", `Bearer ${tokens.ana}`);
+      expect(res.status).toBe(409);
+      expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } })).hiddenByCustomerAt).toBeNull();
+    }
+  });
 });

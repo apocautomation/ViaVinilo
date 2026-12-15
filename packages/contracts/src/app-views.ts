@@ -39,6 +39,8 @@ export interface AppOrder {
   canAddFile: boolean;
   /** Está cancelado y se puede volver a pedir. */
   canReorder: boolean;
+  /** D-190: ya se entregó y el cliente lo puede borrar de su app. */
+  canHide: boolean;
   /** Qué corregir del archivo; null si no está en "Archivo con error" o si está en espera. */
   error: string | null;
   /** D-166: está en espera por algo que no es del archivo (la tela del cliente): el motivo. */
