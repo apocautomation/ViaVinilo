@@ -2271,6 +2271,12 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Copias**: para los metros cuentan las del primer mail. Si un mail posterior dice otra cantidad, el taller la lee en el texto del pedido.
 - **Riesgo aceptado**: dos trabajos distintos del mismo rubro mandados antes de que el taller baje el primero quedan en el mismo pedido.
 
+### D-192 · 15/12/2026 · Caja de Av. Chile + Ricardo (grupo de WhatsApp) + Ezequiel · la caja de Av. Chile pasa a Atención
+- **Pedido**: la cajera de Av. Chile no podía corregir precios (el taller cotiza con $1 cuando no sabe el precio) ni cerrar pedidos de Calandrado que ya entregó y seguían en «Impreso». El rol Sucursal (D-133, D-164) solo entrega desde «Impreso» o «Listo para retirar», y en Calandrado «En proceso de calandra» lo marca quien calandra. Ricardo: que cotice ella hasta que el sistema cotice todo.
+- **Decisión** (Ezequiel: «que vea todo y lo pueda mover, administración si quiere»): el usuario «Sucursal Chile» pasa al rol **Atención**. Cotiza, corrige precios (D-161), ve todos los tableros y mueve cualquier pedido. Los pasos siguen siendo obligatorios: un pedido trabado en «Impreso» lo avanza ella paso por paso.
+- **Sin código**: es un cambio de configuración del usuario, auditado (`User`, `update`). «Sucursal San Juan» sigue con el rol Sucursal.
+- **A tener en cuenta**: con Atención también ve clientes y las conversaciones de WhatsApp, y es un usuario compartido. Si eso molesta, la salida es un usuario propio para la cajera.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
