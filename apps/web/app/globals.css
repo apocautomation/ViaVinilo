@@ -90,6 +90,9 @@ a {
   color: var(--color-success);
   border-color: var(--color-success-bg);
 }
+.btn-soft:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-success) 16%, var(--color-success-bg));
+}
 .btn-danger {
   background: var(--color-surface);
   color: var(--color-danger);

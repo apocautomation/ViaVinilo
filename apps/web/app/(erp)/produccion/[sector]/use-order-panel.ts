@@ -165,11 +165,16 @@ export function useOrderPanel({
   }, [job]);
   const download = (file: { id: string; filename: string }) =>
     downloadFile(`/jobs/${jobId}/files/${file.id}`, file.filename)
-      .then(() => {
+      .then(async () => {
         const intent = job && afterDownloadIntent(job);
-        if (intent?.kind !== "move" || markedDownloaded.current) return;
-        markedDownloaded.current = true;
-        void move({ to: intent.to });
+        if (intent?.kind === "move" && !markedDownloaded.current) {
+          markedDownloaded.current = true;
+          await move({ to: intent.to });
+          return;
+        }
+        // D-193: sin cambio de paso, se recargan el panel y el tablero para que el botón pase a "Descargado".
+        onChanged();
+        await load();
       })
       .catch((e: unknown) => setError((e as Error).message));
 

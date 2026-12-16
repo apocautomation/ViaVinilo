@@ -1,5 +1,6 @@
 import type { DragEvent } from "react";
-import { Clock, Download, Paperclip, ReceiptText } from "lucide-react";
+import { Clock, Paperclip, ReceiptText } from "lucide-react";
+import { DownloadButton } from "./download-button";
 import { Select } from "../../select";
 import {
   BEFORE_PRINT_STATUSES,
@@ -242,9 +243,7 @@ function FullCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
       )}
       {isBeforeQuote(card.status) && <ReceivedFileCheck card={card} />}
       {card.fileCount > 0 && BEFORE_PRINT_STATUSES.includes(card.status) && !ctx.readOnly && (
-        <button className="btn btn-ghost" onClick={ctx.onDownload}>
-          <Download size={14} aria-hidden /> Descargar archivo
-        </button>
+        <DownloadButton downloaded={card.filesDownloaded} onClick={ctx.onDownload} label="Descargar archivo" />
       )}
       <NextButton
         next={card.next}

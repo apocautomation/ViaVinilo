@@ -953,6 +953,24 @@ describe("archivo descargado y preparado (D-168)", () => {
   });
 });
 
+describe("archivo ya descargado (D-193)", () => {
+  it("D-193: la tarjeta marca el pedido con todos sus archivos descargados", async () => {
+    const job = await newJob();
+    const file = (name: string, downloadedAt: Date | null) => ({ filename: name, storageKey: `d193-${job.id}-${name}`, sizeBytes: 10n, mime: "image/png", checksum: "x", downloadedAt });
+    const card = async () => {
+      const res = await http("production").get("/jobs/board?sector=DTF");
+      return res.body.columns.flatMap((c: { cards: { id: string }[] }) => c.cards).find((c: { id: string }) => c.id === job.id);
+    };
+    expect((await card()).filesDownloaded).toBe(false);
+
+    await prisma.jobFile.createMany({ data: [{ jobId: job.id, ...file("a.png", new Date()) }, { jobId: job.id, ...file("b.png", null) }] });
+    expect((await card()).filesDownloaded).toBe(false);
+    await prisma.jobFile.updateMany({ where: { jobId: job.id }, data: { downloadedAt: new Date() } });
+    expect((await card()).filesDownloaded).toBe(true);
+    await prisma.jobOrder.delete({ where: { id: job.id } });
+  });
+});
+
 describe("volver al paso anterior (D-160)", () => {
   const advance = (id: string, to: string, extra: object = {}) => http("production").post(`/jobs/${id}/transition`, { to, ...extra });
   const back = (id: string, who: Parameters<typeof http>[0] = "production") => http(who).post(`/jobs/${id}/step-back`, {});

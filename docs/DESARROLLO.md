@@ -2277,6 +2277,16 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Sin código**: es un cambio de configuración del usuario, auditado (`User`, `update`). «Sucursal San Juan» sigue con el rol Sucursal.
 - **A tener en cuenta**: con Atención también ve clientes y las conversaciones de WhatsApp, y es un usuario compartido. Si eso molesta, la salida es un usuario propio para la cajera.
 
+### D-193 · 16/12/2026 · Ezequiel · el botón de descargar se pinta cuando el archivo ya se bajó
+- **Pedido**: «cuando se descarga el archivo el botón de descargar se pinte de otro color para saber que ya se descargó».
+- **Qué se hizo**:
+  - Cada archivo del pedido guarda la fecha de su primera descarga desde el ERP (`JobFile.downloadedAt`). Bajarlo de nuevo no la cambia.
+  - En el panel del pedido, el botón de cada archivo ya bajado pasa a verde y dice «Descargado». Se puede tocar igual para bajarlo otra vez.
+  - En la tarjeta del tablero, «Descargar archivo» pasa a «Descargado» cuando se bajaron todos los archivos del pedido.
+  - Lo ve todo el equipo, no solo quien lo bajó: el dato está en el pedido, no en el navegador. Cuenta la descarga de cualquier usuario del ERP (también Atención o el dueño). En otra pantalla abierta se ve al recargar o con el próximo movimiento del tablero, no al instante.
+- **Archivos nuevos**: un archivo corregido o el de otro mail juntado (D-191) entra sin descargar, así que el botón vuelve a gris hasta que se baje.
+- **Impacto**: migración `20261216120000_file_downloaded_at`. `GET /jobs/:id` devuelve `downloadedAt` por archivo y el tablero `filesDownloaded` por tarjeta.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

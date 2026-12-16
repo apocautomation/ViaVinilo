@@ -38,7 +38,7 @@ import {
 } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
 import type { AuthUser } from "../auth/decorators";
-import { FILE_NAMES, jobTitle } from "./job-title";
+import { CARD_FILES, FILE_NAMES, allDownloaded, jobTitle } from "./job-title";
 import { UrgencyQuotaService } from "../common/urgency-quota.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../files/storage.service";
@@ -119,7 +119,7 @@ const cardInclude = {
   /** D-082: para decir de qué sub-servicio es el pedido en el tablero del padre. */
   sector: { select: { id: true, code: true, name: true, parentId: true } },
   _count: { select: { files: true } },
-  files: FILE_NAMES,
+  files: CARD_FILES,
   /** D-166: el motivo del último paso a "Archivo con error", para mostrarlo en la tarjeta. */
   events: { where: { toStatus: "FILE_ERROR" }, orderBy: { createdAt: "desc" }, take: 1, select: { toStatus: true, note: true, reason: { select: { label: true } } } },
 } satisfies Prisma.JobOrderInclude;
@@ -164,6 +164,8 @@ export class JobsService {
     await this.access.assert(user, job.sectorId);
     const file = job.files[0];
     if (!file || file.purgedAt) throw new NotFoundException("Ese archivo ya no está disponible");
+    // D-193: se guarda solo la primera descarga.
+    await this.prisma.jobFile.updateMany({ where: { id: file.id, downloadedAt: null }, data: { downloadedAt: new Date() } });
     const { stream, size } = await this.storage.open(file.storageKey);
     return new StreamableFile(stream, {
       type: file.mime || "application/octet-stream",
@@ -216,6 +218,7 @@ export class JobsService {
       /** D-162: sucursal o envío; da el color de la tarjeta. */
       destination: jobDestination({ shipping: row.shipping, pickupBranch: row.pickupBranch, sectorCode: row.sector.code }),
       fileCount: row._count.files,
+      filesDownloaded: allDownloaded(row.files),
       /** Resultado del control automático del archivo (D-065). */
       fileCheck: row.fileCheck as { verdict: string; detail: string; hint?: string; linkNote?: string } | null,
       linkCount: row.externalLinks.length,

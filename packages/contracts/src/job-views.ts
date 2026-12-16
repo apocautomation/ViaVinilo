@@ -63,6 +63,8 @@ export interface BoardCard {
   /** D-162: sucursal o envío; da el color de la tarjeta. */
   destination: JobDestination;
   fileCount: number;
+  /** D-193: todos los archivos ya se descargaron; el botón de la tarjeta va en verde. */
+  filesDownloaded: boolean;
   fileCheck: FileCheckSummary | null;
   linkCount: number;
   machine: MachineRef | null;
@@ -154,7 +156,8 @@ export interface JobDetail {
   previous: PreviousStep | null;
   requestedSpecs: { subject?: string; body?: string; note?: string } | null;
   externalLinks: string[];
-  files: { id: string; filename: string; sizeBytes: number; purgedAt: string | null }[];
+  /** D-193: `downloadedAt` es la primera descarga desde el ERP. */
+  files: { id: string; filename: string; sizeBytes: number; purgedAt: string | null; downloadedAt: string | null }[];
   events: {
     id: string;
     toLabel: string;

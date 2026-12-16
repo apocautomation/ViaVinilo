@@ -130,18 +130,11 @@ function useLiveBoard(sector: string, query: string, onError: (message: string) 
   return { board, live, load };
 }
 
-/**
- * D-062: descarga los archivos del pedido para imprimir (la API controla que esté liberado).
- * Devuelve el aviso para el operador, o null si bajó todo.
- */
-async function downloadJobFiles(jobId: string): Promise<string | null> {
-  try {
-    const detail = await api<{ files: { id: string; filename: string }[] }>(`/jobs/${jobId}`);
-    for (const f of detail.files) await downloadFile(`/jobs/${jobId}/files/${f.id}`, f.filename);
-    return detail.files.length ? null : "Este pedido no tiene archivos guardados.";
-  } catch (e) {
-    return e instanceof Error ? e.message : "No pudimos descargar el archivo.";
-  }
+/** D-062: descarga los archivos del pedido para imprimir (la API controla que esté liberado). */
+async function downloadJobFiles(jobId: string) {
+  const detail = await api<{ files: { id: string; filename: string }[] }>(`/jobs/${jobId}`);
+  if (!detail.files.length) throw new Error("Este pedido no tiene archivos guardados.");
+  for (const f of detail.files) await downloadFile(`/jobs/${jobId}/files/${f.id}`, f.filename);
 }
 
 /** Tablero de un sector: carga, tiempo real, filtros y las acciones sobre las tarjetas. */
@@ -186,9 +179,13 @@ export function useBoard(sector: string) {
       }),
     );
 
-  /** D-168: si bajó todo, un pedido recibido pasa a "Archivo descargado". */
+  /** D-168: si bajó todo, un pedido recibido pasa a "Archivo descargado". Al final recarga (D-193: el botón queda en "Descargado"). */
   const downloadForPrint = (card: BoardCard) =>
-    downloadJobFiles(card.id).then((problem) => (problem ? setToast(problem) : apply(card, afterDownloadIntent(card))));
+    onCard(card, async () => {
+      await downloadJobFiles(card.id);
+      const intent = afterDownloadIntent(card);
+      if (intent.kind === "move") await api(`/jobs/${card.id}/transition`, { method: "POST", body: JSON.stringify({ to: intent.to }) });
+    });
 
   return {
     board,
