@@ -524,6 +524,22 @@ describe("archivos en Conversaciones (D-062)", () => {
     expect(ok.status).toBe(200);
     expect(ok.headers["content-disposition"]).toContain("attachment");
   });
+
+  it("D-193: el archivo queda marcado como descargado, con la fecha de la primera descarga", async () => {
+    const job = await prisma.jobOrder.findFirstOrThrow({ where: { source: "API", status: "RECEIVED" }, include: { files: true } });
+    const fileId = job.files[0]!.id;
+    await prisma.jobFile.update({ where: { id: fileId }, data: { downloadedAt: null } });
+    const downloadedAt = async () => (await as("attention").get(`/jobs/${job.id}`)).body.files[0].downloadedAt;
+    const download = () => http().get(`/jobs/${job.id}/files/${fileId}`).set("Authorization", `Bearer ${tokens.attention}`).buffer(true);
+    expect(await downloadedAt()).toBeNull();
+
+    expect((await download()).status).toBe(200);
+    const first = await downloadedAt();
+    expect(first).toEqual(expect.any(String));
+    // Bajarlo de nuevo no cambia la fecha.
+    await download();
+    expect(await downloadedAt()).toBe(first);
+  });
 });
 
 describe("control de archivo y reenvío por la app (D-065)", () => {

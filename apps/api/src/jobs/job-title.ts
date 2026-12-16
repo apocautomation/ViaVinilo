@@ -7,6 +7,12 @@ export const FILE_NAMES = {
   select: { filename: true },
 } satisfies Prisma.JobOrder$filesArgs;
 
+/** D-193: los archivos de la tarjeta, con la fecha de descarga para pintar el botón. */
+export const CARD_FILES = { ...FILE_NAMES, select: { ...FILE_NAMES.select, downloadedAt: true } } satisfies Prisma.JobOrder$filesArgs;
+
+/** D-193: todos los archivos del pedido ya se bajaron alguna vez desde el ERP. */
+export const allDownloaded = (files: readonly { downloadedAt: Date | null }[]) => files.length > 0 && files.every((f) => f.downloadedAt !== null);
+
 /** Con más archivos que esto, el nombre termina en "y N más" para no llenar la tarjeta. */
 const MAX_NAMES = 3;
 

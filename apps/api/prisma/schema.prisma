@@ -531,19 +531,21 @@ model JobOrder {
 }
 
 model JobFile {
-  id         String    @id @default(cuid())
-  jobId      String
-  job        JobOrder  @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  filename   String
-  storageKey String    @unique
-  sizeBytes  BigInt
-  mime       String
+  id           String    @id @default(cuid())
+  jobId        String
+  job          JobOrder  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  filename     String
+  storageKey   String    @unique
+  sizeBytes    BigInt
+  mime         String
   /// SHA-256 del contenido.
-  checksum   String
+  checksum     String
   /// Fecha en que se borró el archivo del storage por retención (D-015).
-  purgedAt   DateTime?
-  createdAt  DateTime  @default(now())
-  deletedAt  DateTime?
+  purgedAt     DateTime?
+  /// D-193: primera descarga desde el ERP, de cualquier usuario; el botón se pinta de otro color.
+  downloadedAt DateTime?
+  createdAt    DateTime  @default(now())
+  deletedAt    DateTime?
 
   @@index([jobId])
 }

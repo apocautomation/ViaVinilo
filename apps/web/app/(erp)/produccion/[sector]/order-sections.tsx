@@ -3,7 +3,8 @@ import Link from "next/link";
 import { MailBody } from "../../mail-body";
 import { pickupDays, typedHour } from "./pickup-days";
 import { Select } from "../../select";
-import { Download, ExternalLink, Pencil } from "lucide-react";
+import { ExternalLink, Pencil } from "lucide-react";
+import { DownloadButton } from "./download-button";
 import {
   PICKUP_BRANCHES,
   PICKUP_LABELS,
@@ -225,9 +226,7 @@ export function FilesBlock({ job, p }: { job: JobDetail; p: OrderPanelState }) {
             {f.purgedAt ? (
               <span className="muted">Ya no está disponible</span>
             ) : job.readOnly ? null : (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void p.download(f)}>
-                <Download size={14} aria-hidden /> Descargar
-              </button>
+              <DownloadButton downloaded={f.downloadedAt !== null} onClick={() => void p.download(f)} small />
             )}
           </li>
         ))}
