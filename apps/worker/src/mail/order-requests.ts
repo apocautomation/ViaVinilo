@@ -5,11 +5,9 @@ import {
   cancelBlockedFor,
   correctedFileNote,
   correctionTarget,
-  detectPickupBranch,
   formatJobNumber,
   JOB_STATUS_LABELS,
   LAST_ERROR_SELECT,
-  MAIL_GROUPING_STATUSES,
   measuresOf,
   ownText,
   replaceDamagedFiles,
@@ -132,98 +130,6 @@ export async function existingJobFor(prisma: PrismaClient, input: { customerId: 
   return { target: only && { id: only.id, status: only.status, onHold: only.onHold }, lateFile: null };
 }
 
-/**
- * D-191: el pedido por mail del cliente en este tablero que todavía está en "Archivo recibido", para juntarle
- * otro mail (muchos clientes mandan un archivo por mail). No si los dos nombran materiales distintos, ni si
- * el pedido es urgente: sumarle metros pasaría por encima del cupo de urgencia (D-151).
- */
-export async function openMailJobFor(prisma: PrismaClient, input: { customerId: string; sectorId: string; variantId: string | null }) {
-  return prisma.jobOrder.findFirst({
-    where: {
-      customerId: input.customerId,
-      sectorId: input.sectorId,
-      source: "EMAIL",
-      status: { in: [...MAIL_GROUPING_STATUSES] },
-      urgent: false,
-      deletedAt: null,
-      ...(input.variantId ? { OR: [{ variantId: null }, { variantId: input.variantId }] } : {}),
-    },
-    orderBy: { createdAt: "desc" },
-    select: { id: true },
-  });
-}
-
-/** Archivo de un mail ya guardado, listo para colgarlo de un pedido. */
-export type StoredMailFile = { filename: string; storageKey: string; size: number; mime: string; checksum: string };
-
-const fileRows = (jobId: string, files: StoredMailFile[]) =>
-  files.map((f) => ({ jobId, filename: f.filename, storageKey: f.storageKey, sizeBytes: BigInt(f.size), mime: f.mime, checksum: f.checksum }));
-
-/** Lo que se guarda del texto de todos los mails juntos en el pedido. */
-const GROUPED_BODY_CHARS = 8000;
-
-type MergeTarget = { status: JobStatus; variantId: string | null; pickupBranch: string | null; requestedSpecs: Prisma.JsonValue; externalLinks: string[] };
-type MergedMail = Pick<ParsedMail, "messageId" | "subject" | "text" | "measures" | "links">;
-
-const specsObject = (value: Prisma.JsonValue): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
-
-/**
- * D-191: qué le cambia al pedido otro mail del cliente. Se suman los archivos, los links, las medidas (los
- * metros cuentan todo) y el texto del mail, que es donde aclara copias o tela. null: ese mail ya estaba.
- */
-export function mergeMail(job: MergeTarget, mail: MergedMail, files: StoredMailFile[], variantId: string | null) {
-  const specs = specsObject(job.requestedSpecs);
-  const mailIds = Array.isArray(specs.groupedMailIds) ? specs.groupedMailIds : [];
-  if (mailIds.includes(mail.messageId)) return null;
-  const measures = Array.isArray(specs.measures) ? specs.measures : [];
-  const newLinks = mail.links.filter((l) => !job.externalLinks.includes(l));
-  const text = `Otro mail${mail.subject ? ` («${mail.subject}»)` : ""}: ${ownText(mail.text).trim()}`;
-  // Si se pasa del largo, se pierde lo más viejo: lo último que escribió el cliente es lo que vale.
-  const body = [typeof specs.body === "string" ? specs.body : "", text].filter(Boolean).join("\n\n").slice(-GROUPED_BODY_CHARS);
-  const data: Prisma.JobOrderUpdateManyMutationInput & { variantId?: string } = {
-    // D-191: un pedido con varios mails lo controla el equipo (file-check.ts).
-    fileCheck: Prisma.DbNull,
-    externalLinks: [...job.externalLinks, ...newLinks],
-    // Un link nuevo se baja aunque los anteriores ya se hayan bajado (D-157).
-    ...(newLinks.length ? { linksFetchedAt: null, linksNote: null } : {}),
-    ...(job.pickupBranch ? {} : { pickupBranch: detectPickupBranch(`${mail.subject}\n${mail.text}`) }),
-    ...(!job.variantId && variantId ? { variantId } : {}),
-    requestedSpecs: { ...specs, body, measures: [...measures, ...mail.measures], groupedMailIds: [...mailIds, mail.messageId] } as Prisma.InputJsonValue,
-  };
-  const added = [...files.map((f) => f.filename), ...mail.links.map(() => "un link")];
-  return { data, note: `Se juntó otro mail del cliente${mail.subject ? ` («${mail.subject}»)` : ""}: ${added.join(", ")}`.slice(0, 600) };
-}
-
-/**
- * D-191: junta otro mail con el pedido. No cambia de paso ni avisa al cliente; queda en el historial.
- * El pedido se bloquea y se vuelve a leer adentro de la transacción: si el taller lo bajó mientras
- * tanto, no se toca ("MOVED") y el mail entra como pedido nuevo. El mismo mail dos veces no se suma.
- */
-export async function addMailToJob(
-  prisma: PrismaClient,
-  jobId: string,
-  mail: MergedMail,
-  files: StoredMailFile[],
-  variantId: string | null,
-): Promise<"ADDED_TO_JOB" | "DUPLICATE" | "MOVED"> {
-  try {
-    return await prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "JobOrder" WHERE id = ${jobId} AND status::text = ANY(${[...MAIL_GROUPING_STATUSES]}) FOR UPDATE`;
-      if (!locked.length) return "MOVED";
-      const job = await tx.jobOrder.findUniqueOrThrow({ where: { id: jobId }, select: { status: true, variantId: true, pickupBranch: true, requestedSpecs: true, externalLinks: true } });
-      const merge = mergeMail(job, mail, files, variantId);
-      if (!merge) return "DUPLICATE";
-      await tx.jobFile.createMany({ data: fileRows(jobId, files) });
-      await tx.jobOrder.update({ where: { id: jobId }, data: merge.data });
-      await tx.jobEvent.create({ data: { jobId, fromStatus: job.status, toStatus: job.status, note: merge.note, notifiedCustomer: true } });
-      return "ADDED_TO_JOB";
-    });
-  } catch (err) {
-    if (!isUniqueViolation(err)) throw err;
-    return "DUPLICATE";
-  }
-}
-
 /** Choque con una clave única: otro proceso (o el mismo mail leído dos veces) ya lo guardó. */
 export const isUniqueViolation = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
 
@@ -236,13 +142,13 @@ export const isUniqueViolation = (err: unknown) => err instanceof Prisma.PrismaC
 export async function addFilesToJob(
   prisma: PrismaClient,
   job: { id: string; status: JobStatus; onHold: boolean },
-  files: StoredMailFile[],
+  files: { filename: string; storageKey: string; size: number; mime: string; checksum: string }[],
 ): Promise<"RESENT" | "ADDED_TO_JOB" | "DUPLICATE"> {
   const wasError = awaitsCorrectedFile(job);
   try {
     await prisma.$transaction(async (tx) => {
       const replaced = wasError ? await replaceDamagedFiles(tx, job.id) : [];
-      await tx.jobFile.createMany({ data: fileRows(job.id, files) });
+      await tx.jobFile.createMany({ data: files.map((f) => ({ jobId: job.id, filename: f.filename, storageKey: f.storageKey, sizeBytes: BigInt(f.size), mime: f.mime, checksum: f.checksum })) });
       await tx.jobOrder.update({ where: { id: job.id }, data: { ...(wasError ? { status: "RECEIVED" } : {}), ...(wasError || job.status === "RECEIVED" ? { fileCheck: Prisma.DbNull } : {}) } });
       await tx.jobEvent.create({
         data: wasError

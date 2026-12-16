@@ -42,6 +42,7 @@ import { CARD_FILES, FILE_NAMES, allDownloaded, jobTitle } from "./job-title";
 import { UrgencyQuotaService } from "../common/urgency-quota.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../files/storage.service";
+import { JobGroupService } from "./job-group.service";
 import { SectorAccess, branchJobsWhere, rootOf } from "./sector-access";
 import { customerNameOrCompany } from "../customers/customer-search";
 
@@ -149,6 +150,7 @@ export class JobsService {
     private readonly access: SectorAccess,
     private readonly storage: StorageService,
     private readonly urgency: UrgencyQuotaService,
+    private readonly grouping: JobGroupService,
   ) {}
 
   /**
@@ -715,6 +717,7 @@ export class JobsService {
       boards: !canChangeBoard(job.status, actorOf(user))
         ? []
         : await this.prisma.sector.findMany({ where: { parentId: null, active: true, id: { not: rootId } }, orderBy: { name: "asc" }, select: { code: true, name: true } }),
+      groupTargets: await this.grouping.targets(job, actorOf(user)),
       requestedSpecs: job.requestedSpecs,
       // D-133: la sucursal no descarga archivos, tampoco por los links de WeTransfer o Drive del cliente.
       externalLinks: branch ? [] : job.externalLinks,

@@ -112,6 +112,16 @@ export interface Board {
   readOnly: boolean;
 }
 
+/** D-194: un pedido con el que se puede juntar el que está abierto. */
+export interface GroupTarget {
+  id: string;
+  label: string;
+  createdAt: string;
+  /** Asunto del mail o, si no tiene, la descripción. */
+  title: string | null;
+  fileCount: number;
+}
+
 /** Pedido completo para el panel del tablero (`GET /jobs/:id`, D-079). */
 export interface JobDetail {
   id: string;
@@ -129,6 +139,8 @@ export interface JobDetail {
   services: SectorRef[];
   /** D-165: otros tableros a los que se puede pasar el pedido (llegó al mail equivocado). Vacío si ya no se puede. */
   boards: SectorRef[];
+  /** D-194: otros pedidos por mail del cliente, en este tablero, con los que se puede juntar. Vacío si no hay o ya no se puede. */
+  groupTargets: GroupTarget[];
   variant: VariantRef | null;
   variants: VariantRef[];
   customer: { id: string; number: number; name: string | null };

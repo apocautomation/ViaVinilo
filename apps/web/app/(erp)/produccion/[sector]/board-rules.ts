@@ -1,7 +1,7 @@
 import { isClosedStatus, type BoardCard, type BoardColumn, type FileCheckSummary, type JobStatus } from "@viavinilo/contracts";
 
 /** Qué se abre del panel del pedido (D-079). */
-export type PanelMode = "view" | "quote" | "error" | "cancel" | "force" | "delete" | "board";
+export type PanelMode = "view" | "quote" | "error" | "cancel" | "force" | "delete" | "board" | "group";
 
 /** Lo que hace el tablero después de un clic o de soltar una tarjeta. */
 export type BoardIntent =
@@ -20,7 +20,8 @@ const NEXT_ACTION: Partial<Record<JobStatus, string>> = {
   PREPARED: "Marcar preparado",
   QUOTED: "Cotizar",
   DEPOSIT_RECEIVED: "Registrar seña",
-  PRINTED: "Marcar impreso",
+  // D-194: el paso se llama «Imprimiendo»; «impreso» hacía pensar que ya estaba hecho.
+  PRINTED: "Marcar imprimiendo",
   CALENDERING: "Pasar a calandra",
   // D-152: sirve para "Listo para retirar" en todos los tableros, Sublimación incluido.
   READY: "Listo para retirar",

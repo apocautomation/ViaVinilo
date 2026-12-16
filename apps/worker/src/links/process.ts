@@ -40,6 +40,17 @@ const DRIVE_NOT_FOUND =
 
 type Storage = Pick<FileStorage, "putStream" | "freeBytes">;
 
+/** El pedido que tiene los archivos: el mismo o, si se juntó con otro (D-194), el que quedó. */
+async function keptJobId(tx: Prisma.TransactionClient, jobId: string): Promise<string> {
+  const job = await tx.jobOrder.findUniqueOrThrow({ where: { id: jobId }, select: { deletedAt: true, sourceMessageId: true, sectorId: true } });
+  if (!job.deletedAt || !job.sourceMessageId) return jobId;
+  const kept = await tx.jobOrder.findFirst({
+    where: { sectorId: job.sectorId, deletedAt: null, requestedSpecs: { path: ["groupedMailIds"], array_contains: [job.sourceMessageId] } },
+    select: { id: true },
+  });
+  return kept?.id ?? jobId;
+}
+
 export async function processLinkDownloads(
   prisma: PrismaClient,
   storage: Storage,
@@ -115,11 +126,13 @@ export async function processLinkDownloads(
     }
 
     await prisma.$transaction(async (tx) => {
-      if (created.length) await tx.jobFile.createMany({ data: created, skipDuplicates: true });
+      // D-194: si mientras se bajaba lo juntaron con otro pedido, los archivos van al que quedó.
+      const owner = await keptJobId(tx, job.id);
+      if (created.length) await tx.jobFile.createMany({ data: created.map((f) => ({ ...f, jobId: owner })), skipDuplicates: true });
       await tx.jobOrder.update({
-        where: { id: job.id },
+        where: { id: owner },
         // El control automático revisa el pedido de nuevo: con el archivo bajado, o para explicar por qué no está.
-        data: { linksNote: [...new Set(notes)].join(" ") || null, fileCheck: Prisma.DbNull },
+        data: { ...(owner === job.id ? { linksNote: [...new Set(notes)].join(" ") || null } : {}), fileCheck: Prisma.DbNull },
       });
     });
     files += created.length;

@@ -2251,6 +2251,7 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - El bot de WhatsApp sigue viendo los pedidos borrados cuando el cliente pregunta por uno viejo.
 
 ### D-191 · 15/12/2026 · Ezequiel · un mail por archivo es el mismo pedido
+- **Reemplazado por D-194** (16/12): ya no se juntan solos; el equipo los junta a mano.
 - **Pedido**: muchos clientes (por ejemplo Contreras) mandan un mail por archivo, todos para el mismo rubro, y para ellos es un solo pedido. Que se junten. Ezequiel eligió hacerlo **en todos los tableros** y **solo mientras el pedido está en «Archivo recibido»**: «después que se cotiza no entra más nada en ese pedido».
 - **Qué se hizo**: si llega un mail con archivo o link de un cliente que ya tiene un pedido por mail en ese mismo tablero en «Archivo recibido» (o con el alta pendiente), el mail se suma a ese pedido en vez de crear otro:
   - Se suman los archivos, los links, las medidas (los metros del pedido cuentan todo) y el texto del mail (sin lo citado), que queda en el pedido debajo del primero. Si el texto se hace muy largo, se pierde lo más viejo.
@@ -2286,6 +2287,22 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - Lo ve todo el equipo, no solo quien lo bajó: el dato está en el pedido, no en el navegador. Cuenta la descarga de cualquier usuario del ERP (también Atención o el dueño). En otra pantalla abierta se ve al recargar o con el próximo movimiento del tablero, no al instante.
 - **Archivos nuevos**: un archivo corregido o el de otro mail juntado (D-191) entra sin descargar, así que el botón vuelve a gris hasta que se baje.
 - **Impacto**: migración `20261216120000_file_downloaded_at`. `GET /jobs/:id` devuelve `downloadedAt` por archivo y el tablero `filesDownloaded` por tarjeta.
+
+### D-194 · 16/12/2026 · Vero (Via Vinilo) + Ezequiel · ventas cotiza, «Marcar imprimiendo» y juntar pedidos a mano
+- **Pedido** (audio de Vero, reenviado por Ezequiel): en DTF Textil (y después en UV) cotizar sobre la marcha atrasa a los chicos del taller. Que ventas pueda cotizar. El botón «Marcar impreso» confunde: el paso se llama «Imprimiendo». Y el agrupado automático de mails (D-191) les mezcla trabajos: un cliente manda un mail con tela tropical y al día siguiente otro con otra tela, y se juntan en un pedido; que decidan ellos qué juntar.
+- **Ventas cotiza**: el rol Sucursal ahora también cotiza, desde el paso que va antes de «Cotizado» en cada tablero («Archivo preparado» en DTF Textil, DTF UV y TPU; «Archivo recibido» donde no hay preparación). Puede volver la cotización a ese paso. Sigue sin «Corregir precio» (D-161), sin cambiar datos del pedido y sin descargar archivos (D-133). Ojo: al volver la cotización el precio se borra y puede cotizar de nuevo, así que en la práctica sí cambia un precio mientras el pedido siga en «Cotizado» (queda en el historial y la auditoría). Hoy el único usuario con ese rol es «Sucursal San Juan», el que pasó Vero; ve los pedidos de su sucursal y, con el tilde, los de las dos (D-187).
+- **Botón**: «Marcar impreso» pasa a «Marcar imprimiendo». El paso y lo que ve el cliente no cambian (ya decían «Imprimiendo»).
+- **Juntar pedidos a mano** (reemplaza el agrupado automático de D-191):
+  - Cada mail vuelve a entrar como un pedido separado, como antes de D-191.
+  - En el panel del pedido aparece «Juntar con otro pedido» cuando el cliente tiene otro pedido por mail en el mismo tablero (y sub-servicio), sin urgencia y sin cotizar: alta pendiente, «Archivo recibido», «Descargado» o «Preparado». Se elige con cuál; ese es el que queda.
+  - El que queda suma los archivos, los links (si no se habían bajado, se bajan; los ya bajados no se bajan de nuevo), las medidas (los metros cuentan todo) y el texto del otro mail, con la nota del cliente si la hay. Si le faltaba el material, la sucursal de retiro o la medida, toma los del otro. Una medida corregida a mano en uno solo deja de mandar, para que cuenten las de los dos. El control del archivo pasa a «lo revisa el equipo», como en D-191.
+  - Si un link del otro pedido se estaba bajando justo cuando se juntaron, el archivo termina en el que quedó.
+  - El otro pedido se elimina como en D-088: deja de verse en el tablero y en la app del cliente, sigue en la base con su historial. Al cliente no le llega aviso. Los dos quedan en el historial («Se juntó el VV-…» / «Se juntó con el VV-…») y en la auditoría (`group`).
+  - Lo hace el taller, atención o el dueño, con los mismos permisos de tablero y de pasos visibles (D-124) que para mover el pedido; la sucursal no.
+  - El número del pedido juntado puede seguir apareciendo en Conversaciones (el mail entró con ese número) y abre «no encontrado». Si el cliente responde nombrándolo, su mail entra como pedido nuevo.
+  - Un mail que ya se había juntado (con D-191 o a mano), leído de nuevo, no crea otro pedido.
+- **Por qué antes de cotizar**: lo dijo Ezequiel en D-191, «después que se cotiza no entra más nada en ese pedido». Se permite también en «Descargado» y «Preparado» porque el taller recién sabe qué tela es al abrir el archivo, y al bajarlo el pedido ya pasa a «Descargado» (D-168).
+- **Impacto**: `POST /jobs/:id/group` con `{ into }`; `GET /jobs/:id` devuelve `groupTargets`. Sin migración. Los pedidos que ya se habían juntado solos con D-191 quedan como están.
 
 ## 5. Pendientes del cliente para arrancar la E1
 

@@ -3,8 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Prisma, PrismaClient, type Sector } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { ADDED_FILE_REASON, ingestMail, MISSING_FILE_REASON, type IngestNotifier } from "../src/mail/ingest";
-import { addMailToJob } from "../src/mail/order-requests";
+import { ingestMail, MISSING_FILE_REASON, type IngestNotifier } from "../src/mail/ingest";
 import { pollImapSector, type ImapMailbox } from "../src/mail/sources/imap";
 import { pollMailHog } from "../src/mail/sources/mailhog";
 import { LocalDiskStorage } from "../src/storage";
@@ -58,22 +57,9 @@ afterAll(async () => {
   rmSync(storageDir, { recursive: true, force: true });
 });
 
-beforeEach(async () => {
+beforeEach(() => {
   invites.length = 0;
-  // D-191: los mails de un cliente se juntan mientras su pedido está en "Archivo recibido". Cada test
-  // arranca con los pedidos de los anteriores ya bajados por el taller, para que no se junten con ellos.
-  await downloadAll();
 });
-
-/** El taller bajó los archivos de los pedidos en "Archivo recibido": el próximo mail ya es otro pedido (D-191). */
-const downloadAll = () => prisma.jobOrder.updateMany({ where: { status: "RECEIVED" }, data: { status: "DOWNLOADED" } });
-
-/** Procesa el mail y deja el pedido como bajado por el taller, para que el siguiente no se junte (D-191). */
-const ingestApart = async (...args: Parameters<typeof ingestMail>) => {
-  const out = await ingestMail(...args);
-  await downloadAll();
-  return out;
-};
 
 describe("ingesta de un mail (SPEC E1.1)", () => {
   it("un mail de un cliente activo crea la orden en 'Archivo recibido' con cliente, sector y archivos", async () => {
@@ -234,8 +220,7 @@ describe("remitentes sin alta (D-014)", () => {
     const second = await ingestMail(deps(), dtf, await mail("segundo"));
 
     expect(first.result).toBe("PENDING_SIGNUP");
-    // D-191: el segundo mail, con el pedido todavía en "Archivo recibido", se junta con el primero.
-    expect(second).toMatchObject({ result: "ADDED_TO_JOB", jobId: first.jobId });
+    expect(second.result).toBe("PENDING_SIGNUP");
     const customer = await prisma.customer.findFirstOrThrow({
       where: { emails: { some: { email: "ana@nuevo.test" } } },
       include: { jobs: true },
@@ -243,7 +228,7 @@ describe("remitentes sin alta (D-014)", () => {
     expect(customer.status).toBe("PENDING");
     expect(customer.internalNotes).toBe("Nombre en el mail: Ana Gómez");
     expect([customer.firstName, customer.lastName]).toEqual(["Ana", "Gómez"]);
-    expect(customer.jobs.map((j) => j.status)).toEqual(["RECEIVED"]);
+    expect(customer.jobs.map((j) => j.status)).toEqual(["RECEIVED", "RECEIVED"]);
     // Dos mails seguidos: una sola invitación.
     expect(invites).toEqual([{ to: "ana@nuevo.test", sector: "DTF" }]);
   });
@@ -526,7 +511,7 @@ describe("lectura de casillas", () => {
     expect(ids.get("dtf@viavinilo.test")).toBe("ACdtf");
 
     const open = () => openHostingerMailbox(config, "ACdtf", fakeFetch);
-    const ingest = (raw: Buffer) => ingestApart(deps(), dtf, raw);
+    const ingest = (raw: Buffer) => ingestMail(deps(), dtf, raw);
 
     // Historial de la casilla: no se importa.
     for (const uid of [10, 11, 12]) await add(uid);
@@ -576,7 +561,7 @@ describe("lectura de casillas", () => {
       },
       close: async () => {},
     });
-    const ingest = (raw: Buffer) => ingestApart(deps(), granFormato, raw);
+    const ingest = (raw: Buffer) => ingestMail(deps(), granFormato, raw);
 
     // Historial viejo de la casilla: no se importa.
     await add(1);
@@ -714,99 +699,23 @@ describe("todo mail queda en Conversaciones (D-045)", () => {
   });
 });
 
-describe("un mail por archivo es el mismo pedido (D-191)", () => {
-  const send = (to: Sector, inbox: string, subject: string, text: string, file?: string, messageId = nextId()) =>
-    buildMail({ from: "juan@remeras.test", to: inbox, subject, text, messageId, attachments: file ? [fakePdf(file)] : [] }).then((raw) => ingestMail(deps(), to, raw));
-  const filesOf = async (jobId: string | undefined) => (await prisma.jobFile.findMany({ where: { jobId: jobId! }, orderBy: { createdAt: "asc" } })).map((f) => f.filename);
-
-  it("D-191: los mails seguidos del cliente al mismo tablero se juntan mientras el pedido está en 'Archivo recibido'", async () => {
-    const first = await send(dtf, "dtf@viavinilo.test", "Remeras club", "58 x 100 cm", "frente.pdf");
-    const second = await send(dtf, "dtf@viavinilo.test", "Remeras club 2", "58 x 50 cm", "espalda.pdf");
-    const third = await send(dtf, "dtf@viavinilo.test", "Remeras club 3", "Va por link: https://we.tl/t-Grupo191");
-    expect(first.result).toBe("CREATED");
-    expect(second).toMatchObject({ result: "ADDED_TO_JOB", jobId: first.jobId });
-    expect(third).toMatchObject({ result: "ADDED_TO_JOB", jobId: first.jobId });
-
-    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: first.jobId }, include: { events: { orderBy: { createdAt: "asc" } } } });
-    expect(job.status).toBe("RECEIVED");
-    expect(await filesOf(job.id)).toEqual(["frente.pdf", "espalda.pdf"]);
-    expect(job.externalLinks).toEqual(["https://we.tl/t-Grupo191"]);
-    // Las medidas de los dos mails cuentan para los metros del pedido.
-    expect((job.requestedSpecs as { measures: unknown[] }).measures).toHaveLength(2);
-    expect((job.requestedSpecs as { body: string }).body).toContain("Otro mail («Remeras club 2»): 58 x 50 cm");
-    expect(job.events.at(-1)).toMatchObject({ fromStatus: "RECEIVED", toStatus: "RECEIVED", notifiedCustomer: true, note: "Se juntó otro mail del cliente («Remeras club 3»): un link" });
-    expect(job.events[1]!.note).toBe("Se juntó otro mail del cliente («Remeras club 2»): espalda.pdf");
-    // No es un cambio para revisar: el chat no queda marcado.
-    expect((await prisma.conversation.findFirstOrThrow({ where: { customer: { emails: { some: { email: "juan@remeras.test" } } } } })).needsHumanReason).not.toBe(ADDED_FILE_REASON);
+describe("pedidos juntados (D-191, D-194)", () => {
+  it("D-194: un mail que ya está juntado en otro pedido, leído de nuevo, no crea otro pedido", async () => {
+    const messageId = nextId();
+    const kept = await prisma.jobOrder.findFirstOrThrow({ where: { sectorId: dtf.id } });
+    await prisma.jobOrder.update({ where: { id: kept.id }, data: { requestedSpecs: { body: "x", measures: [], groupedMailIds: [messageId] } } });
+    const raw = await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject: "Espalda", text: "58 x 50 cm", messageId, attachments: [fakePdf("espalda.pdf")] });
+    expect(await ingestMail(deps(), dtf, raw)).toMatchObject({ result: "DUPLICATE", jobId: kept.id });
   });
 
-  it("D-191: el mismo mail leído dos veces no se suma de nuevo, aunque traiga solo un link", async () => {
-    const first = await send(dtf, "dtf@viavinilo.test", "Pedido", "58 x 100 cm", "uno.pdf");
-    const id = nextId();
-    expect((await send(dtf, "dtf@viavinilo.test", "Link", "https://we.tl/t-Dos191", undefined, id)).result).toBe("ADDED_TO_JOB");
-    expect(await send(dtf, "dtf@viavinilo.test", "Link", "https://we.tl/t-Dos191", undefined, id)).toMatchObject({ result: "DUPLICATE", jobId: first.jobId });
-    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: first.jobId }, include: { events: true } });
-    expect(job.events).toHaveLength(2);
-  });
-
-  it("D-191: con el pedido ya bajado por el taller, el próximo mail es otro pedido", async () => {
-    const first = await send(dtf, "dtf@viavinilo.test", "Pedido", "58 x 100 cm", "a1.pdf");
-    await prisma.jobOrder.update({ where: { id: first.jobId }, data: { status: "DOWNLOADED" } });
-    const second = await send(dtf, "dtf@viavinilo.test", "Otro", "58 x 100 cm", "a2.pdf");
-    expect(second.result).toBe("CREATED");
+  it("D-194: los mails seguidos del cliente al mismo tablero entran como pedidos separados", async () => {
+    const send = (subject: string, file: string) =>
+      buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject, text: "58 x 100 cm", messageId: nextId(), attachments: [fakePdf(file)] }).then((raw) => ingestMail(deps(), dtf, raw));
+    const first = await send("Remeras tropical", "frente.pdf");
+    const second = await send("Remeras jersey", "espalda.pdf");
+    expect(first.jobId).toBeTruthy();
+    expect(second.jobId).toBeTruthy();
     expect(second.jobId).not.toBe(first.jobId);
-  });
-
-  it("D-191: un link nuevo se baja aunque los del primer mail ya se hayan bajado", async () => {
-    const first = await send(granFormato, "granformato@viavinilo.test", "Lona", "https://we.tl/t-Primero191");
-    await prisma.jobOrder.update({ where: { id: first.jobId }, data: { linksFetchedAt: new Date(), linksNote: "El link venció" } });
-    await send(granFormato, "granformato@viavinilo.test", "Lona 2", "https://we.tl/t-Segundo191");
-    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: first.jobId } });
-    expect(job).toMatchObject({ externalLinks: ["https://we.tl/t-Primero191", "https://we.tl/t-Segundo191"], linksFetchedAt: null, linksNote: null });
-  });
-
-  it("D-191: el mail que ya se juntó, leído de nuevo cuando el pedido avanzó, no crea otro pedido", async () => {
-    const first = await send(dtf, "dtf@viavinilo.test", "Pedido", "58 x 100 cm", "r1.pdf");
-    const id = nextId();
-    await send(dtf, "dtf@viavinilo.test", "Link", "https://we.tl/t-Relee191", undefined, id);
-    await prisma.jobOrder.update({ where: { id: first.jobId }, data: { status: "DOWNLOADED" } });
-    expect(await send(dtf, "dtf@viavinilo.test", "Link", "https://we.tl/t-Relee191", undefined, id)).toMatchObject({ result: "DUPLICATE", jobId: first.jobId });
-  });
-
-  it("D-191: si el taller lo bajó mientras tanto, no se toca", async () => {
-    const first = await send(dtf, "dtf@viavinilo.test", "Pedido", "58 x 100 cm", "m1.pdf");
-    await prisma.jobOrder.update({ where: { id: first.jobId }, data: { status: "DOWNLOADED" } });
-    const mail = { messageId: nextId(), subject: "Tarde", text: "otro", measures: [], links: [] };
-    expect(await addMailToJob(prisma, first.jobId!, mail, [], null)).toBe("MOVED");
-  });
-
-  it("D-191: la indicación en otro mail llega al pedido aunque se haya creado hace más de media hora", async () => {
-    const first = await send(dtf, "dtf@viavinilo.test", "Remeras", "58 x 100 cm", "i1.pdf");
-    await prisma.jobOrder.update({ where: { id: first.jobId }, data: { createdAt: new Date(Date.now() - 60 * 60_000) } });
-    await send(dtf, "dtf@viavinilo.test", "Remeras 2", "58 x 100 cm", "i2.pdf");
-    expect((await send(dtf, "dtf@viavinilo.test", "Indicación", "Te paso los archivos, van con retiro en San Juan")).result).toBe("SKIPPED_NO_FILES");
-    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: first.jobId } });
-    expect((job.requestedSpecs as { body: string }).body).toContain("Indicación en otro mail");
-  });
-
-  it("D-191: un pedido urgente no junta otros mails (sumaría metros fuera del cupo)", async () => {
-    const first = await send(dtf, "dtf@viavinilo.test", "Pedido", "58 x 100 cm", "u1.pdf");
-    await prisma.jobOrder.update({ where: { id: first.jobId }, data: { urgent: true } });
-    const second = await send(dtf, "dtf@viavinilo.test", "Otro", "58 x 300 cm", "u2.pdf");
-    expect(second.result).toBe("CREATED");
-    await prisma.jobOrder.update({ where: { id: first.jobId }, data: { urgent: false } });
-  });
-
-  it("D-191: otro tablero, otro material o un pedido urgente van aparte", async () => {
-    const gli = await prisma.sectorVariant.create({ data: { sectorId: dtf.id, code: "G191", name: "Dorado191" } });
-    const base = await send(dtf, "dtf@viavinilo.test", "Remeras dorado191", "58 x 100 cm", "b1.pdf");
-    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: base.jobId } })).variantId).toBe(gli.id);
-    const otherBoard = await send(granFormato, "granformato@viavinilo.test", "Lona", "300 x 100 cm", "b2.pdf");
-    expect(otherBoard.result).toBe("CREATED");
-    await prisma.sectorVariant.create({ data: { sectorId: dtf.id, code: "P191", name: "Plateado191" } });
-    expect((await send(dtf, "dtf@viavinilo.test", "Remeras plateado191", "58 x 100 cm", "b3.pdf")).result).toBe("CREATED");
-    const urgent = await send(dtf, "dtf@viavinilo.test", "Servicio de urgencia - remeras", "58 x 100 cm", "b4.pdf");
-    expect(urgent.jobId).not.toBe(base.jobId);
   });
 });
 
@@ -827,7 +736,7 @@ describe("criterio de aceptación de la E1 (SPEC §5)", () => {
     }
     const resends = raws.filter((_, i) => i % 4 === 0);
     const results = [];
-    for (const raw of [...raws, ...resends]) results.push((await ingestApart(deps(), dtf, raw)).result);
+    for (const raw of [...raws, ...resends]) results.push((await ingestMail(deps(), dtf, raw)).result);
 
     expect(results.filter((r) => r === "CREATED")).toHaveLength(400);
     expect(results.filter((r) => r === "DUPLICATE")).toHaveLength(100);
@@ -841,7 +750,7 @@ describe("pedido urgente por mail (D-151, corrige D-150)", () => {
     const send = async (subject: string, text: string) => {
       const id = nextId();
       const raw = await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject, text, messageId: id, attachments: [fakePdf(`u-${id.replace(/\W/g, "")}.pdf`)] });
-      const out = await ingestApart(deps(), dtf, raw);
+      const out = await ingestMail(deps(), dtf, raw);
       return (await prisma.jobOrder.findUniqueOrThrow({ where: { id: out.jobId! } })).urgent;
     };
     expect(await send("Servicio de urgencia - remeras", "58 x 100 cm")).toBe(true);
@@ -857,7 +766,7 @@ describe("material elegido en el mail (D-095)", () => {
     const send = async (subject: string, text: string) => {
       const id = nextId();
       const raw = await buildMail({ from: "juan@remeras.test", to: "dtf@viavinilo.test", subject, text, messageId: id, attachments: [fakePdf(`v-${id.replace(/\W/g, "")}.pdf`)] });
-      const out = await ingestApart(deps(), dtf, raw);
+      const out = await ingestMail(deps(), dtf, raw);
       return (await prisma.jobOrder.findUniqueOrThrow({ where: { id: out.jobId! } })).variantId;
     };
     expect(await send("Remeras glitter", "58 x 100 cm")).toBe(gli.id);
@@ -1061,14 +970,13 @@ describe("indicación en otro mail (D-145)", () => {
     for (const n of [1, 2, 3]) await ingestMail(deps(), calandra, await fileMail(`GALLINATO ${n}.pdf`));
     const out = await ingestMail(deps(), calandra, await noteMail("HOLA TE PASO 3 ARCHIVOS GALLINATO PARA CALANDRA EN TELA JERSEY SET PREMIUM GRACIAS"));
     expect(out.result).toBe("SKIPPED_NO_FILES");
-    // D-191: los 3 mails, uno por archivo, son un solo pedido con los 3 archivos.
     const jobs = await jobsOf();
-    expect(jobs).toHaveLength(1);
-    const [j] = jobs;
-    expect((await prisma.jobFile.findMany({ where: { jobId: j!.id }, orderBy: { createdAt: "asc" } })).map((f) => f.filename)).toEqual(["GALLINATO 1.pdf", "GALLINATO 2.pdf", "GALLINATO 3.pdf"]);
-    expect((j!.requestedSpecs as { body: string }).body).toMatch(/Indicación en otro mail \(\d\d:\d\d\): HOLA TE PASO 3 ARCHIVOS GALLINATO/);
-    expect(j!.variant?.code).toBe("SET");
-    expect(j!.description).toContain("TELA JERSEY SET PREMIUM");
+    expect(jobs).toHaveLength(3);
+    for (const j of jobs) {
+      expect((j.requestedSpecs as { body: string }).body).toMatch(/Indicación en otro mail \(\d\d:\d\d\): HOLA TE PASO 3 ARCHIVOS GALLINATO/);
+      expect(j.variant?.code).toBe("SET");
+      expect(j.description).toContain("TELA JERSEY SET PREMIUM");
+    }
     // Ya está en los pedidos: no queda como "Pide asesor".
     expect((await conv()).needsHuman).toBe(false);
   });
@@ -1077,9 +985,8 @@ describe("indicación en otro mail (D-145)", () => {
     await ingestMail(deps(), calandra, await noteMail("Te paso los archivos para calandra en jersey set, medida 150 x 100 cm"));
     expect((await conv()).needsHuman).toBe(true);
     for (const n of [1, 2]) await ingestMail(deps(), calandra, await fileMail(`remera ${n}.pdf`));
-    // D-191: los dos archivos van al mismo pedido.
     const jobs = await jobsOf();
-    expect(jobs.map((j) => j.variant?.code)).toEqual(["SET"]);
+    expect(jobs.map((j) => j.variant?.code)).toEqual(["SET", "SET"]);
     expect((jobs[0]!.requestedSpecs as { measures: unknown[] }).measures.length).toBeGreaterThan(0);
     expect((await conv()).needsHuman).toBe(false);
   });

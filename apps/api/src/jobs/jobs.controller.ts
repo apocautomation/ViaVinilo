@@ -5,6 +5,7 @@ import { z } from "zod";
 import { BranchCanDeliver, BranchCanRead, CurrentUser, Roles, type AuthUser } from "../auth/decorators";
 import { ZodBody, ZodQuery } from "../common/zod";
 import { JobAdjustmentsService } from "./job-adjustments.service";
+import { JobGroupService } from "./job-group.service";
 import { AskFileService } from "./ask-file.service";
 import { JobSectorMoveService } from "./job-sector-move.service";
 import { JobsService, type BoardQuery, type TransitionBody } from "./jobs.service";
@@ -61,6 +62,7 @@ const removeSchema = z.object({ reason: z.string().trim().min(3, "Indicá por qu
 const measureSchema = z.object({ measure: z.string().trim().max(80).transform((v) => v || null) });
 const urgentSchema = z.object({ urgent: z.boolean() });
 const shippingSchema = z.object({ shipping: z.boolean() });
+const groupSchema = z.object({ into: z.string().min(1) });
 
 /** Cada cuánto se revisa si cambió el tablero. Cubre también las órdenes que crea el worker de mails. */
 const POLL_MS = Number(process.env.BOARD_POLL_MS ?? 2000);
@@ -72,6 +74,7 @@ export class JobsController {
     private readonly adjustments: JobAdjustmentsService,
     private readonly sectorMove: JobSectorMoveService,
     private readonly askFile: AskFileService,
+    private readonly grouping: JobGroupService,
   ) {}
 
   @Get()
@@ -165,6 +168,13 @@ export class JobsController {
   @Patch(":id/board")
   moveBoard(@Param("id") id: string, @ZodBody(sectorBodySchema) body: { sector: string }, @CurrentUser() user: AuthUser) {
     return this.sectorMove.moveBoard(user, id, body.sector);
+  }
+
+  /** D-194: junta este pedido con otro del mismo cliente, que es el que queda. */
+  @Post(":id/group")
+  @HttpCode(200)
+  group(@Param("id") id: string, @ZodBody(groupSchema) body: { into: string }, @CurrentUser() user: AuthUser) {
+    return this.grouping.group(user, id, body.into);
   }
 
   /** Elimina un pedido (D-088). Solo el dueño; no se borra de la base y queda auditado. */

@@ -17,24 +17,22 @@ export type CancelBlock = "DEPOSIT" | "PRINTING" | "DONE";
  *   tendría que estar atento a cambios después de cotizar. D-168: descargado o preparado, tampoco: el
  *   taller ya está armando el archivo. Para el cliente sigue "Archivo recibido".
  * - hide (D-190): "Borrar de mis pedidos" solo cuando ya se entregó.
- * - groupMail (D-191): otro mail del cliente para el mismo tablero se junta con este pedido. Solo mientras
- *   el taller no lo bajó; en "Archivo con error" no, ahí el archivo es el corregido (D-065).
  */
-const STAGES: Record<JobStatus, { cancel: "OPEN" | "CANCELLED" | CancelBlock; addFile: boolean; edit: boolean; hide: boolean; groupMail: boolean }> = {
-  PENDING_SIGNUP: { cancel: "OPEN", addFile: true, edit: true, hide: false, groupMail: true },
-  RECEIVED: { cancel: "OPEN", addFile: true, edit: true, hide: false, groupMail: true },
+const STAGES: Record<JobStatus, { cancel: "OPEN" | "CANCELLED" | CancelBlock; addFile: boolean; edit: boolean; hide: boolean }> = {
+  PENDING_SIGNUP: { cancel: "OPEN", addFile: true, edit: true, hide: false },
+  RECEIVED: { cancel: "OPEN", addFile: true, edit: true, hide: false },
   // D-171: el taller ya lo bajó; otro archivo es otro pedido.
-  DOWNLOADED: { cancel: "OPEN", addFile: false, edit: false, hide: false, groupMail: false },
-  PREPARED: { cancel: "OPEN", addFile: false, edit: false, hide: false, groupMail: false },
-  FILE_ERROR: { cancel: "OPEN", addFile: true, edit: false, hide: false, groupMail: false },
+  DOWNLOADED: { cancel: "OPEN", addFile: false, edit: false, hide: false },
+  PREPARED: { cancel: "OPEN", addFile: false, edit: false, hide: false },
+  FILE_ERROR: { cancel: "OPEN", addFile: true, edit: false, hide: false },
   // D-177: cotizado o con seña, tampoco: otro archivo es otro pedido.
-  QUOTED: { cancel: "OPEN", addFile: false, edit: false, hide: false, groupMail: false },
-  DEPOSIT_RECEIVED: { cancel: "DEPOSIT", addFile: false, edit: false, hide: false, groupMail: false },
-  PRINTED: { cancel: "PRINTING", addFile: false, edit: false, hide: false, groupMail: false },
-  CALENDERING: { cancel: "PRINTING", addFile: false, edit: false, hide: false, groupMail: false },
-  READY: { cancel: "DONE", addFile: false, edit: false, hide: false, groupMail: false },
-  DELIVERED: { cancel: "DONE", addFile: false, edit: false, hide: true, groupMail: false },
-  CANCELLED: { cancel: "CANCELLED", addFile: false, edit: false, hide: false, groupMail: false },
+  QUOTED: { cancel: "OPEN", addFile: false, edit: false, hide: false },
+  DEPOSIT_RECEIVED: { cancel: "DEPOSIT", addFile: false, edit: false, hide: false },
+  PRINTED: { cancel: "PRINTING", addFile: false, edit: false, hide: false },
+  CALENDERING: { cancel: "PRINTING", addFile: false, edit: false, hide: false },
+  READY: { cancel: "DONE", addFile: false, edit: false, hide: false },
+  DELIVERED: { cancel: "DONE", addFile: false, edit: false, hide: true },
+  CANCELLED: { cancel: "CANCELLED", addFile: false, edit: false, hide: false },
 };
 
 const STATUSES = Object.keys(STAGES) as JobStatus[];
@@ -50,9 +48,6 @@ export const CUSTOMER_EDITABLE = STATUSES.filter(isCustomerEditable);
 /** Estados en los que el cliente borra el pedido de su app (D-190). */
 export const isCustomerHideable = (status: JobStatus): boolean => STAGES[status].hide;
 export const CUSTOMER_HIDEABLE = STATUSES.filter(isCustomerHideable);
-
-/** Estados en los que otro mail del cliente se junta con el pedido (D-191). */
-export const MAIL_GROUPING_STATUSES: readonly JobStatus[] = STATUSES.filter((s) => STAGES[s].groupMail);
 
 /** Estados en los que todavía se le suma un archivo al pedido (D-094). */
 export const FILE_OPEN_STATUSES = STATUSES.filter((s) => STAGES[s].addFile);

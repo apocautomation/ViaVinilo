@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SECTOR_SEQUENCES, type JobStatus } from "./job-status";
-import { allowedTransitions, canChangeBoard, checkTransition, jobActions, previousStep, skipDepositTarget, transitionSchema } from "./transitions";
+import { allowedTransitions, canChangeBoard, canGroup, checkTransition, jobActions, previousStep, skipDepositTarget, transitionSchema } from "./transitions";
 
 const dtf = DEFAULT_SECTOR_SEQUENCES.DTF;
 const subli = DEFAULT_SECTOR_SEQUENCES.SUBLIMACION;
@@ -133,7 +133,17 @@ describe("la sucursal entrega (D-164)", () => {
     expect(branch(dtf, "DELIVERED")).toEqual({ next: null, previous: "READY" });
   });
 
-  it.each(["RECEIVED", "QUOTED", "FILE_ERROR", "PENDING_SIGNUP", "CANCELLED"] as const)("D-164: en %s no tiene botones: es del taller", (status) => {
+  it("D-194: la sucursal cotiza desde «Archivo preparado» y puede volver la cotización", () => {
+    expect(branch(dtf, "PREPARED")).toEqual({ next: "QUOTED", previous: null });
+    expect(branch(dtf, "QUOTED")).toEqual({ next: null, previous: "PREPARED" });
+  });
+
+  it("D-194: en un tablero sin preparación cotiza desde «Archivo recibido»", () => {
+    const gran = DEFAULT_SECTOR_SEQUENCES.GRAN_FORMATO;
+    expect(branch(gran, "RECEIVED")).toEqual({ next: "QUOTED", previous: null });
+  });
+
+  it.each(["RECEIVED", "DOWNLOADED", "FILE_ERROR", "PENDING_SIGNUP", "CANCELLED"] as const)("D-164: en %s no tiene botones: es del taller", (status) => {
     expect(jobActions({ sequence: dtf, status, depositRequired: false, depositPaid: false }, "branch")).toEqual({ next: null, other: [], previous: null, skipDepositTo: null });
   });
 
@@ -152,6 +162,19 @@ describe("la sucursal entrega (D-164)", () => {
   it("D-164: el taller ve lo de siempre", () => {
     const ctx = { sequence: dtf, status: "QUOTED" as const, depositRequired: true, depositPaid: false };
     expect(jobActions(ctx, "staff")).toEqual({ ...allowedTransitions(ctx), previous: previousStep(ctx), skipDepositTo: skipDepositTarget(ctx) });
+  });
+});
+
+describe("D-194: juntar pedidos a mano", () => {
+  it("D-194: se juntan pedidos por mail, sin urgencia, hasta «Archivo preparado»; la sucursal no", () => {
+    const job = (over: Partial<{ source: string; urgent: boolean; status: JobStatus }> = {}) => ({ source: "EMAIL", urgent: false, status: "PREPARED" as JobStatus, ...over });
+    expect(canGroup(job(), "staff")).toBe(true);
+    expect(canGroup(job({ status: "PENDING_SIGNUP" }), "staff")).toBe(true);
+    expect(canGroup(job({ status: "QUOTED" }), "staff")).toBe(false);
+    expect(canGroup(job({ status: "FILE_ERROR" }), "staff")).toBe(false);
+    expect(canGroup(job({ urgent: true }), "staff")).toBe(false);
+    expect(canGroup(job({ source: "COUNTER" }), "staff")).toBe(false);
+    expect(canGroup(job(), "branch")).toBe(false);
   });
 });
 

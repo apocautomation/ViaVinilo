@@ -1,6 +1,6 @@
 import { parseAmount } from "./format";
 import { z } from "zod";
-import { isIntake, jobStatusSchema, type JobStatus } from "./job-status";
+import { BEFORE_QUOTE_STATUSES, GROUPABLE_STATUSES, isIntake, jobStatusSchema, type JobStatus } from "./job-status";
 
 /**
  * Reglas de cambio de estado de una orden (actualización §2.4, D-013, R-JOB-2, R-JOB-3).
@@ -82,22 +82,25 @@ export function skipDepositTarget(ctx: TransitionContext): JobStatus | null {
  * D-164: lo que mueve la sucursal, cuando el taller ya terminó: de "Impreso" a "listo para retirar" y de
  * ahí a "Entregado". Los pares se buscan en la secuencia de cada tablero: en Sublimación no hay "Impreso"
  * (D-152), así que ahí "listo para retirar" lo marca el taller; en Calandrado lo marca quien calandra.
+ * D-194: también cotiza, desde el paso que va antes de "Cotizado" en cada tablero ("Archivo preparado" en
+ * DTF, "Archivo recibido" donde no hay preparación).
  */
 const BRANCH_MOVES: ReadonlyArray<readonly [JobStatus, JobStatus]> = [
+  ...BEFORE_QUOTE_STATUSES.map((s) => [s, "QUOTED"] as const),
   ["PRINTED", "READY"],
   ["READY", "DELIVERED"],
 ];
 
 const isBranchMove = (from: JobStatus, to: JobStatus) => BRANCH_MOVES.some(([f, t]) => f === from && t === to);
 
-export const BRANCH_MOVE_ONLY = "La sucursal solo marca los pedidos impresos como listos para retirar y los entrega";
+export const BRANCH_MOVE_ONLY = "La sucursal solo cotiza, marca los pedidos impresos como listos para retirar y los entrega";
 
-/** Quién mueve el pedido: el personal del taller y atención, o la sucursal (D-133, D-164). */
+/** Quién mueve el pedido: el personal del taller y atención, o la sucursal (D-133, D-164, D-194). */
 export type JobActor = "staff" | "branch";
 
 /**
  * Los botones de un pedido para quien lo mira: avanzar, otras salidas, volver un paso y saltear la seña.
- * La API valida con esto mismo, así el tablero y el servidor no se separan. La sucursal solo tiene sus pasos (D-164).
+ * La API valida con esto mismo, así el tablero y el servidor no se separan. La sucursal solo tiene sus pasos (D-164, D-194).
  */
 export function jobActions(ctx: TransitionContext & { depositPaid: boolean }, actor: JobActor) {
   const { next, other } = allowedTransitions(ctx);
@@ -117,6 +120,14 @@ export function jobActions(ctx: TransitionContext & { depositPaid: boolean }, ac
  * también son antes de cotizar.
  */
 export const canChangeBoard = (status: JobStatus, actor: JobActor) => actor === "staff" && isIntake(status);
+
+/**
+ * D-194: un pedido por mail, sin urgencia (sumarle metros pasaría por encima del cupo, D-151) y sin cotizar
+ * se junta a mano con otro del cliente. Lo hace el taller o atención; la sucursal no. La API arma la
+ * búsqueda de los otros pedidos con estas mismas condiciones (`groupTargetsWhere`).
+ */
+export const canGroup = (job: { source: string; urgent: boolean; status: JobStatus }, actor: JobActor) =>
+  actor === "staff" && job.source === "EMAIL" && !job.urgent && GROUPABLE_STATUSES.includes(job.status);
 
 export type TransitionCheck =
   | { ok: true; skipsDeposit: boolean }

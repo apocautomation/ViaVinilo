@@ -212,6 +212,18 @@ describe("links: resolver y abrir la descarga (D-072, D-076)", () => {
 });
 
 describe("links: el archivo queda en el pedido (D-072, D-076)", () => {
+  it("D-194: si lo juntan con otro pedido mientras se baja, el archivo va al que quedó", async () => {
+    const joined = await job([DRIVE], { sourceMessageId: "<juntado@cliente.test>" });
+    const kept = await job([], { requestedSpecs: { groupedMailIds: ["<juntado@cliente.test>"] } });
+    const open = async (): Promise<OpenResult> => {
+      await prisma.jobOrder.update({ where: { id: joined.id }, data: { deletedAt: new Date() } });
+      return opened(png(10, 10));
+    };
+    expect(await processLinkDownloads(prisma, storage, clientWith(open), NO_MIN)).toEqual({ jobs: 1, files: 1, failed: 0 });
+    expect(await prisma.jobFile.count({ where: { jobId: kept.id } })).toBe(1);
+    expect(await prisma.jobFile.count({ where: { jobId: joined.id } })).toBe(0);
+  });
+
   it("D-072: el archivo del link queda guardado en el pedido y pasa por el control automático", async () => {
     const j = await job([DRIVE]);
     expect(await processLinkDownloads(prisma, storage, clientWith(async () => opened(png(6850, 11811))), NO_MIN)).toEqual({ jobs: 1, files: 1, failed: 0 });
