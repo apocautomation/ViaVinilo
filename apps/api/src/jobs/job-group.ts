@@ -1,5 +1,6 @@
 import { Prisma, type JobSource } from "@prisma/client";
 import { formatJobNumber, GROUPABLE_STATUSES, ownText, type JobStatus } from "@viavinilo/contracts";
+import { listOf, mailSubject, specsObject, textOf } from "../common/mail-specs";
 
 /** Lo que se guarda del texto de todos los mails juntos en el pedido. */
 const GROUPED_BODY_CHARS = 8000;
@@ -26,12 +27,6 @@ export const groupTargetsWhere = (job: GroupableJob): Prisma.JobOrderWhereInput 
   status: { in: [...GROUPABLE_STATUSES] },
   deletedAt: null,
 });
-
-const specsObject = (value: Prisma.JsonValue): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
-const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-const textOf = (value: unknown) => (typeof value === "string" ? value : "");
-
-export const mailSubject = (specs: Prisma.JsonValue) => textOf(specsObject(specs).subject) || null;
 
 /**
  * D-194: lo que pidió el cliente en los dos mails, en el pedido que queda. El texto del otro mail va debajo

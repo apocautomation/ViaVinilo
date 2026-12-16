@@ -2304,6 +2304,24 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Por qué antes de cotizar**: lo dijo Ezequiel en D-191, «después que se cotiza no entra más nada en ese pedido». Se permite también en «Descargado» y «Preparado» porque el taller recién sabe qué tela es al abrir el archivo, y al bajarlo el pedido ya pasa a «Descargado» (D-168).
 - **Impacto**: `POST /jobs/:id/group` con `{ into }`; `GET /jobs/:id` devuelve `groupTargets`. Sin migración. Los pedidos que ya se habían juntado solos con D-191 quedan como están.
 
+### D-195 · 16/12/2026 · Via Vinilo (WhatsApp) + Ezequiel · unir altas con el cliente real y boletines que no cancelan
+- **Pedido**: dos clientas dijeron que sus mails «no entran» (con WeTransfer). Sí entraban, pero a altas pendientes nuevas («Nory C.», un mail suelto) y no a su ficha: de los 1.796 clientes activos, 1.416 no tienen mail cargado, así que el primer mail de cada uno arma un alta (D-054). Hoy hay 742 altas pendientes con más de 1.000 pedidos abiertos. Ezequiel: «ideal que el ERP las matchee por nombre o DNI o nombre de empresa, sea en el mail por el dominio o por cuerpo de mail». También pidió arreglar los boletines que se tomaban como pedido de cancelación.
+- **Buscar el cliente real**: para cada alta pendiente se compara la ficha y el texto de sus últimos 10 mails con los clientes activos. Cuenta, de más a menos fuerte:
+  - DNI o CUIT (en la ficha, o escrito en el mail con «DNI»/«documento» o como CUIT).
+  - Teléfono (de la ficha o escrito en el mail, llevado al mismo formato que la ficha).
+  - Mail de la misma empresa (mismo dominio; no cuentan Gmail, Hotmail, Outlook, Yahoo y parecidos).
+  - Mismo nombre y apellido.
+  - Nombre de la empresa del cliente escrito en el mail.
+  - «Soy el cliente N.º …» en el mail o «Dice ser el cliente N.º …» en la nota.
+  - Nombre parecido (una letra de diferencia, «Nory» / «Nora»).
+  - Nombre y apellido del cliente juntos en el mail (en cualquier orden, con hasta dos palabras en el medio). No cuentan nombres hechos solo de palabras del rubro («Sucursal San Juan»).
+  - Queda «Casi seguro» con DNI, CUIT o teléfono, o con dos señales juntas (por ejemplo, mail de la empresa y mismo nombre). Si coincide una sola de las otras, «Revisar».
+- **Unir**: en la ficha del alta («¿Ya es cliente?») y en la pantalla nueva **Clientes → Altas para unir**, con el botón «Unir con N.º …» y una confirmación. Pasa todo a la ficha del cliente: pedidos, mails (si no tenía, el primero queda como principal), teléfonos y la conversación (si los dos tenían, los mensajes se juntan en la del cliente). Si al cliente le faltaba DNI, CUIT, empresa, razón social, condición de IVA o domicilio, toma los del alta; lo que ya tenía no se pisa. Las notas del alta pasan a la ficha del cliente. El alta se elimina como en D-142 (queda en la auditoría `merge`) y sus links de activación se borran. Lo hace atención o el dueño: es la única forma en que atención da de baja una ficha, y solo un alta pendiente. Se compara solo contra clientes activos (no contra otras altas ni bloqueados).
+- **Por qué no se une solo**: sumar un mail a una ficha le da acceso a la app de ese cliente (D-049) con solo pedir el link. Si el sistema lo hiciera solo con un nombre parecido, alguien podría escribir haciéndose pasar por otro cliente y entrar a su cuenta. Por eso propone y una persona confirma, y la confirmación avisa con qué mail se va a poder entrar a la app. Un DNI o un número de cliente escritos en el mail los pone quien escribe: «Casi seguro» quiere decir que coinciden, no que estén verificados.
+- **Prueba con los datos de producción** (solo lectura, 16/12): de 742 altas, 121 tienen un cliente «Casi seguro» (todas por teléfono) y 180 uno para revisar. Las dos clientas del pedido aparecen: «Nory C.» con el N.º 1106 y el mail suelto con el N.º 1536.
+- **Boletines**: un mail que trae `List-Unsubscribe` u otro encabezado de lista (boletines, publicidades) ya no se toma como pedido de cancelación. Un cliente que escribe desde una lista de Google Groups también trae ese encabezado: si pide cancelar así, no se marca. En cualquier mail, las líneas que hablan de la suscripción («cancelá tu suscripción», «darte de baja de esta lista») tampoco cuentan.
+- **Impacto**: `GET /customers/pending-matches`, `GET /customers/:id/matches` (ahora con motivos) y `POST /customers/:id/merge` con `{ into }`. Sin migración.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

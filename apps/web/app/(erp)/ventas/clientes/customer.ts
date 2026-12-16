@@ -4,8 +4,8 @@ import type { Tone } from "../../ui";
 
 export const STATUS_TONE: Record<CustomerStatus, Tone> = { ACTIVE: "ok", PENDING: "warn", BLOCKED: "bad" };
 
-export const fullName = (c: Pick<CustomerDetail, "firstName" | "lastName">) =>
-  [c.firstName, c.lastName].filter(Boolean).join(" ") || "Sin nombre";
+export const fullName = (c: Pick<CustomerDetail, "firstName" | "lastName">, fallback?: string | null) =>
+  [c.firstName, c.lastName].filter(Boolean).join(" ") || fallback || "Sin nombre";
 
 /** 30500010912 → 30-50001091-2 */
 export const formatCuit = (cuit: string) => maskCuit(cuit);

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Prisma, type MailIngestResult, type PrismaClient, type Sector } from "@prisma/client";
 import type { FileStorage } from "../storage";
-import { customerSearchText, detectPickupBranch, detectSubService, detectVariant, SECTOR_SHARED_INBOX, isResetCommand, RESET_REPLY, URGENT_SERVICE_LABEL } from "@viavinilo/contracts";
+import { claimedNumberNote, customerSearchText, detectPickupBranch, detectSubService, detectVariant, SECTOR_SHARED_INBOX, isResetCommand, RESET_REPLY, URGENT_SERVICE_LABEL } from "@viavinilo/contracts";
 import { extractContact } from "./contact";
 import { addInstructionToJob, addInstructionToRecentJobs, instructionBefore } from "./follow-up";
 import { recordInboundMail } from "./conversation";
@@ -146,7 +146,7 @@ async function decide(
   // D-111: si el cliente pide cancelar un pedido, el hilo queda marcado para que lo vea una persona (como
   // cuando el bot deriva). Si además trae un archivo, el pedido se crea igual: muchas veces es "cancelen el
   // anterior, va este" y no se puede perder. Sin archivo, no crea nada.
-  const cancel = asksToCancel(mail);
+  const cancel = !mail.isBulk && asksToCancel(mail);
   const flagCancel = async (conversationId: string | null) => {
     if (cancel && conversationId) {
       await prisma.conversation.update({ where: { id: conversationId }, data: { needsHuman: true, needsHumanReason: CANCEL_REASON } });
@@ -403,7 +403,7 @@ export function forwardedSender(text: string, own: Set<string>): { email: string
 function signupNotes(fromName: string | null, c: ReturnType<typeof extractContact>): string | null {
   const lines = [
     fromName ? `Nombre en el mail: ${fromName}` : null,
-    c.claimedCustomerNumber ? `Dice ser el cliente N.º ${c.claimedCustomerNumber}` : null,
+    c.claimedCustomerNumber ? claimedNumberNote(c.claimedCustomerNumber) : null,
     c.pickup ? `Retira en: ${c.pickup}` : null,
   ].filter(Boolean);
   return lines.length ? lines.join("\n") : null;

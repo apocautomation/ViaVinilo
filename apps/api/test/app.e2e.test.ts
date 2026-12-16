@@ -363,6 +363,115 @@ describe("clientes", () => {
   });
 });
 
+describe("unir un alta pendiente con el cliente que ya existía (D-195)", () => {
+  let sectorId = "";
+  beforeAll(async () => {
+    sectorId = (await prisma.sector.create({ data: { code: "UNIR", name: "Tablero de prueba D-195" } })).id;
+  });
+
+  /** Cliente importado sin mail y el alta que armó su primer mail, con un pedido y su conversación. */
+  async function duplicate(n: number) {
+    const real = await prisma.customer.create({
+      data: {
+        status: "ACTIVE",
+        firstName: "Carla",
+        lastName: `Ruiz ${n}`,
+        searchText: `carla ruiz ${n}`,
+        dni: `3111122${n}`,
+        phones: { create: { phone: `+54938750000${n}${n}`, isPrimary: true } },
+        conversation: { create: { staffUnread: 1, lastMessagePreview: "Hola" } },
+      },
+    });
+    const pending = await prisma.customer.create({
+      data: {
+        status: "PENDING",
+        internalNotes: "Alta creada por mail",
+        emails: { create: { email: `carlita${n}@correo.test`, isPrimary: true } },
+        jobs: {
+          create: {
+            sectorId,
+            source: "EMAIL",
+            status: "RECEIVED",
+            description: "Lona",
+            requestedSpecs: { subject: "Lona 2x1", body: `Carla Ruiz ${n}\nDNI: 31.111.22${n}` },
+          },
+        },
+        conversation: {
+          create: {
+            staffUnread: 2,
+            needsHuman: true,
+            needsHumanReason: "Pide por mail cancelar un pedido",
+            lastMessagePreview: "Va la lona",
+            messages: { create: { direction: "IN", channel: "MAIL", body: "Va la lona" } },
+          },
+        },
+      },
+    });
+    return { real, pending };
+  }
+
+  it("D-195: encuentra al cliente por el DNI que escribió en el mail y lo lista para unir", async () => {
+    const { real, pending } = await duplicate(1);
+    const res = await api("attention").get(`/customers/${pending.id}/matches`);
+    expect(res.status).toBe(200);
+    expect(res.body[0]).toMatchObject({ id: real.id, reasons: ["DNI", "NAME_IN_MAIL"], sure: true });
+    const list = await api("attention").get("/customers/pending-matches");
+    expect(list.body.find((m: { pending: { id: string } }) => m.pending.id === pending.id)).toMatchObject({
+      pending: { customerNumber: pending.customerNumber, firstName: null, email: "carlita1@correo.test", openJobs: 1 },
+      match: { id: real.id, sure: true },
+    });
+  });
+
+  it("D-195: unir pasa pedidos, mail y conversación a la ficha real y da de baja el alta", async () => {
+    const { real, pending } = await duplicate(2);
+    const res = await api("attention").post(`/customers/${pending.id}/merge`, { into: real.id });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: real.id, jobs: 1, emails: ["carlita2@correo.test"] });
+
+    const after = await prisma.customer.findUniqueOrThrow({
+      where: { id: real.id },
+      include: { emails: true, jobs: true, conversation: { include: { messages: true } } },
+    });
+    expect(after.emails).toMatchObject([{ email: "carlita2@correo.test", isPrimary: true }]);
+    expect(after.jobs).toHaveLength(1);
+    expect(after.conversation).toMatchObject({
+      staffUnread: 3,
+      needsHuman: true,
+      lastMessagePreview: "Va la lona",
+    });
+    expect(after.conversation?.messages.map((m) => m.body)).toEqual(["Va la lona"]);
+    expect(after.internalNotes).toBe(`Se unió el alta N.º ${pending.customerNumber} (carlita2@correo.test).\nAlta creada por mail`);
+    expect(await prisma.conversation.count({ where: { customerId: pending.id } })).toBe(0);
+    expect((await api("attention").get(`/customers/${pending.id}`)).status).toBe(404);
+    expect(
+      await prisma.auditLog.count({ where: { entityId: { in: [real.id, pending.id] }, action: "merge" } }),
+    ).toBe(2);
+  });
+
+  it("D-195: solo se une un alta pendiente, con otra ficha, que no esté bloqueada; producción no puede", async () => {
+    const { real, pending } = await duplicate(3);
+    const blocked = await prisma.customer.create({
+      data: { status: "BLOCKED", firstName: "Bloq", lastName: "Ueado" },
+    });
+    expect((await api("production").post(`/customers/${pending.id}/merge`, { into: real.id })).status).toBe(
+      403,
+    );
+    expect((await api("attention").post(`/customers/${pending.id}/merge`, { into: pending.id })).status).toBe(
+      400,
+    );
+    expect((await api("attention").post(`/customers/${pending.id}/merge`, {})).status).toBe(400);
+    expect((await api("attention").post(`/customers/${real.id}/merge`, { into: pending.id })).status).toBe(
+      422,
+    );
+    expect((await api("attention").post(`/customers/${pending.id}/merge`, { into: blocked.id })).status).toBe(
+      422,
+    );
+    expect(
+      (await api("attention").post(`/customers/${pending.id}/merge`, { into: "no-existe" })).status,
+    ).toBe(404);
+  });
+});
+
 describe("tableros creados desde el ERP (D-064)", () => {
   it("D-064: el dueño crea un tablero con sus pasos y su casilla; atención no puede", async () => {
     expect((await api("attention").post("/sectors", { name: "TPU / Embroidery" })).status).toBe(403);

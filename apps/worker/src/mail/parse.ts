@@ -23,6 +23,8 @@ export interface ParsedMail {
   sentAt: Date | null;
   text: string;
   isAutoReply: boolean;
+  /** D-195: boletín o lista de correo (trae List-Unsubscribe o List-Id). Nunca pide cancelar un pedido. */
+  isBulk: boolean;
   files: MailFile[];
   links: string[];
   measures: DeclaredMeasure[];
@@ -130,6 +132,8 @@ export async function parseMail(raw: Buffer): Promise<ParsedMail> {
     isAutoReply:
       !relayed?.address && (detectAutoReply(mail.headers, fromEmail) ||
       isBounce(mail.subject, fromEmail, mail.attachments.some((a) => /^message\/(delivery-status|disposition-notification)/i.test(a.contentType)))),
+    // mailparser junta List-Unsubscribe, List-Id y los demás List-* en "list".
+    isBulk: mail.headers.has("list"),
     files,
     links: extractTransferLinks(text, typeof mail.html === "string" ? mail.html : undefined),
     measures: extractMeasures(`${mail.subject ?? ""}\n${text}`),

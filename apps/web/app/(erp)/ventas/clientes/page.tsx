@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { CheckCircle2, Plus, Send } from "lucide-react";
+import { CheckCircle2, Merge, Plus, Send } from "lucide-react";
 import { CUSTOMER_STATUS_LABELS, formatPhone, TAX_CONDITION_LABELS, type CustomerGap, type CustomerListPage, type CustomerStatus } from "@viavinilo/contracts";
 import { useApiQuery, useDebounced } from "../../hooks";
 import { Badge, PageHead, SearchBox, TableFoot, TableMessage } from "../../ui";
@@ -56,11 +56,15 @@ export default function CustomersPage() {
             Los clientes no se dan de alta solos: escriben por WhatsApp y un asesor los carga acá. Con
             <b> Invitar a la app</b> les llega un mail con un link para crear su contraseña; después entran con su email
             o su celular. A los que les falta el email no les llega: cargáselo y volvé a invitar. Las <b>altas pendientes</b> son
-            remitentes de mails que todavía no son clientes: completá la ficha y aprobala para liberar sus trabajos.
+            remitentes de mails que todavía no son clientes: completá la ficha y aprobala para liberar sus trabajos. Si ya era
+            cliente con otro mail, unila desde <b>Altas para unir</b>.
           </>
         }
         actions={
           <>
+            <Link href="/ventas/clientes/unir" className="btn btn-ghost">
+              <Merge size={16} aria-hidden /> Altas para unir
+            </Link>
             <button className="btn btn-ghost" onClick={() => setInviting(true)}>
               <Send size={16} /> Invitar a la app
             </button>

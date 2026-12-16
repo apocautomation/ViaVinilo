@@ -6,11 +6,15 @@ import {
   createCustomerSchema,
   inviteCustomersSchema,
   listCustomersSchema,
+  mergeCustomerSchema,
+  type MergeCustomerInput,
   setAppPasswordSchema,
   updateCustomerSchema,
 } from "@viavinilo/contracts";
 import { CurrentUser, Roles, type AuthUser } from "../auth/decorators";
 import { ZodBody, ZodQuery } from "../common/zod";
+import { CustomerMatchService } from "./customer-match.service";
+import { CustomerMergeService } from "./customer-merge.service";
 import { CustomersService } from "./customers.service";
 
 /**
@@ -19,7 +23,11 @@ import { CustomersService } from "./customers.service";
  */
 @Controller("customers")
 export class CustomersController {
-  constructor(private readonly customers: CustomersService) {}
+  constructor(
+    private readonly customers: CustomersService,
+    private readonly matching: CustomerMatchService,
+    private readonly merging: CustomerMergeService,
+  ) {}
 
   @Get()
   list(@ZodQuery(listCustomersSchema) query: Parameters<CustomersService["list"]>[0]) {
@@ -35,6 +43,13 @@ export class CustomersController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.customers.invite(body, user.id);
+  }
+
+  /** D-195: altas pendientes que casi seguro son un cliente que ya existe, para unirlas. Va antes de ":id". */
+  @Get("pending-matches")
+  @Roles("ATTENTION")
+  pendingMatches() {
+    return this.matching.pendingMatches();
   }
 
   @Get(":id")
@@ -80,11 +95,23 @@ export class CustomersController {
     return this.customers.reject(id, body.reason, user.id);
   }
 
-  /** D-054: posibles duplicados de un alta pendiente (mismo teléfono, nombre o N.º de cliente). */
+  /** D-054, D-195: clientes que pueden ser el alta pendiente (DNI, teléfono, N.º, nombre, empresa o dominio). */
   @Get(":id/matches")
   @Roles("ATTENTION")
   matches(@Param("id") id: string) {
-    return this.customers.matches(id);
+    return this.matching.matches(id);
+  }
+
+  /** D-195: une el alta pendiente con el cliente que ya existía; todo pasa a esa ficha. */
+  @Post(":id/merge")
+  @HttpCode(200)
+  @Roles("ATTENTION")
+  merge(
+    @Param("id") id: string,
+    @ZodBody(mergeCustomerSchema) body: MergeCustomerInput,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.merging.merge(id, body.into, user.id);
   }
 
   @Post(":id/block")

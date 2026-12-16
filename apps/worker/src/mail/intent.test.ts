@@ -55,6 +55,17 @@ describe("intención del mail (D-111)", () => {
     expect(asksToCancel({ subject: "Re: hola", text: "Va de nuevo\n\n> cancelar el anterior" })).toBe(false);
   });
 
+  it("D-195: el pie de un boletín («cancelá tu suscripción», «darte de baja») no es pedir cancelar", () => {
+    const footer =
+      "Patrones geométricos nuevos esta semana.\n\nSi no querés recibir más estos correos, cancelá tu suscripción acá.\nPara darte de baja de esta lista, hacé clic.";
+    expect(asksToCancel({ subject: "Patrones Geométricos", text: footer })).toBe(false);
+    expect(asksToCancel({ subject: "Newsletter", text: "Unsubscribe | Cancelar suscripción" })).toBe(false);
+    // Si además pide cancelar un pedido en otra línea, cuenta.
+    expect(
+      asksToCancel({ subject: "pedido", text: "Cancelen el pedido de ayer.\nCancelar suscripción" }),
+    ).toBe(true);
+  });
+
   it("D-111: en una respuesta va primero lo que escribió el cliente; en un reenvío, el asunto sin el prefijo", () => {
     expect(jobDescription("Re: PEDIDO CANCELADO", quoted)).toBe("Te lo vuelvo a enviar. (en respuesta a «PEDIDO CANCELADO»)");
     expect(jobDescription("RE: Remeras 58 x 100", "> solo cita")).toBe("Remeras 58 x 100");
