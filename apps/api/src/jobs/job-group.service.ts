@@ -4,7 +4,8 @@ import { canGroup, formatJobNumber, isBranchUser, type GroupTarget, type JobActo
 import { AuditService } from "../audit/audit.service";
 import type { AuthUser } from "../auth/decorators";
 import { PrismaService } from "../prisma/prisma.service";
-import { groupNote, groupTargetsWhere, mailSubject, mergedLinks, mergedSpecs, type GroupableJob } from "./job-group";
+import { mailSubject } from "../common/mail-specs";
+import { groupNote, groupTargetsWhere, mergedLinks, mergedSpecs, type GroupableJob } from "./job-group";
 import { SectorAccess } from "./sector-access";
 
 const JOB_TO_GROUP = {

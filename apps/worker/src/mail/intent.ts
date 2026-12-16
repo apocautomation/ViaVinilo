@@ -16,8 +16,15 @@ export const isReplySubject = (subject: string | null | undefined) => !!subject 
 const CANCEL = /\b(cancel(ar|en|enlo|enla|enlos|alo|ala|ame|amos|á|a)|anul(ar|en|enlo|alo|á|a)|dar de baja|elimin(ar|en|enlo|alo|á|a)\s+(el|ese|este|mi|los|esos|estos|mis)\s+pedidos?)\b/i;
 const PAYMENT = /\bcancel\w*\s+(el|la|lo)?\s*(saldo|deuda|total|resto|monto|importe|pago|factura|cuenta)\b/i;
 
+/** D-195: el pie de un boletín ("cancelá tu suscripción", "darte de baja de esta lista") no pide cancelar un pedido. */
+const SUBSCRIPTION =
+  /suscrip|subscri|newsletter|bolet[ií]n|de esta lista|recibir (m[aá]s )?(estos|nuestros) (correos|mails|e-?mails)/i;
+
 export function asksToCancel(mail: { subject: string | null; text: string }): boolean {
-  const words = `${isReplySubject(mail.subject) ? "" : (mail.subject ?? "")}\n${ownText(mail.text)}`;
+  const lines = `${isReplySubject(mail.subject) ? "" : (mail.subject ?? "")}\n${ownText(mail.text)}`.split(
+    "\n",
+  );
+  const words = lines.filter((line) => !SUBSCRIPTION.test(line)).join("\n");
   return CANCEL.test(words) && !PAYMENT.test(words);
 }
 

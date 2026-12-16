@@ -3206,3 +3206,67 @@ table.data tfoot td {
   color: var(--color-text-muted);
   text-wrap: pretty;
 }
+
+/* D-195: unir un alta pendiente con el cliente que ya existía. */
+.match-list {
+  display: grid;
+  gap: 8px;
+}
+.match-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.match-why {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+}
+.cell-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+.merge-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  font-size: 12.5px;
+  white-space: normal;
+}
+/* En el celular cada alta es un bloque: el botón Unir queda a la vista sin correr la tabla. */
+@media (max-width: 640px) {
+  table.data.merge-table,
+  table.data.merge-table tbody {
+    display: block;
+    min-width: 0;
+  }
+  table.data.merge-table thead {
+    display: none;
+  }
+  table.data.merge-table tr {
+    display: grid;
+    gap: 6px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  table.data.merge-table tr:last-child {
+    border-bottom: 0;
+  }
+  table.data.merge-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  table.data.merge-table td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--color-text-secondary);
+    font-size: 12.5px;
+  }
+}

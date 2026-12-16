@@ -4,24 +4,21 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, ChevronLeft, Plus, X } from "lucide-react";
-import { CUSTOMER_STATUS_LABELS, formatPhone, type CustomerDetail } from "@viavinilo/contracts";
+import {
+  CUSTOMER_STATUS_LABELS,
+  formatPhone,
+  type CustomerDetail,
+  type CustomerMatch,
+} from "@viavinilo/contracts";
 import { api } from "../../../lib/api";
 import { errorText, useIsOwner } from "../../hooks";
 import { Badge, Loading, PageHead } from "../../ui";
 import { fullName, STATUS_TONE } from "./customer";
 import { CustomerForm, generateAppPassword, initialValues, toPayload } from "./customer-form";
+import { MatchWhy, MergeButton } from "./merge-button";
 
 /** Respuesta de las acciones de la ficha. Aprobar dice además si se mandó la clave temporal (D-137). */
 type ActionResult = CustomerDetail & { temporaryPasswordSent?: boolean };
-
-interface Match {
-  id: string;
-  customerNumber: number;
-  firstName: string | null;
-  lastName: string | null;
-  businessName: string | null;
-  status: CustomerDetail["status"];
-}
 
 /** Campo + botón "Agregar". Enter agrega sin mandar el formulario de la ficha. */
 function AddRow({
@@ -308,7 +305,7 @@ export function CustomerRecord({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState(isNew ? "Cliente dado de alta. Pasale por WhatsApp su email y la contraseña de la app." : "");
   const [blocking, setBlocking] = useState<false | "block" | "reject">(false);
-  const [matches, setMatches] = useState<Match[]>([]);
+  const [matches, setMatches] = useState<CustomerMatch[]>([]);
   const [settingPassword, setSettingPassword] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const isOwner = useIsOwner();
@@ -325,7 +322,7 @@ export function CustomerRecord({
 
   useEffect(() => {
     if (customer?.status !== "PENDING") return setMatches([]);
-    api<Match[]>(`/customers/${customer.id}/matches`).then(setMatches).catch(() => setMatches([]));
+    api<CustomerMatch[]>(`/customers/${customer.id}/matches`).then(setMatches).catch(() => setMatches([]));
   }, [customer?.id, customer?.status]);
 
   /** `done`: el aviso, o cómo armarlo con la respuesta (D-137: si se mandó la clave temporal). */
@@ -444,19 +441,23 @@ export function CustomerRecord({
               <p>
                 <b>¿Ya es cliente?</b> Hay {matches.length === 1 ? "un cliente parecido" : `${matches.length} clientes parecidos`}:
               </p>
-              <ul>
+              <ul className="match-list">
                 {matches.map((m) => (
                   <li key={m.id}>
-                    <Link href={`/ventas/clientes/${m.id}`}>
-                      N.º {m.customerNumber} · {[m.firstName, m.lastName].filter(Boolean).join(" ") || m.businessName || "Sin nombre"}
-                    </Link>{" "}
-                    <span className="muted">({CUSTOMER_STATUS_LABELS[m.status]})</span>
+                    <div>
+                      <Link href={`/ventas/clientes/${m.id}`}>
+                        N.º {m.customerNumber} · {fullName(m, m.businessName)}
+                      </Link>{" "}
+                      <span className="muted">({CUSTOMER_STATUS_LABELS[m.status]})</span>
+                      <MatchWhy match={m} />
+                    </div>
+                    <MergeButton pendingId={customer.id} into={m.id} intoNumber={m.customerNumber} email={customer.emails[0]?.email ?? null} onDone={(r) => router.push(`/ventas/clientes/${r.id}`)} />
                   </li>
                 ))}
               </ul>
               <p className="muted">
-                Si es el mismo, sumale este email a esa ficha y eliminá esta alta (lo hace el dueño). No la rechaces: rechazar
-                bloquea el email y sus próximos mails no crearían pedidos.
+                Si es el mismo, unilas: sus pedidos, sus mails y el chat pasan a esa ficha, y los próximos mails entran a su
+                nombre. No la rechaces: rechazar bloquea el email y sus próximos mails no crearían pedidos.
               </p>
             </>
           )}

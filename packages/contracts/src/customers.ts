@@ -258,3 +258,74 @@ export const needsSenderIdentity = (c: {
   businessName: string | null;
   noBusinessName: boolean;
 }): boolean => !c.firstName?.trim() || !c.lastName?.trim() || (!c.businessName && !c.noBusinessName);
+
+/**
+ * D-195: por qué el sistema cree que un alta pendiente es un cliente que ya existe. Casi todos los
+ * clientes importados no tienen mail: cuando escriben desde uno, el mail arma un alta nueva.
+ */
+export const MATCH_REASONS = [
+  "DNI",
+  "PHONE",
+  "DOMAIN",
+  "NAME",
+  "COMPANY",
+  "NUMBER",
+  "SIMILAR_NAME",
+  "NAME_IN_MAIL",
+] as const;
+export type MatchReason = (typeof MATCH_REASONS)[number];
+
+export const MATCH_REASON_LABELS: Record<MatchReason, string> = {
+  DNI: "mismo DNI o CUIT",
+  PHONE: "mismo teléfono",
+  DOMAIN: "mail de la misma empresa",
+  NAME: "mismo nombre",
+  COMPANY: "nombra su empresa",
+  NUMBER: "dijo ser ese N.º de cliente",
+  SIMILAR_NAME: "nombre parecido",
+  NAME_IN_MAIL: "su nombre está en el mail",
+};
+
+/**
+ * D-054: la nota del alta cuando el mail dice "soy el cliente N.º …". La escribe el worker y la lee la búsqueda
+ * del cliente real (D-195): por eso el texto vive acá.
+ */
+export const claimedNumberNote = (n: number | string) => `Dice ser el cliente N.º ${n}`;
+export const claimedNumbers = (notes: string): number[] =>
+  [...notes.matchAll(/Dice ser el cliente N\.º (\d+)/g)].map(([, n]) => Number(n));
+
+/** Cliente que puede ser el mismo que el alta pendiente. `sure`: hay un dato que casi no se repite (DNI, teléfono…). */
+export interface CustomerMatch {
+  id: string;
+  customerNumber: number;
+  firstName: string | null;
+  lastName: string | null;
+  businessName: string | null;
+  status: CustomerStatus;
+  reasons: MatchReason[];
+  sure: boolean;
+}
+
+/** D-195: un alta pendiente y el cliente que más se le parece (lista para unir fichas). */
+export interface PendingMatch {
+  pending: {
+    id: string;
+    customerNumber: number;
+    firstName: string | null;
+    lastName: string | null;
+    email: string | null;
+    openJobs: number;
+  };
+  match: CustomerMatch;
+}
+
+export const mergeCustomerSchema = z.object({ into: z.string().min(1) });
+export type MergeCustomerInput = z.infer<typeof mergeCustomerSchema>;
+
+/** Lo que devuelve unir: la ficha que quedó y lo que se le pasó. */
+export interface MergeResult {
+  id: string;
+  customerNumber: number;
+  jobs: number;
+  emails: string[];
+}

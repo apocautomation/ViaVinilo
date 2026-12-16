@@ -357,6 +357,24 @@ describe("mails que no son pedidos", () => {
     expect(conv.messages[0]).toMatchObject({ subject: "CANCELAR PEDIDO DE LAS 15:43 POR ERROR" });
   });
 
+  it("D-195: un boletín (con List-Unsubscribe) que dice «cancelar» no es un pedido de cancelación", async () => {
+    const raw = await buildMail({
+      from: "novedades@disenos.test",
+      to: "sublimacion@viavinilo.test",
+      subject: "Diseños de Jerseys de Fútbol",
+      text: "Las nuevas plantillas ya están. Para cancelar el envío de estos mails, entrá a tu cuenta.",
+      headers: { "List-Unsubscribe": "<https://disenos.test/baja>" },
+      messageId: nextId(),
+    });
+    const out = await ingestMail(deps(), dtf, raw);
+    expect(out.result).toBe("SKIPPED_NO_FILES");
+    expect(
+      await prisma.conversation.count({
+        where: { contactEmail: "novedades@disenos.test", needsHuman: true },
+      }),
+    ).toBe(0);
+  });
+
   it("D-111: pedir cancelar con un archivo crea el pedido igual ('cancelen el anterior, va este'), avisado en la tarjeta y en Conversaciones", async () => {
     const raw = await buildMail({
       from: "cancela2@cliente.test",
