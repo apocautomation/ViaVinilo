@@ -7,7 +7,8 @@ export type FormIntent =
   | { kind: "invalid"; message: string }
   | { kind: "move"; body: TransitionInput }
   | { kind: "delete"; reason: string }
-  | { kind: "board"; sector: string };
+  | { kind: "board"; sector: string }
+  | { kind: "group"; into: string };
 
 /** Lee un campo del formulario ya recortado; vacío si no está. */
 export type FieldReader = (name: string) => string;
@@ -60,6 +61,8 @@ const INTENTS: Record<PanelMode, (text: FieldReader, skipDepositTo: JobStatus | 
   delete: (text) => ({ kind: "delete", reason: text("note") }),
   // D-165: el pedido llegó al mail de otro tablero.
   board: (text) => (text("board") ? { kind: "board", sector: text("board") } : { kind: "invalid", message: "Elegí a qué tablero va." }),
+  // D-194: este pedido se suma al que se elige, que es el que queda.
+  group: (text) => (text("into") ? { kind: "group", into: text("into") } : { kind: "invalid", message: "Elegí con qué pedido se junta." }),
   view: () => ({ kind: "none" }),
 };
 
@@ -67,6 +70,7 @@ const INTENTS: Record<PanelMode, (text: FieldReader, skipDepositTo: JobStatus | 
 export const SUBMIT_LABELS: Partial<Record<PanelMode, string>> = {
   delete: "Eliminar el pedido",
   board: "Pasar el pedido",
+  group: "Juntar los pedidos",
 };
 
 /** Traduce el formulario de cada modo al pedido a la API. `skipDepositTo`: a dónde lleva imprimir sin seña. */

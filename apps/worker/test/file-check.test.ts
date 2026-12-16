@@ -42,16 +42,6 @@ beforeAll(async () => {
   // Ana usa la app (D-147): le pueden llegar los mensajes "por la app".
   await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Ana", appPasswordHash: "scrypt$test", appPasswordSetAt: new Date(), emails: { create: { email: "ana@cliente.test", isPrimary: true } } } });
 });
-/**
- * Estos tests miran cada pedido por separado. Con D-191 los mails seguidos de Ana se juntarían en uno:
- * después de cada mail, sus pedidos pasan a "mostrador", que no se juntan con los mails.
- */
-const ingestApart = async (...args: Parameters<typeof ingestMail>) => {
-  const out = await ingestMail(...args);
-  await prisma.jobOrder.updateMany({ where: { source: "EMAIL" }, data: { source: "COUNTER" } });
-  return out;
-};
-
 beforeEach(async () => {
   await prisma.message.deleteMany();
   await prisma.jobEvent.deleteMany();
@@ -69,19 +59,19 @@ afterAll(async () => {
 const autoOn = () => prisma.appSetting.create({ data: { key: FILE_CHECK_SETTING_KEY, value: { enabled: true, since: new Date(Date.now() - 60_000).toISOString() } } });
 
 describe("control automático del archivo en el pedido (D-065)", () => {
-  it("D-191: con varios mails juntos no controla solo: lo revisa el equipo y nunca pasa a error", async () => {
+  it("D-191, D-194: con varios mails juntos no controla solo: lo revisa el equipo y nunca pasa a error", async () => {
     await autoOn();
-    const first = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
-    const second = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586), "otro.png"));
-    expect(second).toMatchObject({ result: "ADDED_TO_JOB", jobId: first.jobId });
+    const r = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
+    // Lo que deja «Juntar con…» en el pedido que queda (D-194).
+    await prisma.jobOrder.update({ where: { id: r.jobId }, data: { requestedSpecs: { body: "x", measures: [], groupedMailIds: ["<otro@cliente.test>"] }, fileCheck: Prisma.DbNull } });
     await processFileChecks(prisma, storage);
-    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: first.jobId } });
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId } });
     expect(job.status).toBe("RECEIVED");
     expect(job.fileCheck).toMatchObject({ verdict: "unknown", detail: "Se juntaron 2 mails del cliente en este pedido: revisá cada archivo con su medida." });
   });
 
   it("D-065: apagado, solo deja la sugerencia en el pedido y no lo mueve", async () => {
-    const r = await ingestApart(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
+    const r = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
     expect(await processFileChecks(prisma, storage)).toEqual({ checked: 1, errors: 0 });
     const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! } });
     expect(job.status).toBe("RECEIVED");
@@ -92,7 +82,7 @@ describe("control automático del archivo en el pedido (D-065)", () => {
 
   it("D-065: prendido, un archivo claramente pixelado pasa solo a 'Archivo con error' con el motivo", async () => {
     await autoOn();
-    const r = await ingestApart(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
+    const r = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
     expect(await processFileChecks(prisma, storage)).toEqual({ checked: 1, errors: 1 });
     const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! }, include: { events: { orderBy: { createdAt: "desc" }, include: { reason: true } } } });
     expect(job.status).toBe("FILE_ERROR");
@@ -103,7 +93,7 @@ describe("control automático del archivo en el pedido (D-065)", () => {
 
   it("D-168: si el operador lo descargó antes del control, se controla igual y pasa a error desde descargado", async () => {
     await autoOn();
-    const r = await ingestApart(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
+    const r = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
     await prisma.jobOrder.update({ where: { id: r.jobId! }, data: { status: "DOWNLOADED" } });
     expect(await processFileChecks(prisma, storage)).toEqual({ checked: 1, errors: 1 });
     const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! }, include: { events: { orderBy: { createdAt: "desc" } } } });
@@ -113,9 +103,9 @@ describe("control automático del archivo en el pedido (D-065)", () => {
 
   it("D-065: prendido, un archivo bueno o dudoso no se mueve; sin medida no opina", async () => {
     await autoOn();
-    const good = await ingestApart(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
-    const doubt = await ingestApart(deps(), sector as never, await mail("58 x 100 cm", png(4000, 6900)));
-    const noMeasure = await ingestApart(deps(), sector as never, await mail("va el archivo", png(100, 100)));
+    const good = await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+    const doubt = await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(4000, 6900)));
+    const noMeasure = await ingestMail(deps(), sector as never, await mail("va el archivo", png(100, 100)));
     expect(await processFileChecks(prisma, storage)).toEqual({ checked: 3, errors: 0 });
     const verdict = async (id: string) => ((await prisma.jobOrder.findUniqueOrThrow({ where: { id } })).fileCheck as { verdict: string }).verdict;
     expect([await verdict(good.jobId!), await verdict(doubt.jobId!), await verdict(noMeasure.jobId!)]).toEqual(["ok", "review", "unknown"]);
@@ -124,14 +114,14 @@ describe("control automático del archivo en el pedido (D-065)", () => {
 
   it("D-065: el cliente manda el archivo corregido y el mismo pedido vuelve solo a 'Archivo recibido'", async () => {
     await autoOn();
-    const first = await ingestApart(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
+    const first = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
     await processFileChecks(prisma, storage);
     const raw = await mail("Ahí va corregido", png(6850, 11811), "remera-corregida.png");
-    const second = await ingestApart(deps(), sector as never, raw);
+    const second = await ingestMail(deps(), sector as never, raw);
     expect(second).toMatchObject({ result: "RESENT", jobId: first.jobId });
     expect(await prisma.jobOrder.count()).toBe(1);
     // El mismo mail leído dos veces no duplica el archivo.
-    expect((await ingestApart(deps(), sector as never, raw)).result).toBe("DUPLICATE");
+    expect((await ingestMail(deps(), sector as never, raw)).result).toBe("DUPLICATE");
     let job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: first.jobId! }, include: { files: true } });
     expect(job.status).toBe("RECEIVED");
     expect(job.files).toHaveLength(2);
@@ -147,16 +137,16 @@ describe("control automático del archivo en el pedido (D-065)", () => {
 
   it("D-171: un archivo para otra medida no corrige el pedido con error: es otro pedido", async () => {
     await autoOn();
-    const first = await ingestApart(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
+    const first = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
     await processFileChecks(prisma, storage);
-    const second = await ingestApart(deps(), sector as never, await mail("Otro trabajo, medida 20 x 30 cm", png(3000, 4000), "logo.png"));
+    const second = await ingestMail(deps(), sector as never, await mail("Otro trabajo, medida 20 x 30 cm", png(3000, 4000), "logo.png"));
     expect(second.jobId).not.toBe(first.jobId);
     expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: first.jobId! } })).status).toBe("FILE_ERROR");
   });
 
   it("D-071: con la medida sin unidad ('58x100') controla igual, pero nunca mueve el pedido solo", async () => {
     await autoOn();
-    const r = await ingestApart(deps(), sector as never, await mail("dtf 58x100 para el sábado", png(1500, 2586)));
+    const r = await ingestMail(deps(), sector as never, await mail("dtf 58x100 para el sábado", png(1500, 2586)));
     expect(await processFileChecks(prisma, storage)).toEqual({ checked: 1, errors: 0 });
     const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! } });
     expect(job.status).toBe("RECEIVED");
@@ -164,7 +154,7 @@ describe("control automático del archivo en el pedido (D-065)", () => {
   });
 
   it("D-071: sin ninguna medida deja el dato de hasta qué tamaño se puede imprimir", async () => {
-    const r = await ingestApart(deps(), sector as never, await mail("Hola, te mando el archivo", png(5709, 9843)));
+    const r = await ingestMail(deps(), sector as never, await mail("Hola, te mando el archivo", png(5709, 9843)));
     await processFileChecks(prisma, storage);
     const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! } });
     expect(job.fileCheck).toMatchObject({ verdict: "unknown", hint: "Tiene 5709 × 9843 píxeles: alcanza para imprimir hasta 58 × 100 cm a 250 dpi." });
@@ -172,7 +162,7 @@ describe("control automático del archivo en el pedido (D-065)", () => {
 
   it("D-071: un PDF se controla por el tamaño de su página", async () => {
     const pdf = Buffer.from(["%PDF-1.4", "1 0 obj", "<< /Type /Page /MediaBox [0 0 1644.09 2834.65] >>", "endobj", ""].join("\n"));
-    const r = await ingestApart(deps(), sector as never, await mail("Medida: 58 x 100 cm", pdf, "remeras.pdf"));
+    const r = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", pdf, "remeras.pdf"));
     await processFileChecks(prisma, storage);
     const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! } });
     expect(job.fileCheck).toMatchObject({ verdict: "ok", detail: "El PDF mide 58 × 100 cm, lo pedido.", file: "remeras.pdf" });
@@ -180,7 +170,7 @@ describe("control automático del archivo en el pedido (D-065)", () => {
 
   it("D-086: si el taller corrigió la medida, el control usa esa y no la que escribió el cliente", async () => {
     // El cliente puso mal la unidad: se lee como 28 m × 50 m y queda para revisar (D-080).
-    const r = await ingestApart(deps(), sector as never, await mail("Medida: 28x50 mts", png(3500, 6250)));
+    const r = await ingestMail(deps(), sector as never, await mail("Medida: 28x50 mts", png(3500, 6250)));
     await processFileChecks(prisma, storage);
     const before = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! } });
     expect(before.fileCheck).toMatchObject({ verdict: "review" });
@@ -208,7 +198,7 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
 
   it("D-141: archivo bien, con el mensaje prendido: le dice que en primera revisión está bien, por el chat y por mail", async () => {
     await noticesOn({ ok: before(), channels: { ok: "both", review: "app", error: "app" } });
-    await ingestApart(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+    await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
     // Antes del control no sale nada: el mensaje habla del archivo ya revisado.
     await processNotices(prisma, { quietMs: 0 });
     expect(await sentTexts()).toHaveLength(0);
@@ -221,12 +211,12 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
 
   it("D-141: cada mensaje se prende solo: con 'bien' prendido, un archivo dudoso no avisa; con 'revisar', sí", async () => {
     await noticesOn({ ok: before() });
-    await ingestApart(deps(), sector as never, await mail("58 x 100 cm", png(4000, 6900)));
+    await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(4000, 6900)));
     await checkAndNotify();
     expect(await sentTexts()).toHaveLength(0);
 
     await prisma.appSetting.update({ where: { key: FILE_CHECK_NOTICES_KEY }, data: { value: { review: before() } } });
-    await ingestApart(deps(), sector as never, await mail("va el archivo", png(100, 100)));
+    await ingestMail(deps(), sector as never, await mail("va el archivo", png(100, 100)));
     await checkAndNotify();
     expect(await sentTexts()).toEqual([expect.stringContaining("Lo está revisando el equipo")]);
   });
@@ -235,7 +225,7 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
     await autoOn();
     await noticesOn({ error: before() });
     await statusNoticesOn();
-    const r = await ingestApart(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
+    const r = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
     await checkAndNotify();
     await processNotices(prisma, { quietMs: 0 });
     const texts = await sentTexts();
@@ -246,7 +236,7 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
 
   it("D-141: con error pero sin el paso automático, el pedido sigue en 'Archivo recibido': el mensaje es el de revisar", async () => {
     await noticesOn({ error: before(), review: before() });
-    await ingestApart(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
+    await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", png(1500, 2586)));
     await checkAndNotify();
     expect(await sentTexts()).toEqual([expect.stringContaining("Lo está revisando el equipo")]);
   });
@@ -254,10 +244,10 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
   it("D-141: con los avisos de estado prendidos, reemplaza el de 'Archivo recibido'; si ese mensaje está apagado, va el de siempre", async () => {
     await noticesOn({ ok: before() });
     await statusNoticesOn();
-    await ingestApart(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+    await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
     await processNotices(prisma, { quietMs: 0 });
     await checkAndNotify();
-    await ingestApart(deps(), sector as never, await mail("58 x 100 cm", png(4000, 6900)));
+    await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(4000, 6900)));
     await checkAndNotify();
     const texts = await sentTexts();
     expect(texts).toHaveLength(2);
@@ -267,7 +257,7 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
 
   it("D-141: un archivo se avisa una sola vez; por link, recién cuando se bajó", async () => {
     await noticesOn({ ok: before(), review: before() });
-    const r = await ingestApart(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+    const r = await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
     await checkAndNotify();
     // El taller corrige la medida y el archivo se vuelve a controlar: no se repite el mensaje.
     await prisma.jobOrder.update({ where: { id: r.jobId! }, data: { fileCheck: Prisma.DbNull } });
@@ -288,7 +278,7 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
 
   it("D-145: varios pedidos seguidos del mismo cliente van en un solo mensaje, cuando deja de mandar", async () => {
     await noticesOn({ review: before() });
-    for (const size of ["58 x 100 cm", "58 x 120 cm", "58 x 140 cm"]) await ingestApart(deps(), sector as never, await mail(size, png(4000, 6900)));
+    for (const size of ["58 x 100 cm", "58 x 120 cm", "58 x 140 cm"]) await ingestMail(deps(), sector as never, await mail(size, png(4000, 6900)));
     await processFileChecks(prisma, storage);
     // Recién llegados: espera por si manda más.
     await processNotices(prisma);
@@ -305,7 +295,7 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
     await autoOn();
     await noticesOn({ ok: before(), review: before(), error: before() });
     for (const [text, file] of [["58 x 100 cm", png(6850, 11811)], ["58 x 100 cm", png(6850, 11811)], ["Medida: 58 x 100 cm", png(1500, 2586)], ["Medida: 58 x 100 cm", png(1500, 2586)]] as const) {
-      await ingestApart(deps(), sector as never, await mail(text, file));
+      await ingestMail(deps(), sector as never, await mail(text, file));
     }
     await checkAndNotify();
     const texts = await sentTexts();
@@ -316,14 +306,14 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
 
   it("D-146: 'por la app' no manda mail; 'por mail' manda el mail y no suma un no leído en la app", async () => {
     await noticesOn({ ok: before(), review: before(), channels: { ok: "app", review: "mail", error: "app" } });
-    await ingestApart(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+    await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
     await checkAndNotify();
     const appOnly = await prisma.message.findFirstOrThrow({ where: { direction: "OUT", subject: "Aviso automático" } });
     expect(appOnly.channel).toBe("APP");
     expect(await prisma.outboundEmail.count({ where: { kind: "file-check-notice" } })).toBe(0);
     const unreadBefore = (await prisma.conversation.findFirstOrThrow({ where: { id: appOnly.conversationId } })).customerUnread;
 
-    await ingestApart(deps(), sector as never, await mail("va el archivo", png(100, 100)));
+    await ingestMail(deps(), sector as never, await mail("va el archivo", png(100, 100)));
     await checkAndNotify();
     const byMail = await prisma.message.findFirstOrThrow({ where: { direction: "OUT", subject: "Aviso automático", body: { contains: "Lo está revisando" } } });
     expect(byMail.channel).toBe("MAIL");
@@ -335,12 +325,12 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
     await prisma.customer.updateMany({ where: { firstName: "Ana" }, data: { appPasswordHash: null, appPasswordSetAt: null } });
     try {
       await noticesOn({ ok: before(), review: before(), channels: { ok: "app", review: "both", error: "app" } });
-      await ingestApart(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+      await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
       await checkAndNotify();
       expect(await sentTexts()).toHaveLength(0);
       expect(await prisma.jobEvent.count({ where: { toStatus: "RECEIVED", notifiedCustomer: false } })).toBe(0);
 
-      await ingestApart(deps(), sector as never, await mail("va el archivo", png(100, 100)));
+      await ingestMail(deps(), sector as never, await mail("va el archivo", png(100, 100)));
       await checkAndNotify();
       expect(await sentTexts()).toEqual([expect.stringContaining("Lo está revisando")]);
       expect(await prisma.outboundEmail.count({ where: { kind: "file-check-notice" } })).toBe(1);
@@ -350,10 +340,10 @@ describe("mensaje al cliente según el control del archivo (D-141)", () => {
   });
 
   it("D-141: apagados, o con archivos que llegaron antes de prenderlos, no avisa nada", async () => {
-    await ingestApart(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+    await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
     await checkAndNotify();
     await noticesOn({ ok: new Date(Date.now() + 60_000).toISOString() });
-    await ingestApart(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
+    await ingestMail(deps(), sector as never, await mail("58 x 100 cm", png(6850, 11811)));
     await checkAndNotify();
     expect(await sentTexts()).toHaveLength(0);
   });

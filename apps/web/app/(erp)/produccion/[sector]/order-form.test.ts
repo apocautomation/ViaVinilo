@@ -92,3 +92,10 @@ describe("D-165: pasar el pedido a otro tablero", () => {
     expect(formIntent("board", fields({}), null)).toEqual({ kind: "invalid", message: "Elegí a qué tablero va." });
   });
 });
+
+describe("D-194: juntar con otro pedido", () => {
+  it("D-194: manda el pedido elegido; sin elegir, lo pide", () => {
+    expect(formIntent("group", fields({ into: "job-1" }), null)).toEqual({ kind: "group", into: "job-1" });
+    expect(formIntent("group", fields({}), null)).toEqual({ kind: "invalid", message: "Elegí con qué pedido se junta." });
+  });
+});

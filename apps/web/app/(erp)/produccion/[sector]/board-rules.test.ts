@@ -8,6 +8,7 @@ import {
   dropVerdict,
   flowOf,
   isLate,
+  nextActionLabel,
   nextIntent,
   waitingDeposit,
 } from "./board-rules";
@@ -157,5 +158,11 @@ describe("seña y pasos", () => {
       col("PRINTED", "PRINTED"),
     ]);
     expect(flow).toEqual(["RECEIVED", "QUOTED", "PRINTED"]);
+  });
+});
+
+describe("texto del botón de avance", () => {
+  it("D-194: a «Imprimiendo» se pasa con «Marcar imprimiendo», no «impreso»", () => {
+    expect(nextActionLabel("PRINTED")).toBe("Marcar imprimiendo");
   });
 });

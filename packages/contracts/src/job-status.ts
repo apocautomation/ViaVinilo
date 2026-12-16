@@ -93,6 +93,12 @@ export const isBeforeQuote = (status: JobStatus): boolean => (BEFORE_QUOTE_STATU
 export const INTAKE_STATUSES: readonly JobStatus[] = ["PENDING_SIGNUP", ...BEFORE_QUOTE_STATUSES, "FILE_ERROR"];
 export const isIntake = (status: JobStatus): boolean => INTAKE_STATUSES.includes(status);
 
+/**
+ * D-194: un pedido por mail se junta a mano con otro del mismo cliente mientras no se cotizó: «después que
+ * se cotiza no entra más nada en ese pedido» (D-191). Incluye el alta pendiente.
+ */
+export const GROUPABLE_STATUSES: readonly JobStatus[] = ["PENDING_SIGNUP", ...BEFORE_QUOTE_STATUSES];
+
 /** Pendientes de imprimir: se descarga el archivo para imprimir (D-062) y se juntan por material. */
 export const BEFORE_PRINT_STATUSES: readonly JobStatus[] = [...BEFORE_QUOTE_STATUSES, "QUOTED", "DEPOSIT_RECEIVED"];
 

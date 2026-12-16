@@ -472,6 +472,8 @@ function ModeFields({
           </label>
         </>
       );
+    case "group":
+      return <GroupFields job={job} />;
     case "board":
       return (
         <>
@@ -534,7 +536,33 @@ function ModeFields({
   }
 }
 
-/** El formulario del modo abierto: cotizar, error de archivo, cancelar, eliminar, imprimir sin seña o pasar a otro tablero. */
+/** D-194: con qué pedido del cliente se junta este. El elegido es el que queda. */
+function GroupFields({ job }: { job: JobDetail }) {
+  return (
+    <>
+      <h3>Juntar con otro pedido</h3>
+      <div className="group-targets" role="radiogroup" aria-label="Pedido con el que se junta">
+        {job.groupTargets.map((t, i) => (
+          <label key={t.id} className="check">
+            <input type="radio" name="into" value={t.id} required autoFocus={i === 0} />
+            <span>
+              <b className="mono">{t.label}</b> · {when.format(new Date(t.createdAt))}
+              <span className="cell-sub">
+                {t.title ?? "Sin asunto"} · {t.fileCount} {t.fileCount === 1 ? "archivo" : "archivos"}
+              </span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className="muted">
+        Los archivos, los links, las medidas y el texto del mail de {job.label} pasan al pedido que elijas. {job.label} deja de verse en
+        el tablero y en la app del cliente. Al cliente no le llega aviso.
+      </p>
+    </>
+  );
+}
+
+/** El formulario del modo abierto: cotizar, error de archivo, cancelar, eliminar, imprimir sin seña, pasar a otro tablero o juntar pedidos. */
 export function ModeForm({
   job,
   p,

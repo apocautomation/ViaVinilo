@@ -2683,6 +2683,29 @@ table.data tfoot td {
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
 }
+/* D-194: los pedidos con los que se puede juntar el abierto. */
+.group-targets {
+  display: grid;
+  gap: 6px;
+}
+.group-targets .check {
+  align-items: flex-start;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.group-targets .check:has(input:checked) {
+  border-color: var(--color-brand-500);
+  background: var(--color-brand-50);
+}
+.group-targets .check input {
+  margin-top: 2px;
+  flex: none;
+}
+.group-targets .cell-sub {
+  display: block;
+}
 .check-grid {
   display: flex;
   flex-wrap: wrap;

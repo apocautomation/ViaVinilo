@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   CUSTOMER_HIDEABLE,
-  MAIL_GROUPING_STATUSES,
   isCustomerHideable,
   branchContactsSchema,
   canAddFile,
@@ -43,10 +42,6 @@ describe("qué puede hacer el cliente con su pedido según el estado (D-119)", (
     expect(canAddFile("QUOTED")).toBe(false);
     expect(canAddFile("DEPOSIT_RECEIVED")).toBe(false);
     expect(FILE_OPEN_STATUSES).toEqual(["PENDING_SIGNUP", "RECEIVED", "FILE_ERROR"]);
-  });
-
-  it("D-191: otro mail se junta con el pedido solo mientras el taller no lo bajó", () => {
-    expect(MAIL_GROUPING_STATUSES).toEqual(["PENDING_SIGNUP", "RECEIVED"]);
   });
 
   it("D-190: borra el pedido de su app solo cuando ya se entregó", () => {
