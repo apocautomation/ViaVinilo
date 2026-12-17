@@ -43,6 +43,7 @@ import { UrgencyQuotaService } from "../common/urgency-quota.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../files/storage.service";
 import { JobGroupService } from "./job-group.service";
+import { measureUpdate } from "./job-measure";
 import { SectorAccess, branchJobsWhere, rootOf } from "./sector-access";
 import { customerNameOrCompany } from "../customers/customer-search";
 
@@ -92,6 +93,8 @@ export interface TransitionBody {
   depositAmount?: string | null;
   estimatedReadyAt?: Date;
   force?: boolean;
+  /** D-196: medida real que se carga al cotizar. Sin el campo, queda la que estaba. */
+  measure?: string;
 }
 
 /** Medianoche de hoy en Salta, en UTC (Salta es UTC-3 todo el año). */
@@ -756,8 +759,11 @@ export class JobsService {
     if (!check.ok) throw new UnprocessableEntityException(check.reason);
 
     const data: Prisma.JobOrderUpdateManyMutationInput = { status: body.to };
-    let priceChange: { before: string | null; after: string } | null = null;
-    let depositChange: { before: string | null; after: string | null } | null = null;
+    // Lo que cambia al cotizar queda en la auditoría, una entrada por dato.
+    const audits: { action: string; before: Record<string, string | null>; after: Record<string, string | null> }[] = [];
+    // D-196: con la medida también se escribe requestedSpecs; si otro lo tocó en el medio (juntar pedidos, el cliente
+    // desde la app), no se pisa.
+    let guardEdits = false;
 
     if (body.to === "FILE_ERROR") {
       // D-170: sin motivo de la lista, el motivo es lo que se escribió.
@@ -773,13 +779,17 @@ export class JobsService {
       }
       if (body.quotedAmount) {
         const before = job.quotedAmount?.toString() ?? null;
-        if (before !== new Prisma.Decimal(body.quotedAmount).toString()) {
-          priceChange = { before, after: new Prisma.Decimal(body.quotedAmount).toString() };
-        }
+        const after = new Prisma.Decimal(body.quotedAmount).toString();
+        if (before !== after) audits.push({ action: "price", before: { quotedAmount: before }, after: { quotedAmount: after } });
         data.quotedAmount = new Prisma.Decimal(body.quotedAmount);
       }
       data.quotedAt = new Date();
       if (body.estimatedReadyAt) data.estimatedReadyAt = body.estimatedReadyAt;
+      if (body.measure && body.measure !== job.measure) {
+        audits.push({ action: "measure", before: { measure: job.measure }, after: { measure: body.measure } });
+        Object.assign(data, measureUpdate(job, body.measure));
+        guardEdits = true;
+      }
       // D-079: la seña se pide al cotizar. Sin el campo, el pedido queda como estaba.
       if (body.depositAmount !== undefined) {
         const deposit = body.depositAmount && Number(body.depositAmount) > 0 ? new Prisma.Decimal(body.depositAmount) : null;
@@ -787,7 +797,7 @@ export class JobsService {
         if (deposit && price && deposit.gt(price)) throw new UnprocessableEntityException("La seña no puede ser mayor que el precio");
         const before = job.depositRequired ? (job.depositAmount?.toString() ?? "sin monto") : null;
         const after = deposit?.toString() ?? null;
-        if (before !== after) depositChange = { before, after };
+        if (before !== after) audits.push({ action: "deposit", before: { depositAmount: before }, after: { depositAmount: after } });
         data.depositRequired = deposit !== null;
         data.depositAmount = deposit;
       }
@@ -800,7 +810,7 @@ export class JobsService {
 
     await this.prisma.$transaction(async (tx) => {
       // Si otro operador la movió en el medio, no se pisa: se avisa para recargar.
-      const { count } = await tx.jobOrder.updateMany({ where: { id, status: job.status }, data });
+      const { count } = await tx.jobOrder.updateMany({ where: { id, status: job.status, ...(guardEdits ? { updatedAt: job.updatedAt } : {}) }, data });
       if (count === 0) throw new ConflictException("La orden cambió mientras tanto. Actualizá el tablero.");
       await tx.jobEvent.create({
         data: {
@@ -812,11 +822,8 @@ export class JobsService {
           note: check.skipsDeposit ? `Sin seña (forzado por el dueño)${body.note ? `: ${body.note}` : ""}` : (body.note ?? null),
         },
       });
-      if (priceChange) {
-        await this.audit.log({ entity: "JobOrder", entityId: id, action: "price", userId: user.id, before: { quotedAmount: priceChange.before }, after: { quotedAmount: priceChange.after } }, tx);
-      }
-      if (depositChange) {
-        await this.audit.log({ entity: "JobOrder", entityId: id, action: "deposit", userId: user.id, before: { depositAmount: depositChange.before }, after: { depositAmount: depositChange.after } }, tx);
+      for (const audit of audits) {
+        await this.audit.log({ entity: "JobOrder", entityId: id, userId: user.id, ...audit }, tx);
       }
       if (check.skipsDeposit) {
         await this.audit.log({ entity: "JobOrder", entityId: id, action: "force_without_deposit", userId: user.id, before: { status: job.status }, after: { status: body.to, note: body.note ?? null } }, tx);
@@ -915,9 +922,6 @@ export class JobsService {
     if (!job) throw new NotFoundException("No encontramos esa orden");
     await this.access.assert(user, job.sectorId);
     if ((job.measure ?? null) !== measure) {
-      const specs = { ...((job.requestedSpecs as Record<string, unknown> | null) ?? {}), measureEdited: true };
-      // D-091: los pedidos de la app arrancan la descripción con la medida; se actualiza para que no quede la vieja.
-      const description = job.measure && measure && job.description?.startsWith(job.measure) ? `${measure}${job.description.slice(job.measure.length)}` : undefined;
       // D-091: si el error lo puso el control automático, con la medida nueva el pedido vuelve a
       // "Archivo recibido" y se controla otra vez. Un error puesto por una persona no se toca.
       const lastError = job.status === "FILE_ERROR" ? await this.prisma.jobEvent.findFirst({ where: { jobId: id, toStatus: "FILE_ERROR" }, orderBy: { createdAt: "desc" } }) : null;
@@ -926,9 +930,7 @@ export class JobsService {
         await tx.jobOrder.update({
           where: { id },
           data: {
-            measure,
-            requestedSpecs: specs as Prisma.InputJsonValue,
-            ...(description ? { description } : {}),
+            ...measureUpdate(job, measure),
             ...(job.status === "RECEIVED" || recheck ? { fileCheck: Prisma.DbNull } : {}),
             ...(recheck ? { status: "RECEIVED" } : {}),
           },

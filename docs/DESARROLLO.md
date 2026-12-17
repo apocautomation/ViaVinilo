@@ -2322,6 +2322,13 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Boletines**: un mail que trae `List-Unsubscribe` u otro encabezado de lista (boletines, publicidades) ya no se toma como pedido de cancelación. Un cliente que escribe desde una lista de Google Groups también trae ese encabezado: si pide cancelar así, no se marca. En cualquier mail, las líneas que hablan de la suscripción («cancelá tu suscripción», «darte de baja de esta lista») tampoco cuentan.
 - **Impacto**: `GET /customers/pending-matches`, `GET /customers/:id/matches` (ahora con motivos) y `POST /customers/:id/merge` con `{ into }`. Sin migración.
 
+### D-196 · 17/12/2026 · Via Vinilo (WhatsApp) + Ezequiel · la medida real se carga al cotizar
+- **Pedido**: «que podamos agregarle la medida real del trabajo en la sección de cotizar». Ezequiel: que puedan poner la medida real en ese paso, de archivo recibido a cotizar.
+- **Cómo queda**: «Cotizar» tiene el campo «Medida real del trabajo», con la medida que ya tenía el pedido. Se guarda junto con el precio. Vacío deja la que estaba.
+- **Quién**: todos los que cotizan, también la sucursal (D-194). Hasta ahora la medida solo se corregía con el lápiz del bloque «Pedido», que la sucursal no tiene: corregir la medida es parte de cotizar.
+- **Igual que el lápiz (D-086)**: queda en la auditoría (`measure`), manda sobre las medidas del mail al juntar pedidos (D-194) y actualiza la descripción de los pedidos de la app (D-091). El archivo ya controlado no se vuelve a controlar: al cotizar el pedido ya pasó ese paso. Si se vuelve la cotización (D-160), la medida queda: es una corrección, como la del lápiz.
+- **Impacto**: `POST /jobs/:id/transition` acepta `measure` al pasar a «Cotizado». Sin migración.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

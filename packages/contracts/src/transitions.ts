@@ -190,6 +190,13 @@ export const transitionSchema = z
     estimatedReadyAt: z.coerce.date().optional(),
     /** Solo el dueño: imprimir sin seña (R-JOB-3). */
     force: z.boolean().optional(),
+    /** D-196: medida real del trabajo, al cotizar. Vacía o sin el campo: queda la que estaba. */
+    measure: z
+      .string()
+      .trim()
+      .max(80)
+      .transform((v) => v || undefined)
+      .optional(),
   })
   .superRefine((v, ctx) => {
     if (v.to === "FILE_ERROR" && !v.reasonId && !v.note) ctx.addIssue({ code: "custom", path: ["reasonId"], message: "Elegí el motivo del error o escribilo" });
