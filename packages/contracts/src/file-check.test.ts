@@ -1,5 +1,6 @@
+import { measuresForFile } from "./measures";
 import { describe, expect, it } from "vitest";
-import { checkFile, readImageInfo, readPdfPageSize, fileNamesText, wrongFormatCheck } from "./file-check";
+import { checkFile, readImageInfo, readPdfPageSize, wrongFormatCheck } from "./file-check";
 
 /** Cabecera mínima de un PNG con ese tamaño. */
 function png(width: number, height: number, colorType = 6): Uint8Array {
@@ -122,16 +123,23 @@ describe("control del archivo: PDF y medidas sin unidad (D-071)", () => {
 });
 
 describe("formato del archivo en DTF (D-199)", () => {
-  const dtf = { code: "DTF", name: "DTF Textil" };
+  const dtf = (filenames: string[]) => wrongFormatCheck({ sectorCode: "DTF", sectorName: "DTF Textil", filenames });
   it("D-199: en DTF Textil y DTF UV, sin ningún PNG es error de formato", () => {
-    expect(wrongFormatCheck(dtf, ["remeras.pdf"])).toMatchObject({ verdict: "error", reasonCode: "WRONG_FORMAT", detail: "El archivo es PDF. Para DTF Textil tiene que ser PNG con fondo transparente." });
-    expect(wrongFormatCheck({ code: "DTF_UV", name: "DTF UV" }, ["a.JPG", "b.cdr"])?.detail).toBe("El archivo es JPG, CDR. Para DTF UV tiene que ser PNG con fondo transparente.");
+    expect(dtf(["remeras.pdf"])).toMatchObject({ verdict: "error", reasonCode: "WRONG_FORMAT", detail: "El archivo es PDF. Para DTF Textil tiene que ser PNG con fondo transparente." });
+    expect(wrongFormatCheck({ sectorCode: "DTF_UV", sectorName: "DTF UV", filenames: ["a.JPG", "b.cdr"] })?.detail).toBe("Los archivos son JPG y CDR. Para DTF UV tiene que ser PNG con fondo transparente.");
   });
   it("D-199: con un PNG, un comprimido o un archivo sin extensión conocida no opina; en otros tableros tampoco", () => {
-    for (const files of [["remera.png", "muestra.pdf"], ["todo.zip"], ["todo.rar", "nota.pdf"], ["descarga"], []]) expect(wrongFormatCheck(dtf, files)).toBeNull();
-    expect(wrongFormatCheck({ code: "SUBLIMACION", name: "Sublimación" }, ["remeras.pdf"])).toBeNull();
+    for (const files of [["remera.png", "muestra.pdf"], ["todo.zip"], ["todo.rar", "nota.pdf"], ["descarga"], []]) expect(dtf(files)).toBeNull();
+    expect(wrongFormatCheck({ sectorCode: "SUBLIMACION", sectorName: "Sublimación", filenames: ["remeras.pdf"] })).toBeNull();
   });
-  it("D-199: el texto de los nombres de archivo va sin la extensión y con los guiones bajos como espacios", () => {
-    expect(fileNamesText(["ana_perez 0,58x0,52 dorado.png", "otro.PDF"])).toBe("ana perez 0,58x0,52 dorado\notro");
+});
+
+describe("medida del nombre del archivo (D-199)", () => {
+  it("D-199: sin medida clara en el mail, vale la del nombre del archivo; si el mail la dice, manda el mail", () => {
+    expect(measuresForFile({ body: "" }, null, null, "ana - dtf - 58x52cm dorado.png")).toEqual([{ raw: "58x52cm", widthCm: 58, heightCm: 52 }]);
+    expect(measuresForFile({ body: "Medida 58 x 100 cm" }, null, null, "ana 10x10cm.png")).toEqual([{ raw: "58 x 100 cm", widthCm: 58, heightCm: 100 }]);
+  });
+  it("D-199: si el taller corrigió la medida (D-086), no se usa la del nombre del archivo", () => {
+    expect(measuresForFile({ measureEdited: true }, null, "a medida", "ana 58x52cm.png").some((m) => m.widthCm)).toBe(false);
   });
 });

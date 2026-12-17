@@ -1,3 +1,5 @@
+import { withoutExtension } from "./files";
+
 /**
  * Extrae las medidas que el cliente escribe en el cuerpo del mail (texto libre, SPEC E1.1).
  * No interpreta todo: guarda lo que encuentra para que el operador (y más adelante la revisión
@@ -103,6 +105,9 @@ export function extractCopies(text: string): number | null {
 
 export type CheckMeasure = DeclaredMeasure & { assumed?: boolean };
 
+/** Ancho y alto: una medida con la que se puede controlar el archivo. */
+export const isPair = (m: DeclaredMeasure) => !!m.widthCm && !!m.heightCm;
+
 /**
  * Medidas del pedido: las que ya se leyeron al entrar el mail y, si no alcanzan, las que haya en el
  * asunto, el cuerpo, la nota o la descripción. Si el cliente escribió un par sin unidad ("58x30"),
@@ -114,8 +119,8 @@ export function measuresOf(specs: unknown, description: string | null, measure?:
   if (s.measureEdited === true && measure) return measuresOf({ note: measure }, null);
   const stored = Array.isArray(s.measures) ? (s.measures as DeclaredMeasure[]) : [];
   const text = [s.note, s.subject, s.body, description].filter((x): x is string => typeof x === "string").join("\n");
-  const found: CheckMeasure[] = stored.some((m) => m.widthCm && m.heightCm) ? stored : [...stored, ...extractMeasures(text)];
-  if (found.some((m) => m.widthCm && m.heightCm)) return found;
+  const found: CheckMeasure[] = stored.some(isPair) ? stored : [...stored, ...extractMeasures(text)];
+  if (found.some(isPair)) return found;
   // Ninguna con unidad: se prueba suponerla. Si quedan varias distintas, checkFile no decide.
   const seen = new Set<string>();
   const assumed: CheckMeasure[] = [];
@@ -127,4 +132,16 @@ export function measuresOf(specs: unknown, description: string | null, measure?:
     assumed.push({ raw: m.raw, ...pair, assumed: true });
   }
   return assumed.length ? assumed : found;
+}
+
+/**
+ * D-199: las medidas para controlar un archivo. Si el mail no trae una clara, vale la del nombre del archivo
+ * («… 0,58x0,52 dorado.png»). Si el taller corrigió la medida (D-086), vale siempre esa.
+ */
+export function measuresForFile(specs: unknown, description: string | null, measure: string | null, filename: string): CheckMeasure[] {
+  const written = measuresOf(specs, description, measure);
+  const edited = (specs as { measureEdited?: unknown } | null)?.measureEdited === true;
+  if (edited || written.some(isPair)) return written;
+  const named = measuresOf({ note: withoutExtension(filename) }, null);
+  return named.some(isPair) ? named : written;
 }

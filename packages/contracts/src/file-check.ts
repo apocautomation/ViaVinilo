@@ -1,3 +1,5 @@
+import { ALLOWED_EXTENSIONS, extensionOf } from "./files";
+
 /**
  * Control automático del archivo (D-047, D-065). Sin IA: se leen los píxeles del archivo y se
  * comparan con la medida que pidió el cliente. Lo que importa es la resolución efectiva (píxeles por
@@ -39,9 +41,12 @@ export function readImageInfo(bytes: Uint8Array): ImageInfo | null {
   return null;
 }
 
+/** DTF Textil y DTF UV: 250 dpi de mínimo (D-047) y el archivo tiene que ser PNG (D-199). */
+const DTF_SECTORS = new Set(["DTF", "DTF_UV"]);
+
 /** Resolución mínima por tablero (D-047): 250 dpi en DTF y DTF UV; 100 en el resto. */
 export function minDpiFor(sectorCode: string): number {
-  return sectorCode === "DTF" || sectorCode === "DTF_UV" ? 250 : 100;
+  return DTF_SECTORS.has(sectorCode) ? 250 : 100;
 }
 
 /**
@@ -101,33 +106,27 @@ export interface FileCheck {
 
 const fmt = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",");
 
-const extension = (filename: string) => /\.([a-z0-9]{2,5})$/i.exec(filename)?.[1]?.toLowerCase() ?? null;
-
-/** Formatos de impresión que no son PNG. Con otra extensión no se opina: un ZIP o RAR puede traer el PNG adentro. */
-const NOT_PNG = new Set(["pdf", "jpg", "jpeg", "tif", "tiff", "ai", "eps", "psd", "cdr", "svg"]);
-/** D-199: tableros donde el archivo tiene que ser PNG con fondo transparente. */
-const PNG_ONLY_SECTORS = new Set(["DTF", "DTF_UV"]);
+/** D-199: formatos de impresión que no son PNG. Los comprimidos no cuentan: pueden traer el PNG adentro. */
+const NOT_PNG: readonly string[] = ALLOWED_EXTENSIONS.filter((e) => e !== "png" && e !== "zip" && e !== "rar");
 
 /**
  * D-199: en DTF Textil y DTF UV el archivo tiene que ser PNG. Si el pedido no trae ningún PNG y todos sus
- * archivos son de otro formato conocido (PDF, JPG, CDR…), es un error claro. Con un comprimido o un
+ * archivos son de otro formato de impresión (PDF, JPG, CDR…), es un error claro. Con un comprimido o un
  * archivo sin extensión conocida no se opina: puede ser el PNG.
  */
-export function wrongFormatCheck(sector: { code: string; name: string }, filenames: readonly string[]): FileCheck | null {
-  if (!PNG_ONLY_SECTORS.has(sector.code) || !filenames.length) return null;
-  const exts = filenames.map(extension);
-  if (!exts.every((e) => e !== null && NOT_PNG.has(e))) return null;
-  const found = [...new Set(exts)].map((e) => e!.toUpperCase()).join(", ");
+export function wrongFormatCheck(input: { sectorCode: string; sectorName: string; filenames: readonly string[] }): FileCheck | null {
+  if (!DTF_SECTORS.has(input.sectorCode) || !input.filenames.length) return null;
+  const exts = input.filenames.map(extensionOf);
+  if (!exts.every((e) => NOT_PNG.includes(e))) return null;
+  const found = [...new Set(exts)].map((e) => e.toUpperCase());
+  const what = found.length === 1 ? `El archivo es ${found[0]}` : `Los archivos son ${found.slice(0, -1).join(", ")} y ${found.at(-1)}`;
   return {
     verdict: "error",
     reasonCode: "WRONG_FORMAT",
-    detail: `El archivo es ${found}. Para ${sector.name} tiene que ser PNG con fondo transparente.`,
-    file: filenames[0],
+    detail: `${what}. Para ${input.sectorName} tiene que ser PNG con fondo transparente.`,
+    file: input.filenames[0],
   };
 }
-
-/** D-199: lo que dicen los nombres de los archivos, sin la extensión, para leer el efecto o la medida cuando el mail no los dice. */
-export const fileNamesText = (filenames: readonly string[]) => filenames.map((f) => f.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/_+/g, " ")).join("\n");
 
 export function checkFile(input: {
   sectorCode: string;

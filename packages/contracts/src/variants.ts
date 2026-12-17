@@ -244,14 +244,15 @@ const plain = (t: string) =>
  * Qué opción nombra un mail (D-095): por el código ("SET") o por el nombre ("glitter"). Solo si nombra
  * exactamente una; si nombra varias o ninguna, null y la elige el taller. D-108: gana la frase más
  * completa, así "polar antipeeling" no es también "polar" ni "set de microfibra premium" es "set".
+ * D-199: en el nombre de un archivo el código no cuenta ("foto 1.png" no es Fotoluminiscente): `byCode: false`.
  */
-export function detectVariant<T extends { id: string; code: string; name: string }>(text: string, variants: readonly T[]): string | null {
+export function detectVariant<T extends { id: string; code: string; name: string }>(text: string, variants: readonly T[], opts: { byCode?: boolean } = {}): string | null {
   const t = ` ${plain(text).replace(/[^a-z0-9-]+/g, " ")} `;
   const hits: { id: string; phrase: string }[] = [];
   for (const v of variants) {
     const n = plain(v.name).replace(/[^a-z0-9]+/g, " ").trim();
     const c = plain(v.code);
-    if (t.includes(` ${c} `)) hits.push({ id: v.id, phrase: c });
+    if (opts.byCode !== false && t.includes(` ${c} `)) hits.push({ id: v.id, phrase: c });
     if (!GENERIC.has(n) && n.length >= 3 && t.includes(` ${n} `)) hits.push({ id: v.id, phrase: n });
   }
   const kept = hits.filter((h) => !hits.some((o) => o.id !== h.id && o.phrase !== h.phrase && ` ${o.phrase} `.includes(` ${h.phrase} `)));

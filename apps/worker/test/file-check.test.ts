@@ -191,6 +191,35 @@ describe("control automático del archivo en el pedido (D-065)", () => {
     }
   });
 
+  it("D-199: con un link que se está bajando, un PDF adjunto no es error de formato (el PNG puede venir en el link)", async () => {
+    await autoOn();
+    const r = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm https://we.tl/t-abc123", Buffer.from("%PDF-1.4"), "muestra.pdf"));
+    await processFileChecks(prisma, storage);
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! } });
+    expect(job.externalLinks.length).toBe(1);
+    expect(job.status).toBe("RECEIVED");
+    expect((job.fileCheck as { reasonCode?: string }).reasonCode).not.toBe("WRONG_FORMAT");
+  });
+
+  it("D-199: si el equipo sacó el pedido de 'Archivo con error' porque el cliente lo quiere igual, el formato no lo vuelve a mandar", async () => {
+    await autoOn();
+    const r = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", Buffer.from("%PDF-1.4"), "remeras.pdf"));
+    const user = await prisma.user.create({ data: { email: `taller-${seq}@viavinilo.test`, name: "Taller", roles: ["PRODUCTION"] } });
+    await prisma.jobOrder.update({ where: { id: r.jobId! }, data: { status: "RECEIVED", fileCheck: Prisma.DbNull } });
+    await prisma.jobEvent.create({ data: { jobId: r.jobId!, fromStatus: "FILE_ERROR", toStatus: "RECEIVED", userId: user.id } });
+    await processFileChecks(prisma, storage);
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! } });
+    expect(job.status).toBe("RECEIVED");
+    expect(job.fileCheck).toMatchObject({ verdict: "error", reasonCode: "WRONG_FORMAT" });
+  });
+
+  it("D-199: el código de una opción en el nombre del archivo no cuenta («foto 1.png» no es Fotoluminiscente)", async () => {
+    await prisma.sectorVariant.upsert({ where: { sectorId_code: { sectorId: sector.id, code: "FOTO" } }, update: {}, create: { sectorId: sector.id, code: "FOTO", name: "Fotoluminiscente" } });
+    const r = await ingestMail(deps(), sector as never, await mail("", png(100, 100), "foto 1.png"));
+    await processFileChecks(prisma, storage);
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! } })).variantId).toBeNull();
+  });
+
   it("D-199: con el mail vacío, el efecto y la medida salen del nombre del archivo", async () => {
     const r = await ingestMail(deps(), sector as never, await mail("", png(6825, 6189), "ana perez- dtf - 0,58x0,52 - efecto dorado.png"));
     await processFileChecks(prisma, storage);

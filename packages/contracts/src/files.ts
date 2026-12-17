@@ -20,6 +20,9 @@ export function extensionOf(name: string): string {
   return /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
 }
 
+/** El nombre sin la extensión ("remera 58x100.png" → "remera 58x100"). */
+export const withoutExtension = (name: string) => name.replace(/\.[a-z0-9]+$/i, "");
+
 export function isAllowedFile(name: string): boolean {
   return (ALLOWED_EXTENSIONS as readonly string[]).includes(extensionOf(name));
 }
