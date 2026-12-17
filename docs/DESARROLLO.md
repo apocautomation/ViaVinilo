@@ -2342,6 +2342,17 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Todos o ninguno**: si alguno de los tildados cambió mientras tanto (se cotizó, se movió o lo juntó otra persona), no se junta ninguno y se pide actualizar el tablero. Se juntan hasta 20 de una vez, los mismos que puede mostrar la lista.
 - **Impacto**: `POST /jobs/:id/group` pasa de `{ into }` a `{ from: [...] }` (los que se juntan en `:id`). Cada juntado queda en el historial y en la auditoría (`group`) como antes. Sin migración.
 
+### D-199 · 17/12/2026 · Via Vinilo + Ezequiel · en DTF el archivo que no es PNG pasa a error, y el efecto se lee del nombre del archivo
+- **Casos**: VV-006223 (DTF Textil) llegó con un PDF y el control dijo «no se pudo controlar solo»; el equipo lo pasó a mano a «Archivo con error». VV-006229 llegó con el mail vacío y el archivo «… 0,58x0,52 - efecto dorado.png»: quedó sin opción de impresión, así que la tarjeta no salió en verde (D-166), y sin medida.
+- **Formato en DTF**: en DTF Textil y DTF UV el archivo tiene que ser PNG con fondo transparente (lo dicen los agentes de Runamatic, `docs/referencias/runamatic-agentes.md`). Ahí mismo dice que un PDF, CDR, AI o PSD «se imprime bajo responsabilidad del cliente». Ezequiel define: que lo marque con error. Si el cliente igual lo quiere así, el equipo lo vuelve al paso anterior.
+  - Si el pedido no trae ningún PNG y todos sus archivos son de otro formato de impresión (PDF, JPG, TIF, AI, EPS, PSD, CDR, SVG), el control da error con el motivo nuevo «Formato equivocado» y el texto «El archivo es PDF. Para DTF Textil tiene que ser PNG con fondo transparente.».
+  - Con el paso automático prendido (D-065) el pedido pasa solo a «Archivo con error» y al cliente le llega el aviso de siempre (D-141) con ese texto.
+  - No se opina si hay un ZIP, un RAR o un archivo sin extensión conocida (puede traer el PNG), si el archivo todavía no se bajó del link, ni en pedidos con varios mails juntos (D-191, D-194).
+  - Un JPG en DTF ya no se controla por resolución: también es formato equivocado.
+- **Nombre del archivo**: al controlar el archivo, si el pedido no tiene opción de impresión se busca en los nombres de sus archivos («dorado», «glitter», el código), con la misma regla que en el mail (D-095): tiene que nombrar una sola. Y si el mail no trae una medida clara, el control usa la del nombre del archivo; si no tiene unidad, se supone y nunca mueve el pedido solo (D-071). Lo que dice el mail manda sobre el nombre del archivo. Vale también para los archivos que llegan por link.
+- **Sin tocar**: la medida del nombre del archivo solo se usa para el control; no se guarda en el pedido ni cuenta metros. Los pedidos ya controlados no se vuelven a controlar.
+- **Impacto**: migración `20261217120000_wrong_format_reason` (agrega el motivo). Avanza I-24: el formato equivocado en DTF es un caso de paso automático.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

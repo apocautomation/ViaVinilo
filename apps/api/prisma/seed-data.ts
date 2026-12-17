@@ -65,6 +65,7 @@ export const FILE_ERROR_REASONS: FileErrorReasonSeed[] = [
   { code: "CORRUPT_FILE", label: "Archivo dañado o no se puede abrir" },
   { code: "MISSING_BLEED", label: "Falta sangrado" },
   { code: "WAITING_FABRIC", label: "Esperando tela del cliente", onHold: true },
+  { code: "WRONG_FORMAT", label: "Formato equivocado" },
 ].map((r, i) => ({ ...r, sortOrder: i + 1 }));
 
 /** Materiales u opciones de impresión por tablero (D-095). */

@@ -88,7 +88,7 @@ export interface FileCheck {
   /** ok: cumple · review: dudoso, lo mira el operador · error: claramente mal · unknown: no se pudo controlar */
   verdict: "ok" | "review" | "error" | "unknown";
   /** Código de FileErrorReason cuando hay un problema. */
-  reasonCode?: "LOW_RESOLUTION";
+  reasonCode?: "LOW_RESOLUTION" | "WRONG_FORMAT";
   /** Explicación para el operador y para el cliente. */
   detail: string;
   effectiveDpi?: number;
@@ -100,6 +100,34 @@ export interface FileCheck {
 }
 
 const fmt = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",");
+
+const extension = (filename: string) => /\.([a-z0-9]{2,5})$/i.exec(filename)?.[1]?.toLowerCase() ?? null;
+
+/** Formatos de impresión que no son PNG. Con otra extensión no se opina: un ZIP o RAR puede traer el PNG adentro. */
+const NOT_PNG = new Set(["pdf", "jpg", "jpeg", "tif", "tiff", "ai", "eps", "psd", "cdr", "svg"]);
+/** D-199: tableros donde el archivo tiene que ser PNG con fondo transparente. */
+const PNG_ONLY_SECTORS = new Set(["DTF", "DTF_UV"]);
+
+/**
+ * D-199: en DTF Textil y DTF UV el archivo tiene que ser PNG. Si el pedido no trae ningún PNG y todos sus
+ * archivos son de otro formato conocido (PDF, JPG, CDR…), es un error claro. Con un comprimido o un
+ * archivo sin extensión conocida no se opina: puede ser el PNG.
+ */
+export function wrongFormatCheck(sector: { code: string; name: string }, filenames: readonly string[]): FileCheck | null {
+  if (!PNG_ONLY_SECTORS.has(sector.code) || !filenames.length) return null;
+  const exts = filenames.map(extension);
+  if (!exts.every((e) => e !== null && NOT_PNG.has(e))) return null;
+  const found = [...new Set(exts)].map((e) => e!.toUpperCase()).join(", ");
+  return {
+    verdict: "error",
+    reasonCode: "WRONG_FORMAT",
+    detail: `El archivo es ${found}. Para ${sector.name} tiene que ser PNG con fondo transparente.`,
+    file: filenames[0],
+  };
+}
+
+/** D-199: lo que dicen los nombres de los archivos, sin la extensión, para leer el efecto o la medida cuando el mail no los dice. */
+export const fileNamesText = (filenames: readonly string[]) => filenames.map((f) => f.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/_+/g, " ")).join("\n");
 
 export function checkFile(input: {
   sectorCode: string;

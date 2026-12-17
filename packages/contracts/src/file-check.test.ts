@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkFile, readImageInfo, readPdfPageSize } from "./file-check";
+import { checkFile, readImageInfo, readPdfPageSize, fileNamesText, wrongFormatCheck } from "./file-check";
 
 /** Cabecera mínima de un PNG con ese tamaño. */
 function png(width: number, height: number, colorType = 6): Uint8Array {
@@ -118,5 +118,20 @@ describe("control del archivo: PDF y medidas sin unidad (D-071)", () => {
     // Un largo suelto ("58 cm") no es otra medida: el error claro sigue siendo error.
     const solo = checkFile({ ...dtf, image: { format: "png", width: 1362, height: 718 }, measures: [{ raw: "58cm x 19cm", widthCm: 58, heightCm: 19 }, { raw: "58 cm" }] });
     expect(solo.verdict).toBe("error");
+  });
+});
+
+describe("formato del archivo en DTF (D-199)", () => {
+  const dtf = { code: "DTF", name: "DTF Textil" };
+  it("D-199: en DTF Textil y DTF UV, sin ningún PNG es error de formato", () => {
+    expect(wrongFormatCheck(dtf, ["remeras.pdf"])).toMatchObject({ verdict: "error", reasonCode: "WRONG_FORMAT", detail: "El archivo es PDF. Para DTF Textil tiene que ser PNG con fondo transparente." });
+    expect(wrongFormatCheck({ code: "DTF_UV", name: "DTF UV" }, ["a.JPG", "b.cdr"])?.detail).toBe("El archivo es JPG, CDR. Para DTF UV tiene que ser PNG con fondo transparente.");
+  });
+  it("D-199: con un PNG, un comprimido o un archivo sin extensión conocida no opina; en otros tableros tampoco", () => {
+    for (const files of [["remera.png", "muestra.pdf"], ["todo.zip"], ["todo.rar", "nota.pdf"], ["descarga"], []]) expect(wrongFormatCheck(dtf, files)).toBeNull();
+    expect(wrongFormatCheck({ code: "SUBLIMACION", name: "Sublimación" }, ["remeras.pdf"])).toBeNull();
+  });
+  it("D-199: el texto de los nombres de archivo va sin la extensión y con los guiones bajos como espacios", () => {
+    expect(fileNamesText(["ana_perez 0,58x0,52 dorado.png", "otro.PDF"])).toBe("ana perez 0,58x0,52 dorado\notro");
   });
 });

@@ -38,7 +38,9 @@ beforeAll(async () => {
   stopDb = db.stop;
   prisma = new PrismaClient({ datasources: { db: { url: db.url } } });
   sector = await prisma.sector.create({ data: { code: "DTF", name: "DTF", inboxEmail: "dtf@viavinilo.test" } });
+  // WRONG_FORMAT (D-199) lo crea la migración.
   await prisma.fileErrorReason.create({ data: { code: "LOW_RESOLUTION", label: "Resolución baja" } });
+  await prisma.sectorVariant.createMany({ data: [{ sectorId: sector.id, code: "NOR", name: "Normal" }, { sectorId: sector.id, code: "DOR", name: "Dorado" }, { sectorId: sector.id, code: "GLI", name: "Glitter" }] });
   // Ana usa la app (D-147): le pueden llegar los mensajes "por la app".
   await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Ana", appPasswordHash: "scrypt$test", appPasswordSetAt: new Date(), emails: { create: { email: "ana@cliente.test", isPrimary: true } } } });
 });
@@ -162,10 +164,47 @@ describe("control automático del archivo en el pedido (D-065)", () => {
 
   it("D-071: un PDF se controla por el tamaño de su página", async () => {
     const pdf = Buffer.from(["%PDF-1.4", "1 0 obj", "<< /Type /Page /MediaBox [0 0 1644.09 2834.65] >>", "endobj", ""].join("\n"));
-    const r = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", pdf, "remeras.pdf"));
+    // En Sublimación el formato es PDF; en DTF tiene que ser PNG (D-199).
+    const sublimation = await prisma.sector.create({ data: { code: "SUBLIMACION", name: "Sublimación", inboxEmail: "sublimacion@viavinilo.test" } });
+    const r = await ingestMail(deps(), sublimation as never, await mail("Medida: 58 x 100 cm", pdf, "remeras.pdf"));
     await processFileChecks(prisma, storage);
     const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! } });
     expect(job.fileCheck).toMatchObject({ verdict: "ok", detail: "El PDF mide 58 × 100 cm, lo pedido.", file: "remeras.pdf" });
+  });
+
+  it("D-199: en DTF un PDF pasa solo a 'Archivo con error' por formato equivocado; un ZIP o un PDF junto a un PNG, no", async () => {
+    await autoOn();
+    const wrong = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", Buffer.from("%PDF-1.4"), "remeras.pdf"));
+    const zipped = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", Buffer.from("PK"), "remeras.zip"));
+    const both = await ingestMail(deps(), sector as never, await mail("Medida: 58 x 100 cm", Buffer.from("%PDF-1.4"), "muestra.pdf"));
+    await prisma.jobFile.create({ data: { jobId: both.jobId!, filename: "remera.png", storageKey: "x/remera.png", sizeBytes: 10n, mime: "image/png", checksum: "x" } });
+    expect(await processFileChecks(prisma, storage)).toMatchObject({ errors: 1 });
+
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: wrong.jobId! }, include: { events: { include: { reason: true } } } });
+    expect(job.status).toBe("FILE_ERROR");
+    expect(job.fileCheck).toMatchObject({ verdict: "error", reasonCode: "WRONG_FORMAT", detail: "El archivo es PDF. Para DTF tiene que ser PNG con fondo transparente." });
+    expect(job.events.at(-1)?.reason?.code).toBe("WRONG_FORMAT");
+    for (const id of [zipped.jobId!, both.jobId!]) {
+      const other = await prisma.jobOrder.findUniqueOrThrow({ where: { id } });
+      expect(other.status).toBe("RECEIVED");
+      expect((other.fileCheck as { verdict: string }).verdict).not.toBe("error");
+    }
+  });
+
+  it("D-199: con el mail vacío, el efecto y la medida salen del nombre del archivo", async () => {
+    const r = await ingestMail(deps(), sector as never, await mail("", png(6825, 6189), "ana perez- dtf - 0,58x0,52 - efecto dorado.png"));
+    await processFileChecks(prisma, storage);
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! }, include: { variant: true } });
+    expect(job.variant?.code).toBe("DOR");
+    expect(job.fileCheck).toMatchObject({ verdict: "ok", effectiveDpi: 299 });
+  });
+
+  it("D-199: lo que dice el mail manda sobre el nombre del archivo", async () => {
+    const r = await ingestMail(deps(), sector as never, await mail("Va en glitter. Medida: 58 x 100 cm", png(5709, 9843), "viejo dorado 10x10cm.png"));
+    await processFileChecks(prisma, storage);
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! }, include: { variant: true } });
+    expect(job.variant?.code).toBe("GLI");
+    expect(job.fileCheck).toMatchObject({ verdict: "ok", effectiveDpi: 250 });
   });
 
   it("D-086: si el taller corrigió la medida, el control usa esa y no la que escribió el cliente", async () => {
