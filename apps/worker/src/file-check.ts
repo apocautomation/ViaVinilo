@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { BEFORE_QUOTE_STATUSES, checkFile, measuresOf, readImageInfo, readPdfPageSize, type FileCheck } from "@viavinilo/contracts";
+import { BEFORE_QUOTE_STATUSES, checkFile, detectVariant, measuresForFile, readImageInfo, readPdfPageSize, withoutExtension, wrongFormatCheck, type FileCheck } from "@viavinilo/contracts";
 import type { FileStorage } from "./storage";
 
 /**
@@ -8,6 +8,8 @@ import type { FileStorage } from "./storage";
  * - Siempre guarda el resultado en el pedido: el tablero lo muestra como sugerencia.
  * - Si el archivo está claramente mal y el control automático está prendido, el pedido pasa solo a
  *   "Archivo con error" con el motivo. Arranca apagado; lo prende el dueño (I-24).
+ * - D-199: si el pedido no tiene opción de impresión y el nombre del archivo la dice («… dorado.png»), la
+ *   carga. Va acá porque es el único paso por el que pasan los archivos del mail, de la app y de los links.
  */
 export const FILE_CHECK_SETTING_KEY = "auto-file-error";
 
@@ -29,6 +31,54 @@ function mergedMails(specs: Prisma.JsonValue): number {
   return Array.isArray(ids) ? ids.length : 0;
 }
 
+/** D-199: una persona del equipo ya sacó el pedido de "Archivo con error". */
+async function teamTookOutOfError(prisma: PrismaClient, jobId: string): Promise<boolean> {
+  return (await prisma.jobEvent.count({ where: { jobId, fromStatus: "FILE_ERROR", userId: { not: null } } })) > 0;
+}
+
+/**
+ * D-199: el efecto de DTF Textil que el mail no dijo y el nombre del archivo sí («… efecto dorado.png»), por el
+ * nombre de la opción y no por el código. Con varios mails juntos, no: los archivos son de pedidos distintos.
+ */
+async function effectFromFileNames(prisma: PrismaClient, job: JobToCheck): Promise<string | null> {
+  if (job.variantId || job.sector.code !== "DTF" || !job.files.length || mergedMails(job.requestedSpecs)) return null;
+  const names = job.files.map((f) => withoutExtension(f.filename).replace(/[-_]+/g, " ")).join("\n");
+  const variants = await prisma.sectorVariant.findMany({ where: { sectorId: job.sectorId, active: true }, select: { id: true, code: true, name: true } });
+  return detectVariant(names, variants, { byCode: false });
+}
+
+type JobToCheck = Prisma.JobOrderGetPayload<{ include: { sector: { select: { code: true; name: true } }; files: true } }>;
+
+/** Qué dio el control y de qué archivo (el que habilita el paso automático, si llegó después de prenderlo). */
+async function decideCheck(job: JobToCheck, storage: Pick<FileStorage, "getHead">): Promise<{ check: FileCheck; file?: JobToCheck["files"][number] }> {
+  // D-191: con varios mails juntos no se sabe qué medida va con qué archivo: lo revisa el equipo y el
+  // pedido nunca pasa solo a "Archivo con error".
+  const merged = mergedMails(job.requestedSpecs);
+  if (merged) return { check: { verdict: "unknown", detail: `Se juntaron ${merged + 1} mails del cliente en este pedido: revisá cada archivo con su medida.` } };
+  const linkPending = job.externalLinks.length > 0 && !job.linksFetchedAt;
+  // D-199: en DTF el archivo tiene que ser PNG. Si un link se está bajando o no se pudo bajar, el PNG puede
+  // estar ahí: no se opina.
+  const wrongFormat = linkPending || job.linksNote ? null : wrongFormatCheck({ sectorCode: job.sector.code, sectorName: job.sector.name, filenames: job.files.map((f) => f.filename) });
+  if (wrongFormat) return { check: wrongFormat, file: job.files[0] };
+  // Se controla el archivo más nuevo que se pueda leer: primero una imagen, si no un PDF.
+  const file = job.files.find((f) => IMAGE.test(f.filename)) ?? job.files.find((f) => PDF.test(f.filename));
+  if (!file) {
+    if (job.files.length) return { check: { verdict: "unknown", detail: "El archivo no es PNG, JPG ni PDF: no se puede controlar solo." } };
+    return { check: { verdict: "unknown", detail: job.linksNote ?? (linkPending ? "El archivo llegó por un link: se está bajando." : "El pedido no tiene archivos guardados.") } };
+  }
+  const head = await storage.getHead(file.storageKey, 2 * 1024 * 1024).catch(() => null);
+  const isPdf = PDF.test(file.filename);
+  const check = checkFile({
+    sectorCode: job.sector.code,
+    sectorName: job.sector.name,
+    filename: file.filename,
+    image: head && !isPdf ? readImageInfo(head) : null,
+    pdf: head && isPdf ? readPdfPageSize(head) : null,
+    measures: measuresForFile(job.requestedSpecs, job.description, job.measure, file.filename),
+  });
+  return { check, file };
+}
+
 export async function processFileChecks(
   prisma: PrismaClient,
   storage: Pick<FileStorage, "getHead">,
@@ -47,39 +97,21 @@ export async function processFileChecks(
   let errors = 0;
 
   for (const job of jobs) {
-    // D-191: con varios mails juntos no se sabe qué medida va con qué archivo: lo revisa el equipo y el
-    // pedido nunca pasa solo a "Archivo con error".
-    const merged = mergedMails(job.requestedSpecs);
-    // Se controla el archivo más nuevo que se pueda leer: primero una imagen, si no un PDF.
-    const file = merged ? undefined : (job.files.find((f) => IMAGE.test(f.filename)) ?? job.files.find((f) => PDF.test(f.filename)));
-    let check: FileCheck;
-    if (merged) {
-      check = { verdict: "unknown", detail: `Se juntaron ${merged + 1} mails del cliente en este pedido: revisá cada archivo con su medida.` };
-    } else if (!file) {
-      const noFile = job.linksNote ?? (job.externalLinks.length && !job.linksFetchedAt ? "El archivo llegó por un link: se está bajando." : "El pedido no tiene archivos guardados.");
-      check = job.files.length
-        ? { verdict: "unknown", detail: "El archivo no es PNG, JPG ni PDF: no se puede controlar solo." }
-        : { verdict: "unknown", detail: noFile };
-    } else {
-      const head = await storage.getHead(file.storageKey, 2 * 1024 * 1024).catch(() => null);
-      const isPdf = PDF.test(file.filename);
-      check = checkFile({
-        sectorCode: job.sector.code,
-        sectorName: job.sector.name,
-        filename: file.filename,
-        image: head && !isPdf ? readImageInfo(head) : null,
-        pdf: head && isPdf ? readPdfPageSize(head) : null,
-        measures: measuresOf(job.requestedSpecs, job.description, job.measure),
-      });
-    }
+    const decided = await decideCheck(job, storage);
     // D-077: si un link no se pudo bajar, el operador lo tiene que ver aunque el pedido tenga otro archivo.
-    if (job.linksNote) check = { ...check, linkNote: job.linksNote };
-    // Paso automático: solo si está prendido, el caso es claro y el archivo llegó después de prenderlo.
-    const autoError = check.verdict === "error" && since !== null && file !== undefined && file.createdAt >= since;
-    const reason = autoError ? await prisma.fileErrorReason.findUnique({ where: { code: check.reasonCode ?? "LOW_RESOLUTION" } }) : null;
+    const check: FileCheck = job.linksNote ? { ...decided.check, linkNote: job.linksNote } : decided.check;
+    const { file } = decided;
+    // Paso automático: solo si está prendido, el caso es claro y el archivo llegó después de prenderlo. D-199: si
+    // el equipo ya sacó el pedido de "Archivo con error" (el cliente lo quiere igual), el formato no lo vuelve a mandar.
+    const autoError =
+      check.verdict === "error" && since !== null && file !== undefined && file.createdAt >= since && !(check.reasonCode === "WRONG_FORMAT" && (await teamTookOutOfError(prisma, job.id)));
+    const reason = autoError && check.reasonCode ? await prisma.fileErrorReason.findUnique({ where: { code: check.reasonCode } }) : null;
+    const variantId = await effectFromFileNames(prisma, job);
     // D-141: el resultado y el paso se guardan juntos, así el aviso al cliente nunca ve uno sin el otro.
     await prisma.$transaction(async (tx) => {
       await tx.jobOrder.update({ where: { id: job.id }, data: { fileCheck: check as unknown as Prisma.InputJsonValue } });
+      // Si alguien eligió la opción mientras tanto, no se pisa.
+      if (variantId) await tx.jobOrder.updateMany({ where: { id: job.id, variantId: null }, data: { variantId } });
       if (!autoError) return;
       const { count } = await tx.jobOrder.updateMany({ where: { id: job.id, status: job.status }, data: { status: "FILE_ERROR", onHold: false } });
       if (count === 0) return;
