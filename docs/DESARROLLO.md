@@ -2294,7 +2294,7 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Botón**: «Marcar impreso» pasa a «Marcar imprimiendo». El paso y lo que ve el cliente no cambian (ya decían «Imprimiendo»).
 - **Juntar pedidos a mano** (reemplaza el agrupado automático de D-191):
   - Cada mail vuelve a entrar como un pedido separado, como antes de D-191.
-  - En el panel del pedido aparece «Juntar con otro pedido» cuando el cliente tiene otro pedido por mail en el mismo tablero (y sub-servicio), sin urgencia y sin cotizar: alta pendiente, «Archivo recibido», «Descargado» o «Preparado». Se elige con cuál; ese es el que queda.
+  - En el panel del pedido aparece «Juntar con otro pedido» cuando el cliente tiene otro pedido por mail en el mismo tablero (y sub-servicio), sin urgencia y sin cotizar: alta pendiente, «Archivo recibido», «Descargado» o «Preparado». Se elige con cuál; ese es el que queda. **Cambiado por D-198** (17/12): se tildan uno o varios y el que queda es el abierto.
   - El que queda suma los archivos, los links (si no se habían bajado, se bajan; los ya bajados no se bajan de nuevo), las medidas (los metros cuentan todo) y el texto del otro mail, con la nota del cliente si la hay. Si le faltaba el material, la sucursal de retiro o la medida, toma los del otro. Una medida corregida a mano en uno solo deja de mandar, para que cuenten las de los dos. El control del archivo pasa a «lo revisa el equipo», como en D-191.
   - Si un link del otro pedido se estaba bajando justo cuando se juntaron, el archivo termina en el que quedó.
   - El otro pedido se elimina como en D-088: deja de verse en el tablero y en la app del cliente, sigue en la base con su historial. Al cliente no le llega aviso. Los dos quedan en el historial («Se juntó el VV-…» / «Se juntó con el VV-…») y en la auditoría (`group`).
@@ -2334,6 +2334,13 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Cómo queda**: la sucursal junta pedidos con las mismas reglas que el resto (por mail, del mismo cliente y tablero, sin urgencia, antes de cotizar). Solo con los pedidos que ve en su tablero: los de su sucursal, o los de las dos si tiene el tilde (D-187). Queda en el historial y en la auditoría con su usuario, como siempre.
 - **Por qué está bien**: juntar se hace antes de cotizar, que es justo lo que la sucursal ya hace desde D-194; no toca precios ni descarga archivos (D-133). Sí cambia datos de los dos pedidos y saca el juntado del tablero y de la app del cliente, como cuando lo hace el taller: es una excepción aceptada al «sin cambiar datos del pedido» de D-194 y no es el «Eliminar pedido» del dueño (D-088).
 - **Impacto**: `POST /jobs/:id/group` abierto al rol Sucursal; `groupTargets` filtra por la sucursal. Sin migración.
+
+### D-198 · 17/12/2026 · Via Vinilo + Ezequiel · juntar varios pedidos de una vez
+- **Pedido**: «Juntar con otro pedido» dejaba elegir uno solo. Si un cliente manda 4 mails que son un trabajo, había que juntar de a uno, tres veces.
+- **Cómo queda**: se entra al pedido que tiene que quedar y en «Juntar con otros pedidos» se tildan uno o varios. Todos pasan a ese pedido (archivos, links, medidas y el texto de cada mail, debajo del suyo y del más viejo al más nuevo) y dejan de verse en el tablero y en la app del cliente, igual que en D-194. El panel queda abierto en el pedido que quedó. Si hay uno solo para juntar, el botón y el título dicen «Juntar con otro pedido».
+- **Cambia quién queda**: antes quedaba el pedido elegido en la lista; ahora queda el abierto. Con varios tildados no hay uno elegido, y es más claro entrar al que queda.
+- **Todos o ninguno**: si alguno de los tildados cambió mientras tanto (se cotizó, se movió o lo juntó otra persona), no se junta ninguno y se pide actualizar el tablero. Se juntan hasta 20 de una vez, los mismos que puede mostrar la lista.
+- **Impacto**: `POST /jobs/:id/group` pasa de `{ into }` a `{ from: [...] }` (los que se juntan en `:id`). Cada juntado queda en el historial y en la auditoría (`group`) como antes. Sin migración.
 
 ## 5. Pendientes del cliente para arrancar la E1
 

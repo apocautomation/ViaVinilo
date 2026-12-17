@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { formIntent } from "./order-form";
 
-const fields = (values: Record<string, string>) => (name: string) => values[name] ?? "";
+const fields = (values: Record<string, string>, lists: Record<string, string[]> = {}) =>
+  Object.assign((name: string) => values[name] ?? "", { all: (name: string) => lists[name] ?? [] });
 
 describe("D-079: formulario del panel del pedido", () => {
   it("cotiza con precio, seña y hora estimada en hora de Salta", () => {
@@ -100,8 +101,8 @@ describe("D-165: pasar el pedido a otro tablero", () => {
 });
 
 describe("D-194: juntar con otro pedido", () => {
-  it("D-194: manda el pedido elegido; sin elegir, lo pide", () => {
-    expect(formIntent("group", fields({ into: "job-1" }), null)).toEqual({ kind: "group", into: "job-1" });
-    expect(formIntent("group", fields({}), null)).toEqual({ kind: "invalid", message: "Elegí con qué pedido se junta." });
+  it("D-198: manda todos los pedidos tildados; sin tildar, los pide", () => {
+    expect(formIntent("group", fields({}, { from: ["job-1", "job-2"] }), null)).toEqual({ kind: "group", from: ["job-1", "job-2"] });
+    expect(formIntent("group", fields({}), null)).toEqual({ kind: "invalid", message: "Tildá los pedidos que se juntan con este." });
   });
 });
