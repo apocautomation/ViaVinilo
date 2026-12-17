@@ -498,6 +498,20 @@ describe("la sucursal entrega los pedidos (D-164)", () => {
     expect((await http("sanJuan").post(`/jobs/${job.id}/step-back`, {})).body.status).toBe("PREPARED");
   });
 
+  it("D-196: ventas carga la medida real al cotizar; queda auditada y manda sobre la del mail", async () => {
+    const job = await newJob("DTF", { status: "PREPARED" });
+    const quoted = await move(job.id, "QUOTED", { quotedAmount: "8270", measure: "  58 x 120 cm " });
+    expect(quoted.status).toBe(200);
+    expect(quoted.body).toMatchObject({ status: "QUOTED", measure: "58 x 120 cm" });
+    const row = await prisma.jobOrder.findUniqueOrThrow({ where: { id: job.id } });
+    expect(row.requestedSpecs).toMatchObject({ measureEdited: true });
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: job.id, action: "measure" } });
+    expect(audit.after).toEqual({ measure: "58 x 120 cm" });
+    // Vacía no borra la que estaba.
+    await http("sanJuan").post(`/jobs/${job.id}/step-back`, {});
+    expect((await move(job.id, "QUOTED", { quotedAmount: "8270", measure: "" })).body.measure).toBe("58 x 120 cm");
+  });
+
   it("D-164: lo del taller no lo mueve (cotizar, imprimir, cancelar) y el pedido de la otra sucursal no lo toca", async () => {
     const received = await newJob("DTF");
     expect((await move(received.id, "QUOTED")).status).toBe(403);

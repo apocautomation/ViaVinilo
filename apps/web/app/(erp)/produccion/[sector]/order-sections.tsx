@@ -404,6 +404,18 @@ function QuoteFields({ job }: { job: JobDetail }) {
   return (
     <>
       <h3>Cotizar</h3>
+      {/* D-196: la medida real se carga acá mismo; la sucursal también cotiza y no tiene el lápiz de la medida. */}
+      <label className="field">
+        Medida real del trabajo
+        <input
+          name="measure"
+          defaultValue={job.measure ?? ""}
+          placeholder="Ej.: 58 x 100 cm"
+          maxLength={80}
+          autoFocus={!job.measure}
+        />
+        <small className="muted">Si el cliente no la escribió o no es la que lleva, poné la real.</small>
+      </label>
       <label className="field">
         Precio (pesos)
         <MoneyInput
@@ -411,7 +423,7 @@ function QuoteFields({ job }: { job: JobDetail }) {
           placeholder="Ej.: 20.000"
           defaultValue={job.quotedAmount ? job.quotedAmount.replace(".", ",") : ""}
           required
-          autoFocus
+          autoFocus={!!job.measure}
         />
       </label>
       <label className="field">

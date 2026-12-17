@@ -41,6 +41,8 @@ function quoteIntent(text: FieldReader): FormIntent {
       quotedAmount: text("amount"),
       depositAmount: deposit || null,
       ...(eta ? { estimatedReadyAt: eta } : {}),
+      // D-196: vacía, queda la medida que tenía.
+      ...(text("measure") ? { measure: text("measure") } : {}),
     },
   };
 }

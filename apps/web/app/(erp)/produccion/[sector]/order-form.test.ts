@@ -27,6 +27,12 @@ describe("D-079: formulario del panel del pedido", () => {
       body: { to: "QUOTED", quotedAmount: "1000", depositAmount: null },
     });
   });
+  it("D-196: manda la medida real si se escribió", () => {
+    expect(formIntent("quote", fields({ amount: "1000", measure: "58 x 120 cm" }), "QUOTED")).toEqual({
+      kind: "move",
+      body: { to: "QUOTED", quotedAmount: "1000", depositAmount: null, measure: "58 x 120 cm" },
+    });
+  });
   it("rechaza una fecha mal escrita", () => {
     expect(formIntent("quote", fields({ amount: "1000", etaDate: "31/02/2026" }), "QUOTED")).toEqual({
       kind: "invalid",
