@@ -4,6 +4,9 @@ import type { AuthUser } from "../auth/decorators";
 import { listOf, mailSubject, specsObject, textOf } from "../common/mail-specs";
 import { branchJobsWhere } from "./sector-access";
 
+/** Un cliente con más pedidos abiertos en el mismo tablero es raro: la lista no ofrece más y no se juntan más que esos de una vez. */
+export const MAX_GROUP_TARGETS = 20;
+
 /** Lo que se guarda del texto de todos los mails juntos en el pedido. */
 const GROUPED_BODY_CHARS = 8000;
 
@@ -34,7 +37,7 @@ export const groupTargetsWhere = (job: GroupableJob, user: AuthUser): Prisma.Job
 
 /**
  * D-194: lo que pidió el cliente en los dos mails, en el pedido que queda. El texto del otro mail va debajo
- * (sin lo citado); si se pasa del largo, se pierde lo más viejo. Las medidas se suman: los metros cuentan
+ * (sin lo citado); si se pasa del largo, se pierde el principio (el texto del que queda, D-198). Las medidas se suman: los metros cuentan
  * todo. `groupedMailIds` guarda los mails juntados: el control del archivo lo deja para el equipo (D-191) y
  * el mismo mail leído de nuevo no crea otro pedido. La medida corregida a mano (`measureEdited`, D-086) era
  * de un solo pedido: se saca, así cuentan las medidas de los dos. La nota del cliente desde la app también pasa.

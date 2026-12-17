@@ -12,6 +12,7 @@ import {
   OrderBlock,
   SettingsBlocks,
 } from "./order-sections";
+import { groupLabel } from "./order-form";
 import { useOrderPanel, type OrderPanelState } from "./use-order-panel";
 
 /**
@@ -109,7 +110,7 @@ function ViewActions({ job, p, isOwner }: { job: JobDetail; p: OrderPanelState; 
             />
             {job.groupTargets.length > 0 && (
               <button className="btn btn-ghost" disabled={p.busy} onClick={() => p.setMode("group")}>
-                <Combine size={14} aria-hidden /> Juntar con otro pedido
+                <Combine size={14} aria-hidden /> {groupLabel(job)}
               </button>
             )}
             {job.boards.length > 0 && (

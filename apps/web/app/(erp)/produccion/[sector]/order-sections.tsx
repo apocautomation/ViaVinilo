@@ -19,7 +19,7 @@ import {
 import { ars, MoneyInput } from "../../ui";
 import { FILE_CHECK_TITLE, isOpenJob, type PanelMode } from "./board-rules";
 import { LinkNote } from "./job-actions";
-import { SUBMIT_LABELS } from "./order-form";
+import { SUBMIT_LABELS, groupLabel } from "./order-form";
 import type { OrderPanelState } from "./use-order-panel";
 
 const TZ = "America/Argentina/Salta";
@@ -548,15 +548,15 @@ function ModeFields({
   }
 }
 
-/** D-194: con qué pedido del cliente se junta este. El elegido es el que queda. */
+/** D-198: qué pedidos del cliente se juntan en este, uno o varios. Este es el que queda. */
 function GroupFields({ job }: { job: JobDetail }) {
   return (
     <>
-      <h3>Juntar con otro pedido</h3>
-      <div className="group-targets" role="radiogroup" aria-label="Pedido con el que se junta">
+      <h3>{groupLabel(job)}</h3>
+      <div className="group-targets" role="group" aria-label="Pedidos que se juntan con este">
         {job.groupTargets.map((t, i) => (
           <label key={t.id} className="check">
-            <input type="radio" name="into" value={t.id} required autoFocus={i === 0} />
+            <input type="checkbox" name="from" value={t.id} autoFocus={i === 0} />
             <span>
               <b className="mono">{t.label}</b> · {when.format(new Date(t.createdAt))}
               <span className="cell-sub">
@@ -567,8 +567,8 @@ function GroupFields({ job }: { job: JobDetail }) {
         ))}
       </div>
       <p className="muted">
-        Los archivos, los links, las medidas y el texto del mail de {job.label} pasan al pedido que elijas. {job.label} deja de verse en
-        el tablero y en la app del cliente. Al cliente no le llega aviso.
+        Los archivos, los links, las medidas y el texto del mail de los pedidos que tildes pasan a {job.label}, que es el que queda. Los
+        tildados dejan de verse en el tablero y en la app del cliente. Al cliente no le llega aviso.
       </p>
     </>
   );

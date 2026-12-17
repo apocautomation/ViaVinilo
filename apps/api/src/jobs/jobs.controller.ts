@@ -5,6 +5,7 @@ import { z } from "zod";
 import { BranchCanDeliver, BranchCanRead, CurrentUser, Roles, type AuthUser } from "../auth/decorators";
 import { ZodBody, ZodQuery } from "../common/zod";
 import { JobAdjustmentsService } from "./job-adjustments.service";
+import { MAX_GROUP_TARGETS } from "./job-group";
 import { JobGroupService } from "./job-group.service";
 import { AskFileService } from "./ask-file.service";
 import { JobSectorMoveService } from "./job-sector-move.service";
@@ -62,7 +63,8 @@ const removeSchema = z.object({ reason: z.string().trim().min(3, "Indicá por qu
 const measureSchema = z.object({ measure: z.string().trim().max(80).transform((v) => v || null) });
 const urgentSchema = z.object({ urgent: z.boolean() });
 const shippingSchema = z.object({ shipping: z.boolean() });
-const groupSchema = z.object({ into: z.string().min(1) });
+/** D-198: los pedidos que se juntan en el abierto; tantos como los que puede ofrecer la lista. */
+const groupSchema = z.object({ from: z.array(z.string().min(1)).min(1).max(MAX_GROUP_TARGETS) });
 
 /** Cada cuánto se revisa si cambió el tablero. Cubre también las órdenes que crea el worker de mails. */
 const POLL_MS = Number(process.env.BOARD_POLL_MS ?? 2000);
@@ -170,12 +172,12 @@ export class JobsController {
     return this.sectorMove.moveBoard(user, id, body.sector);
   }
 
-  /** D-194: junta este pedido con otro del mismo cliente, que es el que queda. La sucursal también (D-197). */
+  /** D-194: junta en este pedido otros del mismo cliente (D-198: uno o varios); este es el que queda. La sucursal también (D-197). */
   @Post(":id/group")
   @BranchCanDeliver()
   @HttpCode(200)
-  group(@Param("id") id: string, @ZodBody(groupSchema) body: { into: string }, @CurrentUser() user: AuthUser) {
-    return this.grouping.group(user, id, body.into);
+  group(@Param("id") id: string, @ZodBody(groupSchema) body: { from: string[] }, @CurrentUser() user: AuthUser) {
+    return this.grouping.group(user, id, body.from);
   }
 
   /** Elimina un pedido (D-088). Solo el dueño; no se borra de la base y queda auditado. */

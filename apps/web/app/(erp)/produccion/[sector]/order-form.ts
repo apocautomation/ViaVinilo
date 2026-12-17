@@ -8,10 +8,10 @@ export type FormIntent =
   | { kind: "move"; body: TransitionInput }
   | { kind: "delete"; reason: string }
   | { kind: "board"; sector: string }
-  | { kind: "group"; into: string };
+  | { kind: "group"; from: string[] };
 
-/** Lee un campo del formulario ya recortado; vacío si no está. */
-export type FieldReader = (name: string) => string;
+/** Lee un campo del formulario ya recortado; vacío si no está. `all` lee los valores de un campo que se repite (casillas tildadas). */
+export type FieldReader = ((name: string) => string) & { all: (name: string) => string[] };
 
 /** Fecha estimada en hora de Salta; undefined si no se escribió, null si está mal escrita. */
 function readEta(text: FieldReader): string | null | undefined {
@@ -63,10 +63,16 @@ const INTENTS: Record<PanelMode, (text: FieldReader, skipDepositTo: JobStatus | 
   delete: (text) => ({ kind: "delete", reason: text("note") }),
   // D-165: el pedido llegó al mail de otro tablero.
   board: (text) => (text("board") ? { kind: "board", sector: text("board") } : { kind: "invalid", message: "Elegí a qué tablero va." }),
-  // D-194: este pedido se suma al que se elige, que es el que queda.
-  group: (text) => (text("into") ? { kind: "group", into: text("into") } : { kind: "invalid", message: "Elegí con qué pedido se junta." }),
+  // D-198: los pedidos tildados se suman a este, que es el que queda.
+  group: (text) => {
+    const from = text.all("from");
+    return from.length ? { kind: "group", from } : { kind: "invalid", message: "Tildá los pedidos que se juntan con este." };
+  },
   view: () => ({ kind: "none" }),
 };
+
+/** D-198: el botón y el título de juntar, en singular si hay un solo pedido para juntar. */
+export const groupLabel = (job: { groupTargets: unknown[] }) => (job.groupTargets.length > 1 ? "Juntar con otros pedidos" : "Juntar con otro pedido");
 
 /** Texto del botón que confirma cada modo; el resto dice "Confirmar". */
 export const SUBMIT_LABELS: Partial<Record<PanelMode, string>> = {

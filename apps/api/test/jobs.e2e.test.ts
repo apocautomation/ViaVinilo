@@ -1418,15 +1418,15 @@ describe("juntar pedidos a mano (D-194)", () => {
   type Target = { id: string; label: string; title: string | null; fileCount: number };
   const targetsOf = async (id: string) => (await http("owner").get(`/jobs/${id}`)).body.groupTargets as Target[];
 
-  it("D-194: el pedido que llegó después se junta con el elegido: archivos, links, medidas y texto, y desaparece", async () => {
+  it("D-194: el pedido que llegó después se junta en el abierto: archivos, links, medidas y texto, y desaparece", async () => {
     const first = await mailJob("Remeras tropical", "frente.pdf", { links: ["https://we.tl/t-a"] });
     const second = await mailJob("Remeras tropical 2", "espalda.pdf", { status: "DOWNLOADED", links: ["https://we.tl/t-b"] });
-    expect(await targetsOf(second.id)).toContainEqual({ id: first.id, label: expect.stringMatching(/^VV-/), createdAt: expect.any(String), title: "Remeras tropical", fileCount: 1 });
-    expect((await targetsOf(second.id)).map((t) => t.id)).not.toContain(second.id);
+    expect(await targetsOf(first.id)).toContainEqual({ id: second.id, label: expect.stringMatching(/^VV-/), createdAt: expect.any(String), title: "Remeras tropical 2", fileCount: 1 });
+    expect((await targetsOf(first.id)).map((t) => t.id)).not.toContain(first.id);
 
-    const res = await http("production").post(`/jobs/${second.id}/group`, { into: first.id });
+    const res = await http("production").post(`/jobs/${first.id}/group`, { from: [second.id] });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ ok: true, id: first.id });
+    expect(res.body).toMatchObject({ ok: true, id: first.id, joined: 1 });
 
     const kept = await prisma.jobOrder.findUniqueOrThrow({ where: { id: first.id }, include: { files: true, events: true } });
     expect(kept.files.map((f) => f.filename).sort()).toEqual(["espalda.pdf", "frente.pdf"]);
@@ -1451,14 +1451,43 @@ describe("juntar pedidos a mano (D-194)", () => {
     const targets = ((await http("sanJuan").get(`/jobs/${second.id}`)).body.groupTargets as Target[]).map((t) => t.id);
     expect(targets).toContain(first.id);
     expect(targets).not.toContain(inChile.id);
-    expect((await http("sanJuan").post(`/jobs/${second.id}/group`, { into: inChile.id })).status).toBe(409);
-    expect((await http("sanJuan").post(`/jobs/${inChile.id}/group`, { into: first.id })).status).toBe(404);
+    expect((await http("sanJuan").post(`/jobs/${second.id}/group`, { from: [inChile.id] })).status).toBe(409);
+    expect((await http("sanJuan").post(`/jobs/${inChile.id}/group`, { from: [first.id] })).status).toBe(404);
 
-    const res = await http("sanJuan").post(`/jobs/${second.id}/group`, { into: first.id });
+    const res = await http("sanJuan").post(`/jobs/${first.id}/group`, { from: [second.id] });
     expect(res.status).toBe(200);
     expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: second.id } })).deletedAt).not.toBeNull();
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: second.id, action: "group" }, include: { user: true } });
     expect(audit.user?.name).toBe("Sucursal San Juan");
+  });
+
+  it("D-198: se juntan varios pedidos de una vez en el abierto, del más viejo al más nuevo", async () => {
+    const kept = await mailJob("Gorras", "gorra-1.pdf");
+    const second = await mailJob("Gorras 2", "gorra-2.pdf");
+    const third = await mailJob("Gorras 3", "gorra-3.pdf", { status: "DOWNLOADED" });
+
+    const res = await http("production").post(`/jobs/${kept.id}/group`, { from: [third.id, second.id] });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ ok: true, id: kept.id, joined: 2 });
+
+    const after = await prisma.jobOrder.findUniqueOrThrow({ where: { id: kept.id }, include: { files: true, events: { orderBy: { createdAt: "asc" } } } });
+    expect(after.files.map((f) => f.filename).sort()).toEqual(["gorra-1.pdf", "gorra-2.pdf", "gorra-3.pdf"]);
+    const specs = after.requestedSpecs as { body: string; measures: unknown[]; groupedMailIds: string[] };
+    expect(specs.measures).toHaveLength(3);
+    expect(specs.groupedMailIds).toEqual([second.sourceMessageId, third.sourceMessageId]);
+    expect(specs.body.indexOf("«Gorras 2»")).toBeLessThan(specs.body.indexOf("«Gorras 3»"));
+    expect(after.events.filter((e) => e.note?.startsWith("Se juntó el"))).toHaveLength(2);
+    expect(await prisma.jobOrder.count({ where: { id: { in: [second.id, third.id] }, deletedAt: null } })).toBe(0);
+    expect(await prisma.auditLog.count({ where: { entityId: { in: [second.id, third.id] }, action: "group" } })).toBe(2);
+  });
+
+  it("D-198: si uno de los elegidos ya no se puede juntar, no se junta ninguno", async () => {
+    const kept = await mailJob("Bolsas", "bolsa-1.pdf");
+    const ok = await mailJob("Bolsas 2", "bolsa-2.pdf");
+    const quoted = await mailJob("Bolsas 3", "bolsa-3.pdf", { status: "QUOTED" });
+    expect((await http("owner").post(`/jobs/${kept.id}/group`, { from: [ok.id, quoted.id] })).status).toBe(409);
+    expect(await prisma.jobOrder.count({ where: { id: { in: [kept.id, ok.id, quoted.id] }, deletedAt: null } })).toBe(3);
+    expect(await prisma.jobFile.count({ where: { jobId: kept.id } })).toBe(1);
   });
 
   it("D-194: no se junta un pedido urgente ni con uno cotizado", async () => {
@@ -1467,10 +1496,11 @@ describe("juntar pedidos a mano (D-194)", () => {
     const open = await mailJob("Abierto", "o.pdf");
     expect(await targetsOf(urgent.id)).toEqual([]);
     expect((await targetsOf(open.id)).map((t) => t.id)).not.toEqual(expect.arrayContaining([urgent.id, quoted.id]));
-    expect((await http("owner").post(`/jobs/${urgent.id}/group`, { into: open.id })).status).toBe(422);
-    expect((await http("owner").post(`/jobs/${open.id}/group`, { into: quoted.id })).status).toBe(409);
-    expect((await http("owner").post(`/jobs/${open.id}/group`, { into: open.id })).status).toBe(400);
-    expect((await http("sanJuan").post(`/jobs/${open.id}/group`, { into: urgent.id })).status).toBe(409);
+    expect((await http("owner").post(`/jobs/${urgent.id}/group`, { from: [open.id] })).status).toBe(422);
+    expect((await http("owner").post(`/jobs/${open.id}/group`, { from: [quoted.id] })).status).toBe(409);
+    expect((await http("owner").post(`/jobs/${open.id}/group`, { from: [open.id] })).status).toBe(400);
+    expect((await http("owner").post(`/jobs/${open.id}/group`, { from: [] })).status).toBe(400);
+    expect((await http("sanJuan").post(`/jobs/${open.id}/group`, { from: [urgent.id] })).status).toBe(409);
     expect(await prisma.jobOrder.count({ where: { id: { in: [urgent.id, quoted.id, open.id] }, deletedAt: null } })).toBe(3);
   });
 });

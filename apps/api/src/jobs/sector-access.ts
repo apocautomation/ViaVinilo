@@ -69,9 +69,9 @@ export class SectorAccess {
   }
 
   /** Abrir o mover un pedido que está en un paso que no ve, no (D-124). */
-  async assertStatus(user: AuthUser, status: JobStatus) {
+  async assertStatus(user: AuthUser, ...statuses: JobStatus[]) {
     const visible = await this.visibleStatuses(user);
-    if (visible && !visible.includes(status)) throw new ForbiddenException("Ese pedido está en un paso de tu tablero que no ves");
+    if (visible && statuses.some((s) => !visible.includes(s))) throw new ForbiddenException("Ese pedido está en un paso de tu tablero que no ves");
   }
 
   async assert(user: AuthUser, sectorId: string) {

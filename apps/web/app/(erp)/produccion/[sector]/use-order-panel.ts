@@ -72,7 +72,7 @@ function useJobMutations({ jobId, load, setMode, setError, onChanged, onClose }:
   const move = (body: TransitionInput) =>
     run(() => api(`/jobs/${jobId}/transition`, { method: "POST", body: JSON.stringify(body) }));
 
-  /** Eliminar (D-088), pasar a otro tablero (D-165) o juntar con otro pedido (D-194): sale de este tablero y se cierra el panel. */
+  /** Eliminar (D-088) o pasar a otro tablero (D-165): sale de este tablero y se cierra el panel. */
   function leave(request: () => Promise<unknown>) {
     setBusy(true);
     setError(null);
@@ -89,8 +89,8 @@ function useJobMutations({ jobId, load, setMode, setError, onChanged, onClose }:
 
   const remove = (reason: string) => leave(() => api(`/jobs/${jobId}`, { method: "DELETE", body: JSON.stringify({ reason }) }));
   const moveBoard = (sector: string) => leave(() => api(`/jobs/${jobId}/board`, { method: "PATCH", body: JSON.stringify({ sector }) }));
-  /** D-194: el pedido se suma a otro del cliente y deja de verse en el tablero. */
-  const groupInto = (into: string) => leave(() => api(`/jobs/${jobId}/group`, { method: "POST", body: JSON.stringify({ into }) }));
+  /** D-198: los pedidos tildados se suman a este y dejan de verse en el tablero; este queda abierto. */
+  const groupFrom = (from: string[]) => run(() => api(`/jobs/${jobId}/group`, { method: "POST", body: JSON.stringify({ from }) }));
 
   /** D-160: volver al paso anterior, para cuando se avanzó por error. */
   const stepBack = () => run(() => api(`/jobs/${jobId}/step-back`, { method: "POST" }));
@@ -100,7 +100,7 @@ function useJobMutations({ jobId, load, setMode, setError, onChanged, onClose }:
   const askFile = () =>
     run(async () => setAsked(askedFileText(await api<AskedFileResult>(`/jobs/${jobId}/ask-file`, { method: "POST" }))), { changes: false });
 
-  return { busy, patch, move, remove, moveBoard, groupInto, stepBack, asked, askFile };
+  return { busy, patch, move, remove, moveBoard, groupFrom, stepBack, asked, askFile };
 }
 
 /** Estado y acciones del panel del pedido (D-079). */
@@ -118,7 +118,7 @@ export function useOrderPanel({
   const [mode, setMode] = useState<PanelMode>(initialMode);
   const [error, setError] = useState<string | null>(null);
   const { job, load } = useJobDetail(jobId, setError);
-  const { busy, patch, move, remove, moveBoard, groupInto, stepBack, asked, askFile } = useJobMutations({
+  const { busy, patch, move, remove, moveBoard, groupFrom, stepBack, asked, askFile } = useJobMutations({
     jobId,
     load,
     setMode,
@@ -132,7 +132,8 @@ export function useOrderPanel({
     e.preventDefault();
     if (!job) return;
     const form = new FormData(e.currentTarget);
-    const intent = formIntent(mode, (name) => String(form.get(name) || "").trim(), job.skipDepositTo);
+    const text = Object.assign((name: string) => String(form.get(name) || "").trim(), { all: (name: string) => form.getAll(name).map(String) });
+    const intent = formIntent(mode, text, job.skipDepositTo);
     switch (intent.kind) {
       case "invalid":
         return setError(intent.message);
@@ -143,7 +144,7 @@ export function useOrderPanel({
       case "board":
         return moveBoard(intent.sector);
       case "group":
-        return groupInto(intent.into);
+        return groupFrom(intent.from);
       case "none":
         return;
       default:
