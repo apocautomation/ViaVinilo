@@ -720,7 +720,7 @@ export class JobsService {
       boards: !canChangeBoard(job.status, actorOf(user))
         ? []
         : await this.prisma.sector.findMany({ where: { parentId: null, active: true, id: { not: rootId } }, orderBy: { name: "asc" }, select: { code: true, name: true } }),
-      groupTargets: await this.grouping.targets(job, actorOf(user)),
+      groupTargets: await this.grouping.targets(user, job),
       requestedSpecs: job.requestedSpecs,
       // D-133: la sucursal no descarga archivos, tampoco por los links de WeTransfer o Drive del cliente.
       externalLinks: branch ? [] : job.externalLinks,

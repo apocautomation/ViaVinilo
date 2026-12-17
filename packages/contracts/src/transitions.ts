@@ -123,11 +123,11 @@ export const canChangeBoard = (status: JobStatus, actor: JobActor) => actor === 
 
 /**
  * D-194: un pedido por mail, sin urgencia (sumarle metros pasaría por encima del cupo, D-151) y sin cotizar
- * se junta a mano con otro del cliente. Lo hace el taller o atención; la sucursal no. La API arma la
- * búsqueda de los otros pedidos con estas mismas condiciones (`groupTargetsWhere`).
+ * se junta a mano con otro del cliente. Lo hace el taller, atención y también la sucursal (D-197). La API arma
+ * la búsqueda de los otros pedidos con estas mismas condiciones (`groupTargetsWhere`).
  */
-export const canGroup = (job: { source: string; urgent: boolean; status: JobStatus }, actor: JobActor) =>
-  actor === "staff" && job.source === "EMAIL" && !job.urgent && GROUPABLE_STATUSES.includes(job.status);
+export const canGroup = (job: { source: string; urgent: boolean; status: JobStatus }) =>
+  job.source === "EMAIL" && !job.urgent && GROUPABLE_STATUSES.includes(job.status);
 
 export type TransitionCheck =
   | { ok: true; skipsDeposit: boolean }

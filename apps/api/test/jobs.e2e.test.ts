@@ -1400,13 +1400,14 @@ describe("juntar pedidos a mano (D-194)", () => {
   beforeAll(async () => {
     groupCustomerId = (await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Nora", lastName: "Juntas", searchText: "nora juntas" } })).id;
   });
-  const mailJob = (subject: string, file: string, extra: { status?: JobStatus; urgent?: boolean; links?: string[] } = {}) =>
+  const mailJob = (subject: string, file: string, extra: { status?: JobStatus; urgent?: boolean; links?: string[]; pickupBranch?: "chile" } = {}) =>
     prisma.jobOrder.create({
       data: {
         customerId: groupCustomerId,
         sectorId: sectors.DTF!.id,
         status: extra.status ?? "RECEIVED",
         urgent: extra.urgent ?? false,
+        pickupBranch: extra.pickupBranch ?? null,
         source: "EMAIL",
         sourceMessageId: `<grp-${++seq}@test>`,
         requestedSpecs: { subject, body: `${subject}, 58 x 100 cm`, measures: [{ widthCm: 58, heightCm: 100 }] },
@@ -1443,7 +1444,24 @@ describe("juntar pedidos a mano (D-194)", () => {
     expect(await prisma.auditLog.findFirst({ where: { entityId: second.id, action: "group" } })).toMatchObject({ after: { deleted: true, into: first.number } });
   });
 
-  it("D-194: no se junta un pedido urgente, ni con uno cotizado, ni lo hace la sucursal", async () => {
+  it("D-197: la sucursal junta los pedidos que ve en su tablero; los de la otra sucursal, no", async () => {
+    const first = await mailJob("Buzos", "buzo-frente.pdf");
+    const second = await mailJob("Buzos 2", "buzo-espalda.pdf", { status: "PREPARED" });
+    const inChile = await mailJob("Buzos Chile", "buzo-chile.pdf", { pickupBranch: "chile" });
+    const targets = ((await http("sanJuan").get(`/jobs/${second.id}`)).body.groupTargets as Target[]).map((t) => t.id);
+    expect(targets).toContain(first.id);
+    expect(targets).not.toContain(inChile.id);
+    expect((await http("sanJuan").post(`/jobs/${second.id}/group`, { into: inChile.id })).status).toBe(409);
+    expect((await http("sanJuan").post(`/jobs/${inChile.id}/group`, { into: first.id })).status).toBe(404);
+
+    const res = await http("sanJuan").post(`/jobs/${second.id}/group`, { into: first.id });
+    expect(res.status).toBe(200);
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: second.id } })).deletedAt).not.toBeNull();
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityId: second.id, action: "group" }, include: { user: true } });
+    expect(audit.user?.name).toBe("Sucursal San Juan");
+  });
+
+  it("D-194: no se junta un pedido urgente ni con uno cotizado", async () => {
     const urgent = await mailJob("Urgente", "u.pdf", { urgent: true });
     const quoted = await mailJob("Cotizado", "q.pdf", { status: "QUOTED" });
     const open = await mailJob("Abierto", "o.pdf");
@@ -1452,8 +1470,7 @@ describe("juntar pedidos a mano (D-194)", () => {
     expect((await http("owner").post(`/jobs/${urgent.id}/group`, { into: open.id })).status).toBe(422);
     expect((await http("owner").post(`/jobs/${open.id}/group`, { into: quoted.id })).status).toBe(409);
     expect((await http("owner").post(`/jobs/${open.id}/group`, { into: open.id })).status).toBe(400);
-    expect((await http("sanJuan").post(`/jobs/${open.id}/group`, { into: urgent.id })).status).toBe(403);
-    expect((await http("sanJuan").get(`/jobs/${open.id}`)).body.groupTargets).toEqual([]);
+    expect((await http("sanJuan").post(`/jobs/${open.id}/group`, { into: urgent.id })).status).toBe(409);
     expect(await prisma.jobOrder.count({ where: { id: { in: [urgent.id, quoted.id, open.id] }, deletedAt: null } })).toBe(3);
   });
 });

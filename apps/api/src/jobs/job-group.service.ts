@@ -1,12 +1,12 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { canGroup, formatJobNumber, isBranchUser, type GroupTarget, type JobActor } from "@viavinilo/contracts";
+import { canGroup, formatJobNumber, type GroupTarget } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
 import type { AuthUser } from "../auth/decorators";
 import { PrismaService } from "../prisma/prisma.service";
 import { mailSubject } from "../common/mail-specs";
 import { groupNote, groupTargetsWhere, mergedLinks, mergedSpecs, type GroupableJob } from "./job-group";
-import { SectorAccess } from "./sector-access";
+import { SectorAccess, branchJobsWhere } from "./sector-access";
 
 const JOB_TO_GROUP = {
   id: true,
@@ -42,11 +42,14 @@ export class JobGroupService {
     private readonly access: SectorAccess,
   ) {}
 
-  /** Los pedidos con los que se puede juntar el que está abierto, del más viejo al más nuevo. */
-  async targets(job: GroupableJob, actor: JobActor): Promise<GroupTarget[]> {
-    if (!canGroup(job, actor)) return [];
+  /**
+   * Los pedidos con los que se puede juntar el que está abierto, del más viejo al más nuevo. La sucursal
+   * solo ve los que ve en su tablero (D-197).
+   */
+  async targets(user: AuthUser, job: GroupableJob): Promise<GroupTarget[]> {
+    if (!canGroup(job)) return [];
     const rows = await this.prisma.jobOrder.findMany({
-      where: groupTargetsWhere(job),
+      where: groupTargetsWhere(job, user),
       orderBy: { createdAt: "asc" },
       take: MAX_TARGETS,
       select: { id: true, number: true, createdAt: true, requestedSpecs: true, description: true, _count: { select: { files: { where: { deletedAt: null } } } } },
@@ -69,7 +72,7 @@ export class JobGroupService {
     if (id === intoId) throw new BadRequestException("Elegí otro pedido");
     // Los permisos (tablero y pasos que ve, D-124) se miran antes de la transacción; adentro se vuelven a
     // leer los dos con ese mismo tablero y paso: si alguien los movió en el medio, es un conflicto.
-    const found = await this.prisma.jobOrder.findMany({ where: { id: { in: [id, intoId] }, deletedAt: null }, select: { id: true, sectorId: true, status: true } });
+    const found = await this.prisma.jobOrder.findMany({ where: { id: { in: [id, intoId] }, deletedAt: null, AND: [branchJobsWhere(user)] }, select: { id: true, sectorId: true, status: true } });
     const seen = (jobId: string) => found.find((f) => f.id === jobId);
     const [mine, other] = [seen(id), seen(intoId)];
     if (!mine) throw new NotFoundException("No encontramos esa orden");
@@ -78,10 +81,10 @@ export class JobGroupService {
     return this.prisma.$transaction(async (tx) => {
       // Se bloquean los dos, siempre en el mismo orden, y se leen adentro: si alguien los movió, no se pisa.
       await tx.$queryRaw`SELECT id FROM "JobOrder" WHERE id IN (${id}, ${intoId}) ORDER BY id FOR UPDATE`;
-      const joined = await tx.jobOrder.findFirst({ where: { id, deletedAt: null, sectorId: mine.sectorId, status: mine.status }, select: JOB_TO_GROUP });
+      const joined = await tx.jobOrder.findFirst({ where: { id, deletedAt: null, sectorId: mine.sectorId, status: mine.status, AND: [branchJobsWhere(user)] }, select: JOB_TO_GROUP });
       if (!joined) throw new ConflictException("El pedido cambió mientras tanto. Actualizá el tablero.");
-      if (!canGroup(joined, isBranchUser(user) ? "branch" : "staff")) throw new UnprocessableEntityException("Solo se juntan pedidos por mail, sin urgencia y antes de cotizar.");
-      const kept = other && (await tx.jobOrder.findFirst({ where: { AND: [groupTargetsWhere(joined), { id: intoId, status: other.status }] }, select: JOB_TO_GROUP }));
+      if (!canGroup(joined)) throw new UnprocessableEntityException("Solo se juntan pedidos por mail, sin urgencia y antes de cotizar.");
+      const kept = other && (await tx.jobOrder.findFirst({ where: { AND: [groupTargetsWhere(joined, user), { id: intoId, status: other.status }] }, select: JOB_TO_GROUP }));
       if (!kept) throw new ConflictException("Ese pedido ya no se puede juntar con este. Actualizá el tablero.");
 
       await tx.jobFile.updateMany({ where: { jobId: id }, data: { jobId: intoId } });
