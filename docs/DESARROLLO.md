@@ -2298,7 +2298,7 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
   - El que queda suma los archivos, los links (si no se habían bajado, se bajan; los ya bajados no se bajan de nuevo), las medidas (los metros cuentan todo) y el texto del otro mail, con la nota del cliente si la hay. Si le faltaba el material, la sucursal de retiro o la medida, toma los del otro. Una medida corregida a mano en uno solo deja de mandar, para que cuenten las de los dos. El control del archivo pasa a «lo revisa el equipo», como en D-191.
   - Si un link del otro pedido se estaba bajando justo cuando se juntaron, el archivo termina en el que quedó.
   - El otro pedido se elimina como en D-088: deja de verse en el tablero y en la app del cliente, sigue en la base con su historial. Al cliente no le llega aviso. Los dos quedan en el historial («Se juntó el VV-…» / «Se juntó con el VV-…») y en la auditoría (`group`).
-  - Lo hace el taller, atención o el dueño, con los mismos permisos de tablero y de pasos visibles (D-124) que para mover el pedido; la sucursal no.
+  - Lo hace el taller, atención o el dueño, con los mismos permisos de tablero y de pasos visibles (D-124) que para mover el pedido; la sucursal no. **Cambiado por D-197** (17/12): la sucursal también.
   - El número del pedido juntado puede seguir apareciendo en Conversaciones (el mail entró con ese número) y abre «no encontrado». Si el cliente responde nombrándolo, su mail entra como pedido nuevo.
   - Un mail que ya se había juntado (con D-191 o a mano), leído de nuevo, no crea otro pedido.
 - **Por qué antes de cotizar**: lo dijo Ezequiel en D-191, «después que se cotiza no entra más nada en ese pedido». Se permite también en «Descargado» y «Preparado» porque el taller recién sabe qué tela es al abrir el archivo, y al bajarlo el pedido ya pasa a «Descargado» (D-168).
@@ -2328,6 +2328,12 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Quién**: todos los que cotizan, también la sucursal (D-194). Hasta ahora la medida solo se corregía con el lápiz del bloque «Pedido», que la sucursal no tiene: corregir la medida es parte de cotizar.
 - **Igual que el lápiz (D-086)**: queda en la auditoría (`measure`), manda sobre las medidas del mail al juntar pedidos (D-194) y actualiza la descripción de los pedidos de la app (D-091). El archivo ya controlado no se vuelve a controlar: al cotizar el pedido ya pasó ese paso. Si se vuelve la cotización (D-160), la medida queda: es una corrección, como la del lápiz.
 - **Impacto**: `POST /jobs/:id/transition` acepta `measure` al pasar a «Cotizado». Sin migración.
+
+### D-197 · 17/12/2026 · Via Vinilo + Ezequiel · la sucursal también junta pedidos
+- **Pedido**: las chicas de la sucursal San Juan no tenían «Juntar con otro pedido» al entrar al pedido. Era así por D-194 («la sucursal no»). Ezequiel: habilitarlo.
+- **Cómo queda**: la sucursal junta pedidos con las mismas reglas que el resto (por mail, del mismo cliente y tablero, sin urgencia, antes de cotizar). Solo con los pedidos que ve en su tablero: los de su sucursal, o los de las dos si tiene el tilde (D-187). Queda en el historial y en la auditoría con su usuario, como siempre.
+- **Por qué está bien**: juntar se hace antes de cotizar, que es justo lo que la sucursal ya hace desde D-194; no toca precios ni descarga archivos (D-133). Sí cambia datos de los dos pedidos y saca el juntado del tablero y de la app del cliente, como cuando lo hace el taller: es una excepción aceptada al «sin cambiar datos del pedido» de D-194 y no es el «Eliminar pedido» del dueño (D-088).
+- **Impacto**: `POST /jobs/:id/group` abierto al rol Sucursal; `groupTargets` filtra por la sucursal. Sin migración.
 
 ## 5. Pendientes del cliente para arrancar la E1
 

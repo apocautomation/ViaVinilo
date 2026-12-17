@@ -1,6 +1,8 @@
 import { Prisma, type JobSource } from "@prisma/client";
 import { formatJobNumber, GROUPABLE_STATUSES, ownText, type JobStatus } from "@viavinilo/contracts";
+import type { AuthUser } from "../auth/decorators";
 import { listOf, mailSubject, specsObject, textOf } from "../common/mail-specs";
+import { branchJobsWhere } from "./sector-access";
 
 /** Lo que se guarda del texto de todos los mails juntos en el pedido. */
 const GROUPED_BODY_CHARS = 8000;
@@ -15,10 +17,12 @@ export type GroupableJob = {
 };
 
 /**
- * Los pedidos con los que se puede juntar `job`: del mismo cliente y del mismo tablero o sub-servicio. Las
- * mismas condiciones que `canGroup` de contracts: si cambia una, cambia la otra.
+ * Los pedidos con los que `user` puede juntar `job`: del mismo cliente y del mismo tablero o sub-servicio, y
+ * que vea en su tablero (la sucursal, los de su sucursal, D-197). Las mismas condiciones que `canGroup` de
+ * contracts: si cambia una, cambia la otra.
  */
-export const groupTargetsWhere = (job: GroupableJob): Prisma.JobOrderWhereInput => ({
+export const groupTargetsWhere = (job: GroupableJob, user: AuthUser): Prisma.JobOrderWhereInput => ({
+  AND: [branchJobsWhere(user)],
   id: { not: job.id },
   customerId: job.customerId,
   sectorId: job.sectorId,

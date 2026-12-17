@@ -170,8 +170,9 @@ export class JobsController {
     return this.sectorMove.moveBoard(user, id, body.sector);
   }
 
-  /** D-194: junta este pedido con otro del mismo cliente, que es el que queda. */
+  /** D-194: junta este pedido con otro del mismo cliente, que es el que queda. La sucursal también (D-197). */
   @Post(":id/group")
+  @BranchCanDeliver()
   @HttpCode(200)
   group(@Param("id") id: string, @ZodBody(groupSchema) body: { into: string }, @CurrentUser() user: AuthUser) {
     return this.grouping.group(user, id, body.into);

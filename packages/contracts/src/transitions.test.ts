@@ -166,15 +166,14 @@ describe("la sucursal entrega (D-164)", () => {
 });
 
 describe("D-194: juntar pedidos a mano", () => {
-  it("D-194: se juntan pedidos por mail, sin urgencia, hasta «Archivo preparado»; la sucursal no", () => {
+  it("D-194: se juntan pedidos por mail, sin urgencia, hasta «Archivo preparado»", () => {
     const job = (over: Partial<{ source: string; urgent: boolean; status: JobStatus }> = {}) => ({ source: "EMAIL", urgent: false, status: "PREPARED" as JobStatus, ...over });
-    expect(canGroup(job(), "staff")).toBe(true);
-    expect(canGroup(job({ status: "PENDING_SIGNUP" }), "staff")).toBe(true);
-    expect(canGroup(job({ status: "QUOTED" }), "staff")).toBe(false);
-    expect(canGroup(job({ status: "FILE_ERROR" }), "staff")).toBe(false);
-    expect(canGroup(job({ urgent: true }), "staff")).toBe(false);
-    expect(canGroup(job({ source: "COUNTER" }), "staff")).toBe(false);
-    expect(canGroup(job(), "branch")).toBe(false);
+    expect(canGroup(job())).toBe(true);
+    expect(canGroup(job({ status: "PENDING_SIGNUP" }))).toBe(true);
+    expect(canGroup(job({ status: "QUOTED" }))).toBe(false);
+    expect(canGroup(job({ status: "FILE_ERROR" }))).toBe(false);
+    expect(canGroup(job({ urgent: true }))).toBe(false);
+    expect(canGroup(job({ source: "COUNTER" }))).toBe(false);
   });
 });
 
