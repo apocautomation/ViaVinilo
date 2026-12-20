@@ -41,10 +41,32 @@ export function destinationLabel(job: { destination: JobDestination; pickupBranc
   return `Retira en ${PICKUP_LABELS[job.pickupBranch]}`;
 }
 
+/** Cómo nombran las sucursales en los mails. "Centro" es San Juan, pero es una palabra común. */
+const BRANCH_NAMES: Record<string, PickupBranch> = { "san juan": "san-juan", chile: "chile", centro: "san-juan" };
+const ANY_BRANCH = String.raw`(?<branch>san juan|chile|centro)\b`;
+const NAMED_BRANCH = String.raw`(?<branch>san juan|chile)\b`;
+const PICKUP_VERB = String.raw`\b(?:retir\w*|busc\w*|paso|pasamos|pasan|pasa)\b`;
+const RETIRE = String.raw`\bretir\w*\b`;
+/** Espacios sin pasar a otro renglón. */
+const SP = String.raw`[^\S\n]*`;
+
 /**
- * Lee del mail dónde quiere retirar el cliente ("retiro en la San Juan", "lo busco por la Chile").
- * Solo cuenta si lo dice junto a retirar, buscar o pasar: la dirección de la firma no alcanza.
- * Si nombra las dos o ninguna, devuelve null y lo define el asesor.
+ * Formas en que el mail dice dónde retira. Después del nombre (D-201) solo cuentan "San Juan" y
+ * "Chile" con "retiro": "centro" y "busco"/"pasa" son palabras comunes ("en el centro pasa…").
+ */
+const PICKUP_PATTERNS: readonly RegExp[] = [
+  // D-083: "retiro en la San Juan", "lo paso a buscar por la Chile".
+  new RegExp(String.raw`${PICKUP_VERB}[^\n]{0,40}?\b${ANY_BRANCH}`, "g"),
+  // D-201: "retiro" justo después del nombre: "San Juan Retiro", "Av. Chile, retiro el jueves".
+  new RegExp(String.raw`\b${NAMED_BRANCH}${SP}[,:-]?${SP}${RETIRE}`, "g"),
+  // D-201: un renglón que es solo «Sucursal: X» (formularios). Con número atrás es una dirección.
+  new RegExp(String.raw`^${SP}sucursal${SP}[:-]${SP}(?:la |av\.? |avenida )?${NAMED_BRANCH}${SP}$`, "gm"),
+];
+
+/**
+ * Lee del mail dónde quiere retirar el cliente ("retiro en la San Juan", "Sucursal: Av. Chile").
+ * Solo cuenta junto a retirar, buscar o pasar, o en un renglón «Sucursal: X»: la dirección de la
+ * firma no alcanza. Si nombra las dos o ninguna, devuelve null y lo define el asesor.
  */
 export function detectPickupBranch(text: string): PickupBranch | null {
   const t = text
@@ -52,8 +74,8 @@ export function detectPickupBranch(text: string): PickupBranch | null {
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
   const found = new Set<PickupBranch>();
-  for (const m of t.matchAll(/\b(retir\w*|busc\w*|paso|pasamos|pasan|pasa)\b[^\n]{0,40}?\b(san juan|chile|centro)\b/g)) {
-    found.add(m[2] === "chile" ? "chile" : "san-juan");
+  for (const pattern of PICKUP_PATTERNS) {
+    for (const m of t.matchAll(pattern)) found.add(BRANCH_NAMES[m.groups!.branch!]!);
   }
   return found.size === 1 ? [...found][0]! : null;
 }

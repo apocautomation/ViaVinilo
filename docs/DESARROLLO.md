@@ -2355,6 +2355,17 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Sin tocar**: la medida del nombre del archivo solo se usa para el control; no se guarda en el pedido ni cuenta metros. Los pedidos ya controlados no se vuelven a controlar.
 - **Impacto**: migración `20261217120000_wrong_format_reason` (agrega el motivo). Avanza I-24: el formato equivocado en DTF es un caso de paso automático.
 
+### D-201 · 20/12/2026 · Ezequiel + revisión de producción · la sucursal se lee también de «Sucursal: San Juan Retiro»
+- **Qué pasaba**: un formulario que mandan algunos clientes por mail trae el renglón «Sucursal: San Juan Retiro», con la sucursal antes del verbo. D-083 solo la tomaba con el verbo antes («retiro en la San Juan»), así que VV-005307 (14/12) quedó sin sucursal. En DTF no se notó porque sin elección va a San Juan, donde se produce. En un servicio de Av. Chile el pedido lo habría visto la sucursal Chile (D-133) y el aviso de «listo para retirar» habría nombrado Chile.
+- **Decisión**: además de lo de D-083, la sucursal se toma:
+  - con «retiro» (o retira, retirar…) **justo después** del nombre: «San Juan Retiro», «Av. Chile, retiro el jueves».
+  - de un renglón que es **solo** «Sucursal: X» (con dos puntos o guion). «Sucursal de retiro: X» ya lo tomaba D-083.
+  - En estas dos formas nuevas solo cuentan «San Juan» y «Chile». «Centro» (que es San Juan) y los verbos buscar y pasar quedan solo para la forma de D-083, con el verbo antes: son palabras comunes y daban falsos positivos («estuve en el centro buscando precios», «soy de Chile, busco vinilo», una firma con «Sucursal: Centro» de un banco).
+- **Sigue sin alcanzar** una dirección o una firma: «Calle San Juan 123», «Sucursal: San Juan 450» (con número atrás) o «sucursal San Juan» suelto dentro de una frase. Si el mail nombra las dos sucursales, sigue quedando sin definir.
+- **Prueba con los datos de producción** (solo lectura, 20/12, pedidos por mail de los últimos 30 días): de 3242 pedidos, cambian 8, todos del renglón «Sucursal: San Juan Retiro» o «Sucursal: san juan». 2 son de Calandrado, que sin elección se habrían visto en Av. Chile; otro de Calandrado ya lo había corregido el taller a San Juan. Ninguno pasa de una sucursal a la otra ni a sin definir. Revisados uno por uno.
+- **Abierto**: hay frases que siguen sin leerse, como «pedir que lo envíen a la sucursal de la San Juan» o «en sucursal San Juan», porque se confunden con direcciones. Si el taller sigue corrigiéndolas a mano, se revisa con más casos.
+- **Impacto**: `detectPickupBranch` en `packages/contracts`. Vale para los mails que lleguen desde el despliegue; los pedidos anteriores no se tocan. Sin migración.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
