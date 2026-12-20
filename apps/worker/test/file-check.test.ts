@@ -228,6 +228,23 @@ describe("control automático del archivo en el pedido (D-065)", () => {
     expect(job.fileCheck).toMatchObject({ verdict: "ok", effectiveDpi: 299 });
   });
 
+  it("D-200: «57cm de ancho x 61 cm de largo» en el mail es la medida con la que se controla el archivo", async () => {
+    const body = "Nombre y Apellido: Ana Prueba\nTamaño de Archivo: 57cm de ancho x 61 cm de largo\nCantidad: 1 sola";
+    const r = await ingestMail(deps(), sector as never, await mail(body, png(6000, 6500)));
+    await processFileChecks(prisma, storage);
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! } });
+    expect(job.requestedSpecs).toMatchObject({ measures: [{ widthCm: 57, heightCm: 61 }] });
+    expect(job.fileCheck).toMatchObject({ verdict: "ok", effectiveDpi: 267 });
+  });
+
+  it("D-200: «40 de ancho por 1 m de largo» no son 40 metros: sin la unidad del ancho no controla solo ni pasa a error", async () => {
+    const r = await ingestMail(deps(), sector as never, await mail("Medida: 40 de ancho por 1 m de largo", png(1000, 1000)));
+    await processFileChecks(prisma, storage);
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! } });
+    expect(job.requestedSpecs).toMatchObject({ measures: [{ raw: "1 m", lengthCm: 100 }] });
+    expect(job.fileCheck).toMatchObject({ verdict: "unknown" });
+  });
+
   it("D-199: lo que dice el mail manda sobre el nombre del archivo", async () => {
     const r = await ingestMail(deps(), sector as never, await mail("Va en glitter. Medida: 58 x 100 cm", png(5709, 9843), "viejo dorado 10x10cm.png"));
     await processFileChecks(prisma, storage);
