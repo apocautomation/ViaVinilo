@@ -178,6 +178,9 @@ describe("medida con ancho y alto escritos con palabras (D-200)", () => {
       { raw: "90 x 200" },
       { raw: "90x300cm", widthCm: 90, heightCm: 300 },
     ]);
+    // La misma medida en el asunto y en el cuerpo se guarda una vez; contando repetidas (D-202), dos.
+    expect(extractMeasures("Pedido 58 x 100 cm\nva en 58 x 100 cm")).toEqual([{ raw: "58 x 100 cm", widthCm: 58, heightCm: 100 }]);
+    expect(extractMeasures("Pedido 58 x 100 cm\nva en 58 x 100 cm", { keepRepeats: true })).toHaveLength(2);
     // El par sin unidad escrito con «x» queda como antes de D-200.
     expect(extractMeasures("58x41\n58x41cm")).toEqual([{ raw: "58x41" }, { raw: "58x41cm", widthCm: 58, heightCm: 41 }]);
   });
