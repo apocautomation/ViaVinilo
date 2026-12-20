@@ -186,12 +186,17 @@ function cmOf(value: string, unit: string): number {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-export function extractMeasures(text: string): DeclaredMeasure[] {
+/**
+ * `keepRepeats` (D-202): la misma medida escrita dos veces cuenta dos veces. En el mail se repite en el asunto y en el
+ * cuerpo; en la medida que corrige el taller, repetida son dos piezas.
+ */
+export function extractMeasures(text: string, { keepRepeats = false }: { keepRepeats?: boolean } = {}): DeclaredMeasure[] {
   const plain = text.replace(LABEL, (label) => " ".repeat(label.length));
   const readings = read(quantitiesOf(plain), plain);
   const found = readings.map((r) => r.measure);
   const worded = readings.filter((r) => r.worded).map((r) => r.measure);
-  return withoutRepeats(readings.filter((r) => !repeatsWorded(r, worded, found)).map((r) => r.measure));
+  const measures = readings.filter((r) => !repeatsWorded(r, worded, found)).map((r) => r.measure);
+  return keepRepeats ? measures : withoutRepeats(measures);
 }
 
 /** Lee los números en orden: cada uno forma par con el siguiente o queda suelto (se guarda si tiene unidad). */
@@ -253,13 +258,24 @@ function guessCm(value: string): number | null {
   return n >= 10 && n <= 2000 ? round(n) : null;
 }
 
+const UNITLESS_PAIR = /^\s*(\d+(?:[.,]\d+)?)\s*[x×X*]\s*(\d+(?:[.,]\d+)?)\s*$/;
+
 /** Medida escrita sin unidad ("58x30", "0.58 x 0.40", "1,50 X 40"): se supone la unidad por el número (D-071). */
 export function assumePair(raw: string): { widthCm: number; heightCm: number } | null {
-  const m = /^\s*(\d+(?:[.,]\d+)?)\s*[x×X*]\s*(\d+(?:[.,]\d+)?)\s*$/.exec(raw);
+  const m = UNITLESS_PAIR.exec(raw);
   if (!m) return null;
   const widthCm = guessCm(m[1]!);
   const heightCm = guessCm(m[2]!);
   return widthCm && heightCm ? { widthCm, heightCm } : null;
+}
+
+/**
+ * D-202: el alto de una medida sin unidad, supuesto por el número (D-071), aunque el ancho no se pueda suponer
+ * («143,427 x 713,07»). Es lo que cuenta el cupo de urgencia (D-151).
+ */
+export function assumeHeight(raw: string): number | null {
+  const m = UNITLESS_PAIR.exec(raw);
+  return m ? guessCm(m[2]!) : null;
 }
 
 const COPIES_PATTERNS: readonly RegExp[] = [

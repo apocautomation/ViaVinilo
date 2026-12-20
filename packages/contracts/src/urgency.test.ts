@@ -140,6 +140,28 @@ describe("cálculo de metros lineales por pedido (D-151)", () => {
     expect(jobMeters({ measure: null, requestedSpecs: null })).toBeNull();
     expect(jobMeters({ measure: "sin medida", requestedSpecs: { measures: [] } })).toBeNull();
   });
+
+  it("D-202: la medida corregida en el ERP se lee igual que la del mail (D-200): cuenta el alto, no los dos lados", () => {
+    const edited = (measure: string, copies = 1) => jobMeters({ measure, requestedSpecs: { measureEdited: true, measures: [], copies } });
+    expect(edited("57cm de ancho x 61 cm de largo")).toBe(0.61);
+    expect(edited("80 cm de alto por 58 cm de ancho")).toBe(0.8);
+    expect(edited("Ancho: 58 cm\nAlto: 100 cm", 2)).toBe(2); // 100 cm × 2 copias
+    // Sin unidad, la unidad se supone por el número (D-071), como al controlar el archivo.
+    expect(edited("145 de ancho x 80 de alto")).toBe(0.8);
+    // Lo que no se puede leer (píxeles) no suma nada.
+    expect(edited("58 x 100 cm, el archivo es de 2481x3000")).toBe(1);
+    // Escrita dos veces son dos piezas: en el mail se repite en el asunto y el cuerpo, acá no.
+    expect(edited("58x100 cm y 58x100 cm")).toBe(2);
+    expect(edited("3 m y 3 m")).toBe(6);
+  });
+
+  it("D-202: el alto sin unidad cuenta aunque el ancho no se pueda suponer", () => {
+    expect(jobMeters({ requestedSpecs: { measures: [{ raw: "143,427 x 713,07" }] } })).toBe(7.1307);
+  });
+
+  it("D-202: un largo que repite un lado del par no se cuenta dos veces", () => {
+    expect(jobMeters({ measure: "58 cm de ancho por 250 cm de largo (2,5 metros)", requestedSpecs: { measureEdited: true } })).toBe(2.5);
+  });
 });
 
 describe("ventana horaria y disponibilidad del cupo (D-151)", () => {

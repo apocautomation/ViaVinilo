@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { parseSetting } from "./customer-actions";
 import type { JobStatus } from "./job-status";
+import { assumeHeight, extractMeasures, type DeclaredMeasure } from "./measures";
 
 /**
  * D-148 / D-151: servicio de urgencia (+30%).
@@ -97,61 +98,20 @@ export function linearMetersOf(heightCm: number, copies = 1): number {
   return roundMeters((heightCm * copies) / 100);
 }
 
-const UNIT_RE = String.raw`(cm|mm|mts?|metros?|m)(?![a-wyzáéíóúñ])`;
-const NUM_RE = String.raw`(\d+(?:[.,]\d+)?)`;
-const PAIR_RE = new RegExp(String.raw`${NUM_RE}\s*(?:${UNIT_RE})?\s*[x×X*]\s*${NUM_RE}\s*(?:${UNIT_RE})?`, "gi");
-const SINGLE_RE = new RegExp(String.raw`${NUM_RE}\s*${UNIT_RE}`, "gi");
-
 const positiveNumber = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
 
-function unitToCm(rawNumber: string, unit: string | undefined): number | null {
-  if (!unit) return null;
-  const n = positiveNumber(Number(rawNumber.replace(",", ".")));
-  if (n === null) return null;
-  const u = unit.toLowerCase();
-  if (u === "cm") return n;
-  if (u === "mm") return n / 10;
-  return n * 100;
-}
+/** Lo que ocupa una medida en el rollo: el alto del par, el largo suelto o, sin unidad, el alto supuesto (D-071). */
+const linearCmOf = (m: DeclaredMeasure): number | null =>
+  positiveNumber(m.heightCm) ?? positiveNumber(m.lengthCm) ?? assumeHeight(m.raw);
 
-function guessWithoutUnitCm(rawNumber: string): number | null {
-  if (/[.,]\d{3}$/.test(rawNumber)) return null;
-  const n = positiveNumber(Number(rawNumber.replace(",", ".")));
-  if (n === null || n > 2000) return null;
-  if (/[.,]/.test(rawNumber)) return n < 10 ? n * 100 : n;
-  if (n <= 3) return n * 100;
-  return n >= 10 ? n : null;
-}
-
-function collectPairCm(text: string): { total: number; spans: [number, number][] } {
-  let total = 0;
-  const spans: [number, number][] = [];
-  for (const m of text.matchAll(PAIR_RE)) {
-    const unit = m[4] ?? m[2];
-    const cm = unit ? unitToCm(m[3]!, unit) : guessWithoutUnitCm(m[3]!);
-    if (cm !== null) total += cm;
-    spans.push([m.index!, m.index! + m[0].length]);
-  }
-  return { total, spans };
-}
-
-function collectSingleCm(text: string, spans: readonly [number, number][]): number {
-  let total = 0;
-  for (const m of text.matchAll(SINGLE_RE)) {
-    const start = m.index!;
-    if (spans.some(([s, e]) => start >= s && start < e)) continue;
-    const cm = unitToCm(m[1]!, m[2]);
-    if (cm !== null) total += cm;
-  }
-  return total;
-}
-
-/** Extrae la suma de centímetros lineales (alto/largo) de una cadena de medida libre. */
+/**
+ * Centímetros lineales de una medida escrita, sumando todas las que tenga. D-202: se lee igual que el mail
+ * (`extractMeasures`, D-200), así «57cm de ancho x 61 cm de largo» cuenta 61 cm y no 118.
+ */
 export function linearCmFromText(text: string | null | undefined): number | null {
   if (!text) return null;
-  const pairs = collectPairCm(text);
-  const total = pairs.total + collectSingleCm(text, pairs.spans);
+  const total = extractMeasures(text, { keepRepeats: true }).reduce((sum, m) => sum + (linearCmOf(m) ?? 0), 0);
   return total > 0 ? total : null;
 }
 
@@ -161,6 +121,7 @@ interface SpecsMeasure {
   lengthCm?: unknown;
 }
 
+/** Una medida guardada del mail. Las viejas pueden tener la unidad solo en `raw` («57cm x 61 cm»): por eso se vuelve a leer. */
 function measureEntryCm(entry: unknown): number | null {
   if (!entry || typeof entry !== "object") return null;
   const m = entry as SpecsMeasure;
