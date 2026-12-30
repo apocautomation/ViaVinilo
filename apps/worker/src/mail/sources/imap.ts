@@ -67,23 +67,16 @@ export async function pollImapSector(
   let processed = 0;
   try {
     const state = await prisma.mailboxState.findUnique({ where: { sectorId: sector.id } });
-    let lastUid: number;
-    let note: string | null = null;
-
-    if (!state || state.uidValidity === null) {
-      lastUid = box.uidNext - 1;
-    } else if (state.uidValidity !== box.uidValidity) {
-      lastUid = box.uidNext - 1;
-      note = `Cambió el UIDVALIDITY de la casilla (${state.uidValidity} → ${box.uidValidity}); se retoma desde ahora`;
-    } else {
-      lastUid = state.lastUid;
+    const inboxEmail = sector.inboxEmail;
+    let lastUid = box.uidNext - 1;
+    // D-207: lo leído de otra casilla no sirve para esta; se arranca desde ahora, como la primera vez.
+    if (state && state.uidValidity !== null && state.inboxEmail === inboxEmail) {
+      if (state.uidValidity === box.uidValidity) lastUid = state.lastUid;
+      else console.warn(`[mail] ${sector.name}: cambió el UIDVALIDITY de la casilla (${state.uidValidity} → ${box.uidValidity}); se retoma desde ahora`);
     }
 
-    await prisma.mailboxState.upsert({
-      where: { sectorId: sector.id },
-      update: { uidValidity: box.uidValidity, lastUid, lastPolledAt: new Date(), lastError: note },
-      create: { sectorId: sector.id, uidValidity: box.uidValidity, lastUid, lastPolledAt: new Date(), lastError: note },
-    });
+    const read = { inboxEmail, uidValidity: box.uidValidity, lastUid, lastPolledAt: new Date(), lastError: null };
+    await prisma.mailboxState.upsert({ where: { sectorId: sector.id }, update: read, create: { sectorId: sector.id, ...read } });
 
     for await (const msg of box.fetchAfter(lastUid)) {
       await ingest(msg.source, msg.uid);

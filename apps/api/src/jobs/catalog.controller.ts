@@ -172,6 +172,7 @@ export class CatalogController {
       orderBy: { name: "asc" },
       include: {
         _count: { select: { jobs: true } },
+        mailbox: { select: { lastError: true } },
         stages: { orderBy: { position: "asc" } },
         variants: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, code: true, name: true, active: true, sortOrder: true, tangoSku: true, width: true, usableWidth: true } },
       },
@@ -184,6 +185,8 @@ export class CatalogController {
       /** Tablero del que es sub-servicio (D-082), o null. */
       parent: s.parentId ? (names.get(s.parentId) ?? null) : null,
       inboxEmail: s.inboxEmail,
+      /** Por qué no se está leyendo la casilla (D-207). Un tablero desactivado no se lee. */
+      inboxError: s.active ? (s.mailbox?.lastError ?? null) : null,
       active: s.active,
       jobs: s._count.jobs,
       stages: s.stages.map((st) => JOB_STATUS_LABELS[st.status]),
@@ -262,6 +265,7 @@ export class CatalogController {
   async createSector(@ZodBody(createSectorSchema) body: { name: string; inboxEmail?: string; withCalender: boolean }, @CurrentUser() user: AuthUser) {
     const code = sectorCodeFromName(body.name);
     if (code.length < 2) throw new ConflictException("Poné un nombre con letras o números");
+    await this.assertOwnDomain(body.inboxEmail);
     try {
       return await this.prisma.$transaction(async (tx) => {
         const sector = await tx.sector.create({
@@ -283,6 +287,18 @@ export class CatalogController {
     }
   }
 
+  /**
+   * D-207: la casilla de un tablero es del mismo dominio que las demás. Los mails de esos dominios se toman
+   * como del equipo: con un @gmail.com cargado, los clientes de Gmail dejarían de crear pedidos.
+   */
+  private async assertOwnDomain(email: string | null | undefined) {
+    if (!email) return;
+    const domainOf = (address: string) => address.slice(address.lastIndexOf("@") + 1).toLowerCase();
+    const inboxes = await this.prisma.sector.findMany({ where: { inboxEmail: { not: null } }, select: { inboxEmail: true } });
+    const own = [...new Set(inboxes.map((s) => domainOf(s.inboxEmail!)))];
+    if (own.length && !own.includes(domainOf(email))) throw new BadRequestException(`Tiene que ser una casilla de ${own.map((d) => `@${d}`).join(" o ")}`);
+  }
+
   /** Renombra, cambia la casilla o desactiva un tablero. Desactivado no se borra: sus pedidos quedan. */
   @Patch("sectors/:id")
   @Roles("OWNER")
@@ -293,9 +309,15 @@ export class CatalogController {
   ) {
     const before = await this.prisma.sector.findUnique({ where: { id } });
     if (!before) throw new NotFoundException("No encontramos ese tablero");
+    await this.assertOwnDomain(body.inboxEmail);
     try {
       return await this.prisma.$transaction(async (tx) => {
         const after = await tx.sector.update({ where: { id }, data: body });
+        if (after.inboxEmail !== before.inboxEmail) {
+          // D-207: el UID es de la casilla anterior. En la nueva es otro mail: la respuesta se colgaría del hilo de otro cliente.
+          await tx.message.updateMany({ where: { sectorId: id, mailUid: { not: null } }, data: { mailUid: null } });
+          await tx.mailboxState.updateMany({ where: { sectorId: id }, data: { lastError: null } });
+        }
         await this.audit.log(
           {
             entity: "Sector",

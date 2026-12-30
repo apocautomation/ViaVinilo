@@ -19,11 +19,18 @@ export async function pollAllMailboxes(config: WorkerConfig, deps: IngestDeps & 
   if (config.mailSource === "hostinger-api" && config.hostinger) {
     const hostinger = config.hostinger;
     // Las casillas que ve el token, por dirección; cada sector lee la suya (D-043).
-    const ids = await hostingerMailboxIds(hostinger);
+    // Si falla el token, el error se anota en cada tablero (D-207).
+    const ids = hostingerMailboxIds(hostinger);
+    ids.catch(() => {});
     for (const sector of sectors) {
-      const mailboxId = sector.inboxEmail ? ids.get(normalizeEmail(sector.inboxEmail)) : undefined;
-      if (!mailboxId) continue;
-      await pollSector(deps, sector, () => openHostingerMailbox(hostinger, mailboxId));
+      if (!sector.inboxEmail) continue;
+      const address = normalizeEmail(sector.inboxEmail);
+      await pollSector(deps, sector, async () => {
+        const mailboxId = (await ids).get(address);
+        // D-207: queda a la vista en Administrar tableros, en vez de no leer sin avisar.
+        if (!mailboxId) throw new Error("la casilla no existe en Hostinger o el sistema no tiene permiso para leerla");
+        return openHostingerMailbox(hostinger, mailboxId);
+      });
     }
     return;
   }

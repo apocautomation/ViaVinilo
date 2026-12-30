@@ -623,6 +623,8 @@ model MailboxState {
   id            String    @id @default(cuid())
   sectorId      String    @unique
   sector        Sector    @relation(fields: [sectorId], references: [id], onDelete: Cascade)
+  /// De qué casilla es lastUid (D-207): si el tablero cambia de casilla, la nueva se lee desde ese momento.
+  inboxEmail    String?
   /// UIDVALIDITY de IMAP: si cambia, los UID se reinician y hay que releer.
   uidValidity   BigInt?
   /// Último UID procesado. Se leen solo los mails nuevos y no se tocan las marcas de leído.

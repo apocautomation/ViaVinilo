@@ -639,6 +639,16 @@ table.data tbody tr:hover {
 table.data tbody tr.row-done td {
   color: var(--color-text-muted);
 }
+/* D-207: la casilla de un tablero, con su formulario adentro de la celda. */
+.inbox-cell {
+  display: grid;
+  gap: 6px;
+  max-width: 280px;
+  white-space: normal;
+}
+.inbox-cell .error {
+  margin: 0;
+}
 table.data .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
