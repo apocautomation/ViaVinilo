@@ -53,7 +53,7 @@ El Anexo I es orientativo: el detalle se define con el cliente en las reuniones,
 - Seguimiento automático en la app a partir de los estados de producción.
 - PWA con acceso sin contraseña, órdenes con estado, medida, precio y hora estimada, reenvío de archivos y push. Email como respaldo.
 - Panel de tiempos.
-- Borrado automático de archivos de impresión a los 30 días de entregada la orden (D-015).
+- Borrado automático de archivos de impresión a los 30 días de entregada la orden (D-015). Hoy son 15 (D-206, I-41).
 
 **Etapa 2**
 
@@ -148,6 +148,7 @@ Mientras un punto esté **Abierto**, no se implementa por suposición: se deja `
 | I-38 | Aviso de "listo" en pedidos con envío (D-162) | Un pedido marcado para envío igual recibe el aviso "listo para retirar en {sucursal}" y la app le muestra dónde retirarlo. El cliente no elige envío en la app. Falta definir qué aviso corresponde y si el envío tiene costo o datos (dirección, transporte). | E1 | Abierto. Consultar con Ezequiel. |
 | I-39 | Archivo o medida nueva sobre un pedido descargado o preparado (D-168) | Si el cliente manda otro archivo (clip del chat o mail) o una medida nueva cuando el taller ya descargó o preparó el pedido, se suma al pedido sin moverlo de paso. El taller podría cotizar con la hoja vieja. Falta decidir si vuelve solo a «Archivo recibido» para descargarlo de nuevo o si alcanza con marcarlo en la tarjeta. | E1 | **Resuelto el 09/12** (D-171): otro archivo es otro pedido. |
 | I-40 | Alto y largo sin ancho (D-200) | En «80 cm de alto x 200 cm de largo» el cliente no dice cuál es el ancho. Hoy manda el orden escrito: 80 × 200, y en «4 cm de largo y 1 cm de alto» (stickers) es 4 × 1. Falta definir si el largo es siempre el largo del rollo. | E1 | Abierto. Consultar con Ezequiel. |
+| I-41 | Días que se guardan los archivos (D-206) | El contrato dice 30 días desde la entrega. Ezequiel definió 15 el 30/12 porque el disco se llenó. Falta la conformidad de Ricardo. | E1 | Abierto |
 
 ## 4. Bitácora de decisiones
 
@@ -218,6 +219,7 @@ Formato: ID · fecha · fuente · decisión · por qué · impacto en documentos
 - **Impacto**: reemplaza el "Customer provisorio a verificar" del SPEC E1.1. El Customer se crea con `status = pendiente`. La orden bloqueada no aparece en el tablero de producción, sino en una bandeja de altas pendientes para el asesor. Se mantiene la idempotencia por Message-ID.
 
 ### D-015 · 18/11/2026 · Ezequiel · resuelve I-01
+- **Cambiado por D-206**: hoy son 15 días.
 - **Decisión**: los archivos de impresión se borran **a los 30 días de entregada la orden**. Las órdenes que no se entregaron no se borran.
 - **Por qué**: se guardan solo para reclamos, y los reclamos empiezan desde la entrega.
 - **Impacto**: job programado diario sobre `JobFile` de órdenes con `DELIVERED` hace más de 30 días. Se borra el archivo del storage y queda el registro con marca de borrado. Reemplaza los 60 días del SPEC §7.
@@ -2417,6 +2419,19 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 ### D-205 · 30/12/2026 · Ricardo (reunión del 29/12) · la tarjeta completa del tablero abre el pedido al tocarla
 - **Caso**: Ricardo contó que con su usuario no se le abre el pedido para cotizar y con otro sí. Los permisos son iguales para todos los roles que cotizan. La diferencia encontrada es la vista: con «Vista compacta» abría toda la tarjeta, y sin ella solo el número del pedido. Cada navegador recuerda su elección, así que parece un problema del usuario. **Falta confirmar con Ricardo que era esto.**
 - **Qué**: en las dos vistas, tocar cualquier parte de la tarjeta abre el pedido (como dice D-079). Los botones y el selector de máquina siguen haciendo lo suyo.
+
+### D-206 · 30/12/2026 · Ezequiel · los archivos se borran a los 15 días de entregado o cancelado el pedido
+- **Caso**: el 30/12 el disco del servidor llegó al 100 %. Unos 180 de los 193 GB eran archivos de clientes. Desde el 19/12, con menos de 10 GB libres (D-076), los archivos que llegan por link no se bajaban: 746 pedidos quedaron con el aviso «el servidor se está quedando sin lugar en el disco».
+- **Limpieza de ese día** (a mano, aprobada por Ezequiel): 1275 archivos, 41 GB, de 955 pedidos entregados hacía más de 15 días o cancelados hacía más de 7. Quedaron 38 GB libres. Está en la auditoría de cada pedido.
+- **Regla** (reemplaza los 30 días de D-015 y D-063): cada madrugada se borran los archivos de los pedidos entregados hace más de 15 días. También los de cancelados, que antes no se borraban nunca; como no guardan la fecha de cancelación, se cuenta desde su último cambio. Los pedidos en curso y los listos sin retirar no se tocan. El pedido, el precio y el historial quedan.
+- **Configurable**: en Configuración → Tableros y máquinas, «Borrado de archivos», entre 5 y 60 días. Solo lo cambia el dueño y queda auditado. Vale desde la próxima limpieza.
+- En el pedido se ve «Se borró por antigüedad», y en la app del cliente, «Ya no está guardado».
+- **Cambia D-075**: un pedido cancelado se puede volver a pedir desde la app solo mientras se guarde su archivo. Después, la app le pide que lo mande como un pedido nuevo. Alcanza también a los que se limpiaron el 30/12.
+- La limpieza borraba hasta 500 archivos por noche. En los días más cargados entran casi 500, así que se podía atrasar: el tope pasa a 5000 pedidos. Si un pedido se vuelve a abrir durante la limpieza, sus archivos quedan.
+- **Por qué 15**: medido el 30/12, con 7 días quedaban 58 GB guardados, con 10 días 104 GB y con 15 días 138 GB. Ningún pedido volvió de Entregado después de 5 días. **Riesgo**: en la semana más cargada entraron 98 GB; dos semanas así seguidas no entran en el disco con 15 días. Si pasa, hay que bajar los días o agrandar el disco.
+- **No alcanza** a los pedidos eliminados del ERP cuando estaban en curso (D-088) ni a los archivados en el arranque (D-115): conservan su estado y sus archivos siguen en el disco. Falta medir cuánto ocupan.
+- **Pendiente**: el contrato dice 30 días. Falta la conformidad de Ricardo (I-41).
+- **Impacto**: setting `file-retention-days`. Sin migración.
 
 ## 5. Pendientes del cliente para arrancar la E1
 

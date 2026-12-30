@@ -123,8 +123,8 @@ async function main() {
   noticesWorker.on("failed", (_job, err) => console.error("[avisos] falló", err.message));
   await noticesQueue.upsertJobScheduler("status-notices", { every: 30_000 }, { name: "notices" });
 
-  // Retención (D-015): todos los días a las 03:30 de Salta borra los archivos de órdenes entregadas hace más de 30 días
-  // y los archivos huérfanos (D-163).
+  // Retención (D-206): todos los días a las 03:30 de Salta borra los archivos de pedidos entregados o cancelados hace
+  // más días que los configurados (15 si no se tocó), y los archivos huérfanos (D-163).
   const retentionQueue = new Queue(QUEUES.fileRetention, { connection });
   const retentionWorker = new Worker(
     QUEUES.fileRetention,

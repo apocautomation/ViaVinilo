@@ -54,6 +54,12 @@ const jobInclude = {
 
 type JobRow = Prisma.JobOrderGetPayload<{ include: typeof jobInclude }>;
 
+/**
+ * Un cancelado se vuelve a pedir con su mismo archivo (D-075), mientras se guarde (D-206). Uno que nunca tuvo
+ * archivo (mandó un link) también.
+ */
+const filesPurged = (files: readonly { purgedAt: Date | null }[]) => files.some((f) => f.purgedAt !== null);
+
 /** Los pedidos que el cliente ve en su app: los suyos, menos los que borró (D-190). */
 const visibleToCustomer = (customerId: string) => ({ customerId, deletedAt: null, hiddenByCustomerAt: null }) satisfies Prisma.JobOrderWhereInput;
 
@@ -119,8 +125,8 @@ export class AppJobsService {
       cancelBlocked: cancelBlockedFor(job.status, job.sector.code, contacts),
       /** Todavía se le puede sumar o cambiar el archivo (D-094): antes de imprimir. */
       canAddFile: canAddFile(job.status),
-      /** Un pedido cancelado se puede volver a pedir (D-075). */
-      canReorder: job.status === "CANCELLED",
+      /** Un pedido cancelado se puede volver a pedir (D-075) mientras se guarde su archivo (D-206). */
+      canReorder: job.status === "CANCELLED" && !filesPurged(job.files),
       /** "Borrar de mis pedidos" (D-190): solo entregado. */
       canHide: isCustomerHideable(job.status),
       // D-166: en espera no hay nada que corregir; el cliente ve el motivo, no un error.
@@ -220,9 +226,10 @@ export class AppJobsService {
   async reorder(customerId: string, number: number, input: ReorderInput) {
     const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { status: true } });
     if (customer?.status === "BLOCKED") throw new ForbiddenException("Tu cuenta no puede enviar trabajos. Escribinos por el chat.");
-    const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null }, select: { id: true, sectorId: true, status: true, number: true, urgent: true, measure: true, requestedSpecs: true } });
+    const job = await this.prisma.jobOrder.findFirst({ where: { number, customerId, deletedAt: null }, select: { id: true, sectorId: true, status: true, number: true, urgent: true, measure: true, requestedSpecs: true, files: { where: { deletedAt: null }, select: { purgedAt: true } } } });
     if (!job) throw new NotFoundException("No encontramos ese pedido");
     if (job.status !== "CANCELLED") throw new ConflictException("Este pedido no está cancelado.");
+    if (filesPurged(job.files)) throw new ConflictException("Ya no guardamos el archivo de este pedido. Mandalo de nuevo como un pedido nuevo.");
 
     const measure = input.measure || null;
     const note = input.note || null;

@@ -500,7 +500,7 @@ model JobOrder {
   depositPaidAt     DateTime?
   paymentStatus     PaymentStatus @default(PENDING)
   estimatedReadyAt  DateTime?
-  /// Desde esta fecha corren los 30 días de retención de archivos (D-015).
+  /// Desde esta fecha corren los días que se guardan los archivos (D-206).
   deliveredAt       DateTime?
   source            JobSource
   /// Message-ID del mail. Único por sector: el mismo mail con copia a dos casillas crea una orden en cada una.
@@ -540,7 +540,7 @@ model JobFile {
   mime         String
   /// SHA-256 del contenido.
   checksum     String
-  /// Fecha en que se borró el archivo del storage por retención (D-015).
+  /// Fecha en que se borró el archivo del storage por retención (D-206).
   purgedAt     DateTime?
   /// D-193: primera descarga desde el ERP, de cualquier usuario; el botón se pinta de otro color.
   downloadedAt DateTime?

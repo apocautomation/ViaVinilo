@@ -806,7 +806,7 @@ export class JobsService {
       data.depositPaidAt = new Date();
       data.paymentStatus = "DEPOSIT";
     }
-    if (body.to === "DELIVERED") data.deliveredAt = new Date(); // desde acá corre la retención (D-015)
+    if (body.to === "DELIVERED") data.deliveredAt = new Date(); // desde acá corre la retención (D-206)
 
     await this.prisma.$transaction(async (tx) => {
       // Si otro operador la movió en el medio, no se pisa: se avisa para recargar.

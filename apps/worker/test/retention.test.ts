@@ -2,7 +2,8 @@ import { mkdtempSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { FILE_RETENTION_KEY } from "@viavinilo/contracts";
 import { purgeOldFiles } from "../src/retention";
 import { LocalDiskStorage } from "../src/storage";
 import { startTestDb } from "./test-db";
@@ -25,37 +26,82 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-describe("retención de archivos (D-015)", () => {
-  it("D-015: borra solo los archivos de órdenes entregadas hace más de 30 días y deja registro", async () => {
+describe("retención de archivos (D-206)", () => {
+  type Dates = { deliveredAt?: Date; updatedAt?: Date };
+  const daysAgo = (n: number) => new Date(now.getTime() - n * DAY);
+  let ids: { sectorId: string; customerId: string };
+  const job = async (name: string, status: "DELIVERED" | "READY" | "CANCELLED", dates: Dates = {}) => {
+    const key = `mail/dtf/${name}/1-a.pdf`;
+    await storage.put(key, Buffer.from("archivo"));
+    const j = await prisma.jobOrder.create({
+      data: { ...ids, status, source: "EMAIL", ...dates, files: { create: { filename: "a.pdf", storageKey: key, sizeBytes: BigInt(7), mime: "application/pdf", checksum: key } } },
+      include: { files: true },
+    });
+    return { id: j.id, fileId: j.files[0]!.id, onDisk: () => existsSync(join(dir, key)) };
+  };
+  const purgedAt = async (fileId: string) => (await prisma.jobFile.findUniqueOrThrow({ where: { id: fileId } })).purgedAt;
+
+  beforeAll(async () => {
     const sector = await prisma.sector.create({ data: { code: "DTF", name: "DTF" } });
     const customer = await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Ana" } });
-    const job = async (key: string, status: "DELIVERED" | "READY", deliveredDaysAgo: number | null) => {
-      await storage.put(key, Buffer.from("archivo"));
-      return prisma.jobOrder.create({
-        data: {
-          customerId: customer.id,
-          sectorId: sector.id,
-          status,
-          source: "EMAIL",
-          deliveredAt: deliveredDaysAgo === null ? null : new Date(now.getTime() - deliveredDaysAgo * DAY),
-          files: { create: { filename: "a.pdf", storageKey: key, sizeBytes: BigInt(7), mime: "application/pdf", checksum: key } },
-        },
-        include: { files: true },
-      });
-    };
-    const old = await job("mail/dtf/viejo/1-a.pdf", "DELIVERED", 31);
-    const recent = await job("mail/dtf/reciente/1-a.pdf", "DELIVERED", 29);
-    const notDelivered = await job("mail/dtf/sin-entregar/1-a.pdf", "READY", null);
+    ids = { sectorId: sector.id, customerId: customer.id };
+  });
+  beforeEach(async () => {
+    await prisma.jobOrder.deleteMany();
+    await prisma.appSetting.deleteMany();
+  });
 
-    expect(await purgeOldFiles(prisma, storage, { now })).toEqual({ purged: 1, jobs: 1, failed: 0 });
-    expect(existsSync(join(dir, "mail/dtf/viejo/1-a.pdf"))).toBe(false);
-    expect(existsSync(join(dir, "mail/dtf/reciente/1-a.pdf"))).toBe(true);
-    expect(existsSync(join(dir, "mail/dtf/sin-entregar/1-a.pdf"))).toBe(true);
-    expect((await prisma.jobFile.findUniqueOrThrow({ where: { id: old.files[0]!.id } })).purgedAt).toEqual(now);
-    expect((await prisma.jobFile.findUniqueOrThrow({ where: { id: recent.files[0]!.id } })).purgedAt).toBeNull();
-    expect((await prisma.jobFile.findUniqueOrThrow({ where: { id: notDelivered.files[0]!.id } })).purgedAt).toBeNull();
-    expect((await prisma.auditLog.findFirstOrThrow({ where: { entityId: old.id, action: "files_purged" } })).after).toMatchObject({ files: 1 });
+  it("D-206: borra los archivos de pedidos entregados o cancelados hace más de 15 días y deja registro", async () => {
+    const old = [await job("entregado-viejo", "DELIVERED", { deliveredAt: daysAgo(16) }), await job("cancelado-viejo", "CANCELLED", { updatedAt: daysAgo(16) })];
+    const kept = [
+      await job("entregado-reciente", "DELIVERED", { deliveredAt: daysAgo(14) }),
+      await job("cancelado-reciente", "CANCELLED", { updatedAt: daysAgo(14) }),
+      // Listo hace mucho y sin retirar: no se toca.
+      await job("sin-retirar", "READY", { updatedAt: daysAgo(90) }),
+    ];
+
+    expect(await purgeOldFiles(prisma, storage, { now })).toEqual({ purged: 2, jobs: 2, failed: 0 });
+    for (const j of old) {
+      expect(j.onDisk()).toBe(false);
+      expect(await purgedAt(j.fileId)).toEqual(now);
+      expect((await prisma.auditLog.findFirstOrThrow({ where: { entityId: j.id, action: "files_purged" } })).after).toMatchObject({ files: 1 });
+    }
+    for (const j of kept) {
+      expect(j.onDisk()).toBe(true);
+      expect(await purgedAt(j.fileId)).toBeNull();
+    }
     // Otra corrida no vuelve a borrar nada.
     expect(await purgeOldFiles(prisma, storage, { now })).toEqual({ purged: 0, jobs: 0, failed: 0 });
+    // Los ya limpiados no ocupan lugar en el tope de la corrida.
+    await job("otro-viejo", "DELIVERED", { deliveredAt: daysAgo(16) });
+    expect(await purgeOldFiles(prisma, storage, { now, limit: 1 })).toEqual({ purged: 1, jobs: 1, failed: 0 });
+  });
+
+  it("D-206: si el pedido se vuelve a abrir durante la limpieza, sus archivos quedan; si uno no se puede borrar, sigue con el resto", async () => {
+    const first = await job("primero", "DELIVERED", { deliveredAt: daysAgo(20) });
+    const reopened = await job("reabierto", "CANCELLED", { updatedAt: daysAgo(20) });
+    const last = await job("ultimo", "DELIVERED", { deliveredAt: daysAgo(20) });
+    const broken = {
+      remove: async (key: string) => {
+        if (!key.includes("primero")) return storage.remove(key);
+        await prisma.jobOrder.update({ where: { id: reopened.id }, data: { status: "RECEIVED" } });
+        throw new Error("disco");
+      },
+    };
+    expect(await purgeOldFiles(prisma, broken, { now })).toEqual({ purged: 1, jobs: 1, failed: 1 });
+    expect([first.onDisk(), reopened.onDisk(), last.onDisk()]).toEqual([true, true, false]);
+    expect(await purgedAt(first.fileId)).toBeNull();
+    // A la noche siguiente se reintenta.
+    expect(await purgeOldFiles(prisma, storage, { now })).toEqual({ purged: 1, jobs: 1, failed: 0 });
+  });
+
+  it("D-206: usa los días que configuró el dueño", async () => {
+    await prisma.appSetting.create({ data: { key: FILE_RETENTION_KEY, value: { days: 30 } } });
+    const j = await job("veinte-dias", "DELIVERED", { deliveredAt: daysAgo(20) });
+    await purgeOldFiles(prisma, storage, { now });
+    expect(j.onDisk()).toBe(true);
+    await prisma.appSetting.update({ where: { key: FILE_RETENTION_KEY }, data: { value: { days: 7 } } });
+    await purgeOldFiles(prisma, storage, { now });
+    expect(j.onDisk()).toBe(false);
   });
 });
