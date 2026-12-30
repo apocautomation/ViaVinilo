@@ -11,6 +11,7 @@ import {
   noticeChannels,
   notificationPrefsSchema,
   receivedNoticeText,
+  WRONG_MAILBOX,
   type NoticeJobRef,
   parseFileCheckNoticesSetting,
   type FileCheckNoticesSetting,
@@ -83,7 +84,7 @@ const FILE_READY: Prisma.JobOrderWhereInput = {
 };
 
 const eventInclude = {
-  reason: { select: { label: true, onHold: true } },
+  reason: { select: { code: true, label: true, onHold: true } },
   job: {
     include: {
       sector: { select: { code: true, name: true } },
@@ -111,7 +112,7 @@ function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileChe
   const firstName = job.customer?.firstName ?? null;
   // D-166: si salió de una espera (la tela del cliente), el cliente no mandó un archivo corregido.
   const resent = ev.fromStatus === "FILE_ERROR" && !job.onHold;
-  const check = job.fileCheck as { verdict?: string; detail?: string } | null;
+  const check = job.fileCheck as { verdict?: string; detail?: string; reasonCode?: string } | null;
   if (ev.toStatus === "RECEIVED" && check?.verdict) {
     // "Con un problema" solo si el pedido pasó a "Archivo con error": si no, el taller lo revisa.
     const autoError = check.verdict === "error" && job.status === "FILE_ERROR";
@@ -123,7 +124,7 @@ function noticeFor(ev: NoticeEvent, statusSince: Date | null, fileCheck: FileChe
         // El problema de cada archivo es distinto: "con un problema" va siempre solo.
         groupKey: kind === "error" ? null : `file-check:${kind}:${resent}`,
         job,
-        render: (jobs) => fileCheckNoticeText(kind, jobs, { firstName, detail: check.detail, resent }),
+        render: (jobs) => fileCheckNoticeText(kind, jobs, { firstName, detail: check.detail, resent, wrongMailbox: check.reasonCode === WRONG_MAILBOX }),
         coversAutoError: autoError,
         channels: noticeChannels(fileCheck.channels[kind]),
       };

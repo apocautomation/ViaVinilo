@@ -65,7 +65,7 @@ export function useCanSeeBothBranches(): boolean {
   return can;
 }
 
-/** Si quien entró es una sucursal, que solo consulta pedidos (D-133). False hasta montar. */
+/** Si quien entró es una sucursal, que consulta pedidos (D-133) y edita clientes (D-203). False hasta montar. */
 export function useIsBranch(): boolean {
   const [isBranch, setIsBranch] = useState(false);
   useEffect(() => {

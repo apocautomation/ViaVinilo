@@ -65,6 +65,7 @@ interface UpdateInput extends ProfileInput {
 }
 
 interface ListInput {
+  number?: number;
   search?: string;
   status?: CustomerStatus;
   gap?: CustomerGap;
@@ -134,8 +135,9 @@ export class CustomersService {
     return { invited, withoutEmail, notActive };
   }
 
-  async list({ search, status, gap, page, pageSize }: ListInput) {
+  async list({ search, number, status, gap, page, pageSize }: ListInput) {
     const where: Prisma.CustomerWhereInput = { deletedAt: null, ...(status ? { status } : {}) };
+    if (number) where.customerNumber = number;
     // D-049: clientes con datos a completar.
     if (gap === "NO_EMAIL") where.emails = { none: {} };
     if (gap === "NO_DNI") where.dni = null;
@@ -432,7 +434,7 @@ export class CustomersService {
 
   /**
    * D-139: el email o el teléfono ya es de otro cliente. Dice de cuál, para que el asesor decida: si es la
-   * misma persona, agrega el dato que falta en esa ficha y elimina el alta repetida.
+   * misma persona, une las dos fichas (D-203).
    */
   private async takenBy(err: unknown, what: "email" | "teléfono", where: Prisma.CustomerWhereInput): Promise<never> {
     if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) throw err;
@@ -440,7 +442,7 @@ export class CustomersService {
     if (!owner) uniqueConflict(err);
     const name = [owner.firstName, owner.lastName].filter(Boolean).join(" ") || owner.businessName || "sin nombre";
     throw new ConflictException(
-      `Ese ${what} ya es del cliente N.º ${owner.customerNumber} (${name}). Si es la misma persona, agregale lo que falte en su ficha y eliminá esta alta.`,
+      `Ese ${what} ya es del cliente N.º ${owner.customerNumber} (${name}). Si es la misma persona, uní las dos fichas.`,
     );
   }
 

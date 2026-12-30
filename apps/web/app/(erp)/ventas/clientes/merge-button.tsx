@@ -18,17 +18,18 @@ export function MatchWhy({ match }: { match: Pick<CustomerMatch, "reasons" | "su
 }
 
 /**
- * D-195: une el alta pendiente con la ficha del cliente. Pide confirmar en el mismo lugar: no se puede deshacer
- * desde el ERP (queda en la auditoría).
+ * D-195: une el alta pendiente con la ficha del cliente. D-203: o una ficha activa repetida con la otra. Pide
+ * confirmar en el mismo lugar: no se puede deshacer desde el ERP (queda en la auditoría).
  */
 export function MergeButton({
-  pendingId,
+  from,
   into,
   intoNumber,
   email,
   onDone,
 }: {
-  pendingId: string;
+  /** La ficha que se da de baja. */
+  from: string;
   into: string;
   intoNumber: number;
   /** El mail del alta: después de unir, con él se entra a la app de ese cliente. */
@@ -44,7 +45,7 @@ export function MergeButton({
     setError("");
     try {
       onDone(
-        await api<MergeResult>(`/customers/${pendingId}/merge`, {
+        await api<MergeResult>(`/customers/${from}/merge`, {
           method: "POST",
           body: JSON.stringify({ into }),
         }),

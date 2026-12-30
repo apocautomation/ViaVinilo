@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CheckCircle2, Merge, Plus, Send } from "lucide-react";
 import { CUSTOMER_STATUS_LABELS, formatPhone, TAX_CONDITION_LABELS, type CustomerGap, type CustomerListPage, type CustomerStatus } from "@viavinilo/contracts";
-import { useApiQuery, useDebounced } from "../../hooks";
+import { useApiQuery, useDebounced, useIsBranch } from "../../hooks";
 import { Badge, PageHead, SearchBox, TableFoot, TableMessage } from "../../ui";
 import { appAccess, formatDni, fullName, STATUS_TONE } from "./customer";
 import { InviteDialog } from "./invite-dialog";
@@ -33,6 +33,8 @@ export default function CustomersPage() {
   }, []);
   const [gap, setGap] = useState<CustomerGap | "">("");
   const [inviting, setInviting] = useState(false);
+  // D-203: la sucursal edita y une fichas; no da altas, no invita ni une altas pendientes.
+  const isBranch = useIsBranch();
   const [notice, setNotice] = useState("");
   const [reload, setReload] = useState(0);
   const [search, setSearch] = useState("");
@@ -52,26 +54,32 @@ export default function CustomersPage() {
       <PageHead
         title="Clientes"
         help={
-          <>
-            Los clientes no se dan de alta solos: escriben por WhatsApp y un asesor los carga acá. Con
-            <b> Invitar a la app</b> les llega un mail con un link para crear su contraseña; después entran con su email
-            o su celular. A los que les falta el email no les llega: cargáselo y volvé a invitar. Las <b>altas pendientes</b> son
-            remitentes de mails que todavía no son clientes: completá la ficha y aprobala para liberar sus trabajos. Si ya era
-            cliente con otro mail, unila desde <b>Altas para unir</b>.
-          </>
+          isBranch ? (
+            <>Editá los datos, los mails y los teléfonos de cada cliente. Si uno tiene dos fichas, abrí la que sobra y unila desde el final.</>
+          ) : (
+            <>
+              Los clientes no se dan de alta solos: escriben por WhatsApp y un asesor los carga acá. Con
+              <b> Invitar a la app</b> les llega un mail con un link para crear su contraseña; después entran con su email
+              o su celular. A los que les falta el email no les llega: cargáselo y volvé a invitar. Las <b>altas pendientes</b> son
+              remitentes de mails que todavía no son clientes: completá la ficha y aprobala para liberar sus trabajos. Si ya era
+              cliente con otro mail, unila desde <b>Altas para unir</b>.
+            </>
+          )
         }
         actions={
-          <>
-            <Link href="/ventas/clientes/unir" className="btn btn-ghost">
-              <Merge size={16} aria-hidden /> Altas para unir
-            </Link>
-            <button className="btn btn-ghost" onClick={() => setInviting(true)}>
-              <Send size={16} /> Invitar a la app
-            </button>
-            <Link href="/ventas/clientes/nuevo" className="btn btn-primary">
-              <Plus size={16} /> Nuevo cliente
-            </Link>
-          </>
+          !isBranch && (
+            <>
+              <Link href="/ventas/clientes/unir" className="btn btn-ghost">
+                <Merge size={16} aria-hidden /> Altas para unir
+              </Link>
+              <button className="btn btn-ghost" onClick={() => setInviting(true)}>
+                <Send size={16} /> Invitar a la app
+              </button>
+              <Link href="/ventas/clientes/nuevo" className="btn btn-primary">
+                <Plus size={16} /> Nuevo cliente
+              </Link>
+            </>
+          )
         }
       />
 

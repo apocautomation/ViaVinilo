@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fileCheckNoticeText, markedErrorNoticeText, noticeText, receivedNoticeText } from "./customer-notices";
+import { fileErrorState } from "./file-error";
 import {
   earliestFileCheckNotice,
   fileCheckNoticeKind,
@@ -28,6 +29,15 @@ describe("mensaje al controlar el archivo (D-141)", () => {
     expect(error.text).toContain("Lo recibimos con un problema: Para 58 × 100 cm da 66 dpi; el mínimo es 250. Mandalo corregido");
     const status = noticeText("RECEIVED", { ...job, quotedAmount: null, depositRequired: false, depositAmount: null }, { firstName: "Ana" });
     expect(status.text.startsWith("¡Hola Ana! Recibimos tu archivo para el pedido VV-000031")).toBe(true);
+  });
+
+  it("D-204: con la casilla equivocada no pide un archivo corregido: dice qué hacer si es de cada servicio", () => {
+    const detail = "Llegó a DTF Textil, pero el asunto dice UV. Si es para DTF UV, mandalo a uv@viavinilo.test.";
+    const auto = fileCheckNoticeText("error", [job], { firstName: null, detail, wrongMailbox: true }).text;
+    expect(auto).toContain("mandalo a uv@viavinilo.test. Si es para DTF Textil, avisanos por el chat de la app y lo seguimos.");
+    expect(auto).not.toContain("corregido");
+    const fileError = fileErrorState({ status: "FILE_ERROR", onHold: false, lastError: { note: null, reason: { code: "WRONG_MAILBOX", label: "Casilla equivocada" } } });
+    expect(markedErrorNoticeText(job, { firstName: null, fileError }).text).not.toContain("corregido");
   });
 
   it("D-145: varios pedidos juntos van en un solo mensaje, en plural; de varios tableros, cada uno con el suyo", () => {

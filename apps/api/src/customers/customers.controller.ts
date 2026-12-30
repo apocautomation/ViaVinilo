@@ -11,7 +11,7 @@ import {
   setAppPasswordSchema,
   updateCustomerSchema,
 } from "@viavinilo/contracts";
-import { CurrentUser, Roles, type AuthUser } from "../auth/decorators";
+import { BranchCanEditCustomers, BranchCanRead, CurrentUser, Roles, type AuthUser } from "../auth/decorators";
 import { ZodBody, ZodQuery } from "../common/zod";
 import { CustomerMatchService } from "./customer-match.service";
 import { CustomerMergeService } from "./customer-merge.service";
@@ -19,7 +19,7 @@ import { CustomersService } from "./customers.service";
 
 /**
  * Clientes del gremio. Todo el personal puede consultar; atención (asesores) y el dueño
- * cargan, editan y validan altas; solo el dueño da de baja (D-017).
+ * cargan, editan y validan altas; solo el dueño da de baja (D-017). D-203: la sucursal edita y une fichas.
  */
 @Controller("customers")
 export class CustomersController {
@@ -29,6 +29,7 @@ export class CustomersController {
     private readonly merging: CustomerMergeService,
   ) {}
 
+  @BranchCanRead()
   @Get()
   list(@ZodQuery(listCustomersSchema) query: Parameters<CustomersService["list"]>[0]) {
     return this.customers.list(query);
@@ -52,6 +53,7 @@ export class CustomersController {
     return this.matching.pendingMatches();
   }
 
+  @BranchCanRead()
   @Get(":id")
   get(@Param("id") id: string) {
     return this.customers.get(id);
@@ -66,6 +68,7 @@ export class CustomersController {
     return this.customers.create(body, user.id);
   }
 
+  @BranchCanEditCustomers()
   @Patch(":id")
   @Roles("ATTENTION")
   update(
@@ -95,14 +98,16 @@ export class CustomersController {
     return this.customers.reject(id, body.reason, user.id);
   }
 
-  /** D-054, D-195: clientes que pueden ser el alta pendiente (DNI, teléfono, N.º, nombre, empresa o dominio). */
+  /** D-054, D-195: clientes que pueden ser el mismo que esta ficha (DNI, teléfono, N.º, nombre, empresa o dominio). */
+  @BranchCanRead()
   @Get(":id/matches")
   @Roles("ATTENTION")
   matches(@Param("id") id: string) {
     return this.matching.matches(id);
   }
 
-  /** D-195: une el alta pendiente con el cliente que ya existía; todo pasa a esa ficha. */
+  /** D-195, D-203: une un alta pendiente o una ficha repetida con la otra ficha del cliente; todo pasa a esa. */
+  @BranchCanEditCustomers()
   @Post(":id/merge")
   @HttpCode(200)
   @Roles("ATTENTION")
@@ -151,6 +156,7 @@ export class CustomersController {
     await this.customers.remove(id, user.id);
   }
 
+  @BranchCanEditCustomers()
   @Post(":id/emails")
   @Roles("ATTENTION")
   addEmail(
@@ -161,12 +167,14 @@ export class CustomersController {
     return this.customers.addEmail(id, body.email, body.isPrimary, user.id);
   }
 
+  @BranchCanEditCustomers()
   @Delete(":id/emails/:emailId")
   @Roles("ATTENTION")
   removeEmail(@Param("id") id: string, @Param("emailId") emailId: string, @CurrentUser() user: AuthUser) {
     return this.customers.removeEmail(id, emailId, user.id);
   }
 
+  @BranchCanEditCustomers()
   @Post(":id/phones")
   @Roles("ATTENTION")
   addPhone(
@@ -177,6 +185,7 @@ export class CustomersController {
     return this.customers.addPhone(id, body.phone, body.isPrimary, user.id);
   }
 
+  @BranchCanEditCustomers()
   @Delete(":id/phones/:phoneId")
   @Roles("ATTENTION")
   removePhone(@Param("id") id: string, @Param("phoneId") phoneId: string, @CurrentUser() user: AuthUser) {

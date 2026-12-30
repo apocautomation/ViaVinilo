@@ -9,13 +9,14 @@ import {
   formatPhone,
   type CustomerDetail,
   type CustomerMatch,
+  type MergeResult,
 } from "@viavinilo/contracts";
 import { api } from "../../../lib/api";
-import { errorText, useIsOwner } from "../../hooks";
+import { errorText, useIsBranch, useIsOwner } from "../../hooks";
 import { Badge, Loading, PageHead } from "../../ui";
 import { fullName, STATUS_TONE } from "./customer";
 import { CustomerForm, generateAppPassword, initialValues, toPayload } from "./customer-form";
-import { MatchWhy, MergeButton } from "./merge-button";
+import { DuplicatePanel, MatchList } from "./duplicates";
 
 /** Respuesta de las acciones de la ficha. Aprobar dice además si se mandó la clave temporal (D-137). */
 type ActionResult = CustomerDetail & { temporaryPasswordSent?: boolean };
@@ -285,6 +286,79 @@ function DeleteDialog({ number, onClose, onConfirm }: { number: number; onClose:
   );
 }
 
+/** Invitar a la app y cargar la contraseña. La sucursal no los tiene (D-203). */
+function AccessActions({
+  customer,
+  onPassword,
+  onInvited,
+  onError,
+}: {
+  customer: CustomerDetail;
+  onPassword: () => void;
+  onInvited: () => Promise<void>;
+  onError: (message: string) => void;
+}) {
+  const invite = () =>
+    void api<{ invited: number }>("/customers/invite", { method: "POST", body: JSON.stringify({ customerIds: [customer.id] }) })
+      .then(onInvited)
+      .catch((e: unknown) => onError(errorText(e)));
+  return (
+    <>
+      {customer.status === "ACTIVE" && customer.emails.length > 0 && (
+        <button className="btn btn-ghost" title="Le llega un mail con un link para crear su contraseña" onClick={invite}>
+          {customer.appInvitedAt ? "Volver a invitar a la app" : "Invitar a la app"}
+        </button>
+      )}
+      <button className="btn btn-ghost" onClick={onPassword}>
+        {customer.appPasswordSetAt ? "Cambiar contraseña de la app" : "Cargar contraseña de la app"}
+      </button>
+    </>
+  );
+}
+
+/** Aprobar, rechazar, bloquear y desbloquear. La sucursal no los tiene (D-203). */
+function StatusActions({
+  customer,
+  action,
+  onReason,
+}: {
+  customer: CustomerDetail;
+  action: (path: string, body?: object, done?: string | ((res: ActionResult) => string)) => Promise<void>;
+  onReason: (kind: "block" | "reject") => void;
+}) {
+  return (
+    <>
+      {customer.status === "PENDING" && (
+        <button
+          className="btn btn-primary"
+          onClick={() => void action("approve", undefined, (r) =>
+              r.temporaryPasswordSent
+                ? "Alta aprobada: sus trabajos pendientes pasaron al tablero y le mandamos por mail su usuario y una clave temporal para la app."
+                : "Alta aprobada: sus trabajos pendientes pasaron al tablero.",
+            ).catch(() => {})}
+        >
+          Aprobar alta
+        </button>
+      )}
+      {customer.status === "PENDING" && (
+        <button className="btn btn-ghost" onClick={() => onReason("reject")}>
+          Rechazar
+        </button>
+      )}
+      {customer.status === "ACTIVE" && (
+        <button className="btn btn-ghost" onClick={() => onReason("block")}>
+          Bloquear
+        </button>
+      )}
+      {customer.status === "BLOCKED" && (
+        <button className="btn btn-ghost" onClick={() => void action("unblock", undefined, "Cliente desbloqueado.").catch(() => {})}>
+          Desbloquear
+        </button>
+      )}
+    </>
+  );
+}
+
 /**
  * Ficha del cliente: la página de Clientes y el panel de Conversaciones usan la misma (D-058).
  * `embedded`: sin "volver a Clientes" y avisa con `onChanged` cuando se guarda algo.
@@ -309,6 +383,7 @@ export function CustomerRecord({
   const [settingPassword, setSettingPassword] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const isOwner = useIsOwner();
+  const isBranch = useIsBranch();
   const router = useRouter();
 
   const load = useCallback(async () => {
@@ -347,6 +422,12 @@ export function CustomerRecord({
     );
   }
 
+  const merge = {
+    from: customer.id,
+    email: customer.emails[0]?.email ?? null,
+    onDone: (r: MergeResult) => router.push(`/ventas/clientes/${r.id}`),
+  };
+
   return (
     <div className={wrap}>
       {!embedded && (
@@ -358,55 +439,20 @@ export function CustomerRecord({
         title={fullName(customer)}
         actions={
           <>
-            {customer.status === "ACTIVE" && customer.emails.length > 0 && (
-              <button
-                className="btn btn-ghost"
-                title="Le llega un mail con un link para crear su contraseña"
-                onClick={() =>
-                  void api<{ invited: number }>("/customers/invite", {
-                    method: "POST",
-                    body: JSON.stringify({ customerIds: [customer.id] }),
-                  })
-                    .then(() => load())
-                    .then(() => setNotice("Invitación en camino: le llega un mail con el link para crear su contraseña."))
-                    .catch((e: unknown) => setError(errorText(e)))
-                }
-              >
-                {customer.appInvitedAt ? "Volver a invitar a la app" : "Invitar a la app"}
-              </button>
+            {!isBranch && (
+              <AccessActions
+                customer={customer}
+                onPassword={() => setSettingPassword(true)}
+                onInvited={async () => {
+                  await load();
+                  setNotice("Invitación en camino: le llega un mail con el link para crear su contraseña.");
+                }}
+                onError={setError}
+              />
             )}
-            <button className="btn btn-ghost" onClick={() => setSettingPassword(true)}>
-              {customer.appPasswordSetAt ? "Cambiar contraseña de la app" : "Cargar contraseña de la app"}
-            </button>
             <Badge tone={STATUS_TONE[customer.status]}>{CUSTOMER_STATUS_LABELS[customer.status]}</Badge>
             <span className="mono muted">Cliente N.º {customer.customerNumber}</span>
-            {customer.status === "PENDING" && (
-              <button
-                className="btn btn-primary"
-                onClick={() => void action("approve", undefined, (r) =>
-                    r.temporaryPasswordSent
-                      ? "Alta aprobada: sus trabajos pendientes pasaron al tablero y le mandamos por mail su usuario y una clave temporal para la app."
-                      : "Alta aprobada: sus trabajos pendientes pasaron al tablero.",
-                  ).catch(() => {})}
-              >
-                Aprobar alta
-              </button>
-            )}
-            {customer.status === "PENDING" && (
-              <button className="btn btn-ghost" onClick={() => setBlocking("reject")}>
-                Rechazar
-              </button>
-            )}
-            {customer.status === "ACTIVE" && (
-              <button className="btn btn-ghost" onClick={() => setBlocking("block")}>
-                Bloquear
-              </button>
-            )}
-            {customer.status === "BLOCKED" && (
-              <button className="btn btn-ghost" onClick={() => void action("unblock", undefined, "Cliente desbloqueado.").catch(() => {})}>
-                Desbloquear
-              </button>
-            )}
+            {!isBranch && <StatusActions customer={customer} action={action} onReason={setBlocking} />}
             {isOwner && (
               <button className="btn btn-danger" onClick={() => setDeleting(true)}>
                 Eliminar
@@ -441,20 +487,7 @@ export function CustomerRecord({
               <p>
                 <b>¿Ya es cliente?</b> Hay {matches.length === 1 ? "un cliente parecido" : `${matches.length} clientes parecidos`}:
               </p>
-              <ul className="match-list">
-                {matches.map((m) => (
-                  <li key={m.id}>
-                    <div>
-                      <Link href={`/ventas/clientes/${m.id}`}>
-                        N.º {m.customerNumber} · {fullName(m, m.businessName)}
-                      </Link>{" "}
-                      <span className="muted">({CUSTOMER_STATUS_LABELS[m.status]})</span>
-                      <MatchWhy match={m} />
-                    </div>
-                    <MergeButton pendingId={customer.id} into={m.id} intoNumber={m.customerNumber} email={customer.emails[0]?.email ?? null} onDone={(r) => router.push(`/ventas/clientes/${r.id}`)} />
-                  </li>
-                ))}
-              </ul>
+              <MatchList matches={matches} merge={merge} />
               <p className="muted">
                 Si es el mismo, unilas: sus pedidos, sus mails y el chat pasan a esa ficha, y los próximos mails entran a su
                 nombre. No la rechaces: rechazar bloquea el email y sus próximos mails no crearían pedidos.
@@ -488,7 +521,7 @@ export function CustomerRecord({
         }}
       />
 
-      {!customer.appPasswordSetAt && customer.status === "ACTIVE" && (
+      {!isBranch && !customer.appPasswordSetAt && customer.status === "ACTIVE" && (
         <p className="warn-note">
           {customer.emails.length === 0
             ? "Falta el email: cargáselo para poder invitarlo a la app. Mientras tanto podés cargarle una contraseña a mano."
@@ -497,6 +530,8 @@ export function CustomerRecord({
               : "Todavía no tiene acceso a la app: invitalo o cargale una contraseña."}
         </p>
       )}
+
+      {customer.status === "ACTIVE" && <DuplicatePanel key={`merge-${customer.id}`} merge={merge} />}
 
       {settingPassword && (
         <AppPasswordDialog

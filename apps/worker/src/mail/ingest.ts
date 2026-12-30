@@ -287,6 +287,8 @@ async function decide(
           // otro pedido, se ve en la tarjeta.
           description: cancel ? `Pide cancelar un pedido · ${jobDescription(mail.subject, mail.text) ?? ""}`.trim() : jobDescription(mail.subject, mail.text),
           requestedSpecs: {
+            // D-204: la casilla por la que entró; el pedido puede pasar después a otro tablero.
+            inboxSector: sector.code,
             subject: mail.subject,
             body: mail.text.slice(0, MAX_BODY_CHARS),
             measures: mail.measures as unknown as Prisma.InputJsonValue,

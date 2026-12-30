@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { BEFORE_QUOTE_STATUSES, checkFile, detectVariant, measuresForFile, readImageInfo, readPdfPageSize, withoutExtension, wrongFormatCheck, type FileCheck } from "@viavinilo/contracts";
+import { BEFORE_QUOTE_STATUSES, checkFile, detectVariant, measuresForFile, readImageInfo, readPdfPageSize, withoutExtension, wrongFormatCheck, wrongMailboxCheck, type FileCheck } from "@viavinilo/contracts";
 import type { FileStorage } from "./storage";
 
 /**
@@ -25,10 +25,34 @@ const IMAGE = /\.(png|jpe?g)$/i;
 const PDF = /\.pdf$/i;
 
 
+/** Lo que guardó la lectura del mail, para leerlo por campo. */
+const specsObject = (specs: Prisma.JsonValue): Prisma.JsonObject => (specs && typeof specs === "object" && !Array.isArray(specs) ? specs : {});
+
 /** Cuántos mails se juntaron con el pedido después del primero (D-191). */
 function mergedMails(specs: Prisma.JsonValue): number {
-  const ids = specs && typeof specs === "object" && !Array.isArray(specs) ? specs.groupedMailIds : null;
+  const ids = specsObject(specs).groupedMailIds;
   return Array.isArray(ids) ? ids.length : 0;
+}
+
+/**
+ * D-204: el mail que entró a DTF Textil y dice UV. Se marca una sola vez: si el pedido ya salió de "Archivo con
+ * error" (lo sacó el equipo o el cliente contestó), el asunto sigue diciendo UV y volvería siempre al mismo lugar.
+ */
+async function wrongMailbox(prisma: PrismaClient, job: JobToCheck): Promise<FileCheck | null> {
+  if (job.sector.code !== "DTF") return null;
+  const uv = await prisma.sector.findUnique({ where: { code: "DTF_UV" }, select: { inboxEmail: true } });
+  const specs = specsObject(job.requestedSpecs);
+  const text = (v: unknown) => (typeof v === "string" ? v : null);
+  const check = wrongMailboxCheck({
+    sectorCode: job.sector.code,
+    inboxSector: text(specs.inboxSector),
+    uvInbox: uv?.inboxEmail ?? null,
+    subject: text(specs.subject),
+    body: text(specs.body),
+    filenames: job.files.map((f) => f.filename),
+  });
+  if (!check || (await prisma.jobEvent.count({ where: { jobId: job.id, fromStatus: "FILE_ERROR" } }))) return null;
+  return check;
 }
 
 /** D-199: una persona del equipo ya sacó el pedido de "Archivo con error". */
@@ -50,11 +74,14 @@ async function effectFromFileNames(prisma: PrismaClient, job: JobToCheck): Promi
 type JobToCheck = Prisma.JobOrderGetPayload<{ include: { sector: { select: { code: true; name: true } }; files: true } }>;
 
 /** Qué dio el control y de qué archivo (el que habilita el paso automático, si llegó después de prenderlo). */
-async function decideCheck(job: JobToCheck, storage: Pick<FileStorage, "getHead">): Promise<{ check: FileCheck; file?: JobToCheck["files"][number] }> {
+async function decideCheck(prisma: PrismaClient, job: JobToCheck, storage: Pick<FileStorage, "getHead">): Promise<{ check: FileCheck; file?: JobToCheck["files"][number] }> {
   // D-191: con varios mails juntos no se sabe qué medida va con qué archivo: lo revisa el equipo y el
   // pedido nunca pasa solo a "Archivo con error".
   const merged = mergedMails(job.requestedSpecs);
   if (merged) return { check: { verdict: "unknown", detail: `Se juntaron ${merged + 1} mails del cliente en este pedido: revisá cada archivo con su medida.` } };
+  // D-204: un mail a DTF Textil que dice UV va a error antes que cualquier otro control del archivo.
+  const mailbox = await wrongMailbox(prisma, job);
+  if (mailbox) return { check: mailbox, file: job.files[0] };
   const linkPending = job.externalLinks.length > 0 && !job.linksFetchedAt;
   // D-199: en DTF el archivo tiene que ser PNG. Si un link se está bajando o no se pudo bajar, el PNG puede
   // estar ahí: no se opina.
@@ -97,12 +124,12 @@ export async function processFileChecks(
   let errors = 0;
 
   for (const job of jobs) {
-    const decided = await decideCheck(job, storage);
+    const decided = await decideCheck(prisma, job, storage);
     // D-077: si un link no se pudo bajar, el operador lo tiene que ver aunque el pedido tenga otro archivo.
     const check: FileCheck = job.linksNote ? { ...decided.check, linkNote: job.linksNote } : decided.check;
     const { file } = decided;
-    // Paso automático: solo si está prendido, el caso es claro y el archivo llegó después de prenderlo. D-199: si
-    // el equipo ya sacó el pedido de "Archivo con error" (el cliente lo quiere igual), el formato no lo vuelve a mandar.
+    // Paso automático: solo si está prendido, el caso es claro y el archivo llegó después de prenderlo. D-199:
+    // si el equipo ya sacó el pedido de "Archivo con error" (el cliente lo quiere igual), el formato no lo vuelve a mandar.
     const autoError =
       check.verdict === "error" && since !== null && file !== undefined && file.createdAt >= since && !(check.reasonCode === "WRONG_FORMAT" && (await teamTookOutOfError(prisma, job.id)));
     const reason = autoError && check.reasonCode ? await prisma.fileErrorReason.findUnique({ where: { code: check.reasonCode } }) : null;

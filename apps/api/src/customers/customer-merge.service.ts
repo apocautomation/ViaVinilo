@@ -4,7 +4,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
+import type { Customer, Prisma } from "@prisma/client";
 import { customerSearchText, type MergeResult } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -16,10 +16,41 @@ const PRIMARY_FIRST = [{ isPrimary: "desc" as const }, { createdAt: "asc" as con
 
 const appendNote = (notes: string | null, line: string) => (notes ? `${notes}\n${line}` : line);
 
+/** D-203: con DNI o CUIT distintos pueden ser dos personas, y unir no se deshace: primero se corrige la ficha. */
+function assertSamePerson(source: Customer, target: Customer) {
+  for (const [key, label] of [["dni", "DNI"], ["cuit", "CUIT"]] as const) {
+    if (source[key] && target[key] && source[key] !== target[key]) {
+      throw new UnprocessableEntityException(`Las dos fichas tienen ${label} distinto. Si es el mismo cliente, borrá el equivocado y volvé a unirlas.`);
+    }
+  }
+}
+
+/** Lo que al cliente le falta lo completa la otra ficha; lo que ya tenía no se pisa. */
+function filledFrom(source: Customer, target: Customer) {
+  const firstName = target.firstName ?? source.firstName;
+  const lastName = target.lastName ?? source.lastName;
+  return {
+    firstName,
+    lastName,
+    searchText: customerSearchText({ firstName, lastName }),
+    dni: target.dni ?? source.dni,
+    cuit: target.cuit ?? source.cuit,
+    businessName: target.businessName ?? source.businessName,
+    legalName: target.legalName ?? source.legalName,
+    taxCondition: target.taxCondition ?? source.taxCondition,
+    fiscalAddress: target.fiscalAddress ?? source.fiscalAddress,
+    city: target.city ?? source.city,
+    province: target.province ?? source.province,
+    notificationPrefs: target.notificationPrefs ?? source.notificationPrefs ?? undefined,
+  };
+}
+
 /**
  * D-195: une un alta pendiente con el cliente que ya existía (el mail no estaba en su ficha y el sistema armó
- * una nueva). Todo pasa a la ficha real: pedidos, mails, teléfonos y la conversación. El alta se da de baja
- * como en D-142 y queda en la auditoría. Desde ahí, los mails de esa dirección entran a nombre del cliente.
+ * una nueva). D-203: también dos fichas activas del mismo cliente (la importada de Runamatic y la del mail).
+ * Todo pasa a la ficha que queda: pedidos, mails, teléfonos, la conversación y, si no tenía, la entrada a la
+ * app. La otra se da de baja como en D-142 y queda en la auditoría. Desde ahí, los mails de esa dirección
+ * entran a nombre del cliente.
  */
 @Injectable()
 export class CustomerMergeService {
@@ -42,9 +73,9 @@ export class CustomerMergeService {
         include: { emails: { orderBy: PRIMARY_FIRST }, phones: { orderBy: PRIMARY_FIRST } },
       });
       if (!source || !target) throw new NotFoundException("Esa ficha ya no existe. Actualizá la página.");
-      if (source.status !== "PENDING")
-        throw new UnprocessableEntityException("Solo se une un alta pendiente con un cliente que ya existe");
-      if (target.status === "BLOCKED") throw new UnprocessableEntityException("Ese cliente está bloqueado");
+      if (source.status === "BLOCKED" || target.status === "BLOCKED") throw new UnprocessableEntityException("Una de las dos fichas está bloqueada");
+      if (target.status !== "ACTIVE") throw new UnprocessableEntityException("Solo se puede unir con una ficha activa");
+      if (source.status === "ACTIVE") assertSamePerson(source, target);
 
       const jobs = await tx.jobOrder.updateMany({
         where: { customerId: source.id },
@@ -58,7 +89,7 @@ export class CustomerMergeService {
       });
       // Un link de activación del alta no tiene que servir para entrar a la cuenta del cliente.
       await tx.appActivation.deleteMany({ where: { customerId: source.id } });
-      await tx.pushSubscription.deleteMany({ where: { customerId: source.id } });
+      await this.moveAppAccess(tx, source, target);
 
       const emails = source.emails.map((e) => e.email);
       // El DNI y el CUIT se liberan antes de pasarlos: son únicos.
@@ -70,31 +101,18 @@ export class CustomerMergeService {
           cuit: null,
           internalNotes: appendNote(
             source.internalNotes,
-            `Unida al cliente N.º ${target.customerNumber} (D-195).`,
+            `Unida al cliente N.º ${target.customerNumber} (D-195, D-203).`,
           ),
         },
       });
-      const firstName = target.firstName ?? source.firstName;
-      const lastName = target.lastName ?? source.lastName;
       await tx.customer.update({
         where: { id: target.id },
         data: {
-          firstName,
-          lastName,
-          searchText: customerSearchText({ firstName, lastName }),
-          // Lo que al cliente le falta lo completa el alta; lo que ya tenía no se pisa.
-          dni: target.dni ?? source.dni,
-          cuit: target.cuit ?? source.cuit,
-          businessName: target.businessName ?? source.businessName,
-          legalName: target.legalName ?? source.legalName,
-          taxCondition: target.taxCondition ?? source.taxCondition,
-          fiscalAddress: target.fiscalAddress ?? source.fiscalAddress,
-          city: target.city ?? source.city,
-          province: target.province ?? source.province,
+          ...filledFrom(source, target),
           internalNotes: appendNote(
             target.internalNotes,
             [
-              `Se unió el alta N.º ${source.customerNumber}${emails.length ? ` (${emails.join(", ")})` : ""}.`,
+              `Se unió ${source.status === "PENDING" ? "el alta" : "la ficha"} N.º ${source.customerNumber}${emails.length ? ` (${emails.join(", ")})` : ""}.`,
               source.internalNotes,
             ]
               .filter(Boolean)
@@ -125,6 +143,25 @@ export class CustomerMergeService {
       );
       return { id: target.id, customerNumber: target.customerNumber, jobs: jobs.count, emails };
     });
+  }
+
+  /**
+   * D-203: si la ficha que se da de baja usaba la app, sus celulares siguen recibiendo los avisos y, si la otra
+   * no tenía contraseña, se queda con la suya. Un alta pendiente nunca pudo entrar: lo suyo se borra.
+   */
+  private async moveAppAccess(tx: Tx, source: Customer, target: Customer) {
+    if (source.status !== "ACTIVE") {
+      await tx.pushSubscription.deleteMany({ where: { customerId: source.id } });
+      return;
+    }
+    await tx.pushSubscription.updateMany({ where: { customerId: source.id }, data: { customerId: target.id } });
+    if (target.appPasswordSetAt) return;
+    // El hash se lee aparte: no tiene que llegar a la auditoría (D-039).
+    const access = await tx.customer.findUniqueOrThrow({
+      where: { id: source.id },
+      select: { appPasswordHash: true, appPasswordSetAt: true, appPasswordTemporary: true },
+    });
+    await tx.customer.update({ where: { id: target.id }, data: access });
   }
 
   /** Mails y teléfonos pasan a la ficha real; si no tenía uno principal, el primero que llega lo es. */

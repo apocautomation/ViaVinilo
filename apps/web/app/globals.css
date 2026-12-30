@@ -150,6 +150,17 @@ a {
 .topbar-brand img {
   height: 34px;
 }
+/* D-203: en el celular queda solo el isotipo; si no, el menú de la sucursal pisa al usuario. */
+@media (max-width: 480px) {
+  .topbar {
+    gap: 10px;
+    padding: 0 12px;
+  }
+  .topbar-brand {
+    width: 24px;
+    overflow: hidden;
+  }
+}
 .topnav {
   display: flex;
   align-items: center;
@@ -914,6 +925,10 @@ table.data tfoot td {
 }
 .card:hover {
   box-shadow: var(--shadow);
+}
+/* D-205: toda la tarjeta abre el pedido. */
+.card-full {
+  cursor: pointer;
 }
 .card[aria-busy="true"] {
   opacity: 0.6;
@@ -3228,6 +3243,57 @@ table.data tfoot td {
 .cell-actions {
   text-align: right;
   white-space: nowrap;
+}
+/* D-203: unir una ficha activa con la otra del mismo cliente. */
+.duplicate-panel {
+  margin-top: 16px;
+}
+.duplicate-panel summary {
+  cursor: pointer;
+  list-style: none;
+}
+.duplicate-panel summary::-webkit-details-marker {
+  display: none;
+}
+.duplicate-panel:not([open]) summary {
+  border-bottom: 0;
+}
+.duplicate-panel[open] summary svg {
+  transform: rotate(180deg);
+}
+.duplicate-panel .panel-body {
+  display: grid;
+  gap: 16px;
+}
+.duplicate-panel p {
+  margin: 0;
+  max-width: 72ch;
+  text-wrap: pretty;
+}
+.merge-by-number {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+.merge-by-number .field {
+  width: 176px;
+}
+.merge-by-number input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.merge-by-number .error {
+  flex-basis: 100%;
+}
+.merge-found {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .merge-confirm {
   display: inline-flex;

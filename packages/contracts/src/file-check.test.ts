@@ -1,6 +1,6 @@
 import { measuresForFile } from "./measures";
 import { describe, expect, it } from "vitest";
-import { checkFile, readImageInfo, readPdfPageSize, wrongFormatCheck } from "./file-check";
+import { checkFile, readImageInfo, readPdfPageSize, wrongFormatCheck, wrongMailboxCheck } from "./file-check";
 
 /** Cabecera mínima de un PNG con ese tamaño. */
 function png(width: number, height: number, colorType = 6): Uint8Array {
@@ -141,5 +141,37 @@ describe("medida del nombre del archivo (D-199)", () => {
   });
   it("D-199: si el taller corrigió la medida (D-086), no se usa la del nombre del archivo", () => {
     expect(measuresForFile({ measureEdited: true }, null, "a medida", "ana 58x52cm.png").some((m) => m.widthCm)).toBe(false);
+  });
+});
+
+describe("mail a DTF Textil que dice UV (D-204)", () => {
+  const textil = (mail: { subject?: string; body?: string; filenames?: string[]; sectorCode?: string; inboxSector?: string | null; uvInbox?: string | null }) =>
+    wrongMailboxCheck({ sectorCode: "DTF", inboxSector: "DTF", uvInbox: "uv@viavinilo.test", subject: null, body: null, filenames: [], ...mail });
+
+  it("D-204: «UV» en el asunto, el cuerpo o el nombre del archivo pasa a error y dice dónde", () => {
+    expect(textil({ subject: "dtf uv 58x27cm" })).toEqual({
+      verdict: "error",
+      reasonCode: "WRONG_MAILBOX",
+      detail: "Llegó a DTF Textil, pero el asunto dice UV. Si es para DTF UV, mandalo a uv@viavinilo.test.",
+    });
+    expect(textil({ subject: "dtf uv", uvInbox: null })?.detail).toContain("mandalo a la casilla de DTF UV.");
+    expect(textil({ body: "Nombre: Ana\nMaterial: DTF uv\nTamaño: 58 x 1 m" })?.detail).toContain("el mail dice UV");
+    expect(textil({ filenames: ["foto.png", "ana - DTF-UV - 0.58x1.png"] })?.detail).toContain("el nombre del archivo dice UV");
+    expect(textil({ filenames: ["DTF_UV_Ana_1Un.png"] })?.verdict).toBe("error");
+    expect(textil({ subject: "Para DTFUV" })?.verdict).toBe("error");
+  });
+
+  it("D-204: no es UV una palabra que la contiene, una dirección de mail ni otro tablero o un pedido de la app", () => {
+    expect(textil({ subject: "Uvas y uvita", body: "Pasaje Suva 12", filenames: ["luv.png", "uv2.png"] })).toBeNull();
+    expect(textil({ body: "Para: dtfuv@viavinilo.com, dtf@viavinilo.com\nVa la remera 58x40" })).toBeNull();
+    expect(textil({ subject: "dtf uv", sectorCode: "DTF_UV" })).toBeNull();
+    // Un pedido de la app no tiene casilla.
+    expect(textil({ filenames: ["dtf uv.png"], inboxSector: null })).toBeNull();
+  });
+
+  it("D-204: no cuenta lo citado de otro mail, una firma con los servicios ni un pedido que alguien pasó a este tablero", () => {
+    expect(textil({ body: "Va el archivo corregido\n\n> Llegó a DTF Textil, pero el asunto dice UV." })).toBeNull();
+    expect(textil({ body: "Remera 58x40\n--\nGráfica Ana\nDTF Textil | DTF UV | Sublimación" })).toBeNull();
+    expect(textil({ subject: "dtf uv", inboxSector: "DTF_UV" })).toBeNull();
   });
 });
