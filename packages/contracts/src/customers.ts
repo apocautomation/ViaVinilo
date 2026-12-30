@@ -145,6 +145,8 @@ export type CustomerGap = z.infer<typeof customerGapSchema>;
 
 export const listCustomersSchema = z.object({
   search: z.string().trim().max(100).optional(),
+  /** D-203: el N.º exacto. `search` también mira teléfonos y DNI: un N.º corto trae a media lista. */
+  number: z.coerce.number().int().min(1).max(999_999_999).optional(),
   status: customerStatusSchema.optional(),
   gap: customerGapSchema.optional(),
   page: z.coerce.number().int().min(1).default(1),

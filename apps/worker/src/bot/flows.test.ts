@@ -259,5 +259,9 @@ describe("respuestas que la IA contestaba mal (D-066)", () => {
     const line = jobLine({ ...j, status: "Archivo con error", onHold: "Esperando tela del cliente" });
     expect(line).toBe("VV-000108 (Calandrado): está en espera: Esperando tela del cliente");
     expect(jobLine({ ...j, status: "Archivo con error", fileIssue: "Resolución baja" })).toMatch(/Mandalo corregido/);
+    // D-204: con la casilla equivocada no hay nada que corregir.
+    const mailbox = jobLine({ ...j, status: "Archivo con error", fileIssue: "Casilla equivocada", wrongMailbox: true });
+    expect(mailbox).toMatch(/Casilla equivocada\. Si es para .+, avisanos/);
+    expect(mailbox).not.toMatch(/corregido/);
   });
 });

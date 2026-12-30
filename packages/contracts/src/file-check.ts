@@ -1,4 +1,6 @@
+import { WRONG_MAILBOX } from "./file-error";
 import { ALLOWED_EXTENSIONS, extensionOf } from "./files";
+import { ownText } from "./question";
 
 /**
  * Control automático del archivo (D-047, D-065). Sin IA: se leen los píxeles del archivo y se
@@ -93,7 +95,7 @@ export interface FileCheck {
   /** ok: cumple · review: dudoso, lo mira el operador · error: claramente mal · unknown: no se pudo controlar */
   verdict: "ok" | "review" | "error" | "unknown";
   /** Código de FileErrorReason cuando hay un problema. */
-  reasonCode?: "LOW_RESOLUTION" | "WRONG_FORMAT";
+  reasonCode?: "LOW_RESOLUTION" | "WRONG_FORMAT" | "WRONG_MAILBOX";
   /** Explicación para el operador y para el cliente. */
   detail: string;
   effectiveDpi?: number;
@@ -125,6 +127,46 @@ export function wrongFormatCheck(input: { sectorCode: string; sectorName: string
     reasonCode: "WRONG_FORMAT",
     detail: `${what}. Para ${input.sectorName} tiene que ser PNG con fondo transparente.`,
     file: input.filenames[0],
+  };
+}
+
+/** D-204: «UV» suelto o pegado a «DTF» («dtf uv», «DTF-UV», «DTF_UV», «DTFUV»); no dentro de otra palabra. */
+const SAYS_UV = /(?<![a-z0-9áéíóúñ])(?:dtf)?uv(?![a-z0-9áéíóúñ])/i;
+const EMAIL_ADDRESS = /[\w.+-]+@[\w.-]+/g;
+
+/** Lo que escribió el cliente en este mail. Un renglón que nombra también Textil es una firma o una aclaración. */
+const ownLines = (body: string) =>
+  ownText(body)
+    .split("\n")
+    .filter((line) => !/textil/i.test(line))
+    .join("\n");
+
+/**
+ * D-204: un mail que entró por la casilla de DTF Textil y dice UV en el nombre del archivo, el asunto o el
+ * texto. No cuentan las direcciones de mail ni lo citado de un mail anterior. `inboxSector` es la casilla por la
+ * que entró: si alguien pasó acá un pedido de otro tablero, ya lo decidió una persona.
+ */
+export function wrongMailboxCheck(input: {
+  sectorCode: string;
+  inboxSector: string | null;
+  /** La casilla de DTF UV. */
+  uvInbox: string | null;
+  subject: string | null;
+  body: string | null;
+  filenames: readonly string[];
+}): FileCheck | null {
+  if (input.sectorCode !== "DTF" || input.inboxSector !== "DTF") return null;
+  const places: [string, string][] = [
+    ["el nombre del archivo", input.filenames.join("\n")],
+    ["el asunto", input.subject ?? ""],
+    ["el mail", ownLines(input.body ?? "")],
+  ];
+  const where = places.find(([, text]) => SAYS_UV.test(text.replace(EMAIL_ADDRESS, " ")))?.[0];
+  if (!where) return null;
+  return {
+    verdict: "error",
+    reasonCode: WRONG_MAILBOX,
+    detail: `Llegó a DTF Textil, pero ${where} dice UV. Si es para DTF UV, mandalo a ${input.uvInbox ?? "la casilla de DTF UV"}.`,
   };
 }
 

@@ -452,7 +452,8 @@ describe("usuario de sucursal (D-133)", () => {
     expect((await http("chile").patch(`/jobs/${id}/pickup`, { branch: "san-juan" })).status).toBe(403);
     expect((await http("chile").patch(`/jobs/${id}/measure`, { measure: "1 x 1" })).status).toBe(403);
     expect((await http("chile").get(`/jobs/${id}/files/x`)).status).toBe(403);
-    for (const url of ["/jobs/summary", "/jobs", "/conversations", "/customers", "/admin/users", "/notifications"]) {
+    // D-203: a la lista y a las fichas de clientes ya entra; a las altas para unir, no.
+    for (const url of ["/jobs/summary", "/jobs", "/conversations", "/customers/pending-matches", "/admin/users", "/notifications"]) {
       expect((await http("chile").get(url)).status, url).toBe(403);
     }
     const me = await http("chile").get("/auth/me");

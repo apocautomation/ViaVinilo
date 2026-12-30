@@ -27,6 +27,8 @@ export interface BotJob {
   hasLinks?: boolean;
   /** Por qué está en "Archivo con error" (D-092): motivo y detalle del control. */
   fileIssue?: string | null;
+  /** D-204: entró por la casilla de otro servicio; no hay un archivo que corregir. */
+  wrongMailbox?: boolean;
   /** D-166: está en "Archivo con error" por algo que no es del archivo (esperar la tela del cliente). */
   onHold?: string | null;
   /** Resultado del control automático del archivo mientras está en "Archivo recibido" (D-092). */

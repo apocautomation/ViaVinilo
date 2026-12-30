@@ -66,6 +66,7 @@ export const FILE_ERROR_REASONS: FileErrorReasonSeed[] = [
   { code: "MISSING_BLEED", label: "Falta sangrado" },
   { code: "WAITING_FABRIC", label: "Esperando tela del cliente", onHold: true },
   { code: "WRONG_FORMAT", label: "Formato equivocado" },
+  { code: "WRONG_MAILBOX", label: "Casilla equivocada" },
 ].map((r, i) => ({ ...r, sortOrder: i + 1 }));
 
 /** Materiales u opciones de impresión por tablero (D-095). */

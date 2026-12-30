@@ -11,8 +11,9 @@ import { dropFiller, dropNoticePromises, dropSentencesWith, ensureMapLinks, fixM
 import { toVoseo } from "./voseo";
 
 /** El estado de error del pedido en los dos campos que lee el bot (D-092, D-166). */
-const botFileError = (state: FileErrorState | null): Pick<BotJob, "fileIssue" | "onHold"> => ({
+const botFileError = (state: FileErrorState | null): Pick<BotJob, "fileIssue" | "wrongMailbox" | "onHold"> => ({
   fileIssue: state?.kind === "file" ? (state.detail?.slice(0, 260) ?? null) : null,
+  wrongMailbox: state?.kind === "file" && state.wrongMailbox === true,
   onHold: state?.kind === "hold" ? state.reason : null,
 });
 

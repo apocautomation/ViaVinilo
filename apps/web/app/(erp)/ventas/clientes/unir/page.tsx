@@ -84,7 +84,7 @@ export default function MergePendingPage() {
                   </td>
                   <td className="cell-actions">
                     <MergeButton
-                      pendingId={pending.id}
+                      from={pending.id}
                       into={match.id}
                       intoNumber={match.customerNumber}
                       email={pending.email}

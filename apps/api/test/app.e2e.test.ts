@@ -8,7 +8,7 @@ import { startTestDb } from "./test-db";
 let app: INestApplication;
 let prisma: PrismaClient;
 let stopDb: () => Promise<void>;
-const tokens: Record<"owner" | "attention" | "production", string> = { owner: "", attention: "", production: "" };
+const tokens: Record<"owner" | "attention" | "production" | "branch", string> = { owner: "", attention: "", production: "", branch: "" };
 
 const PASSWORD = "clave-de-prueba-123";
 
@@ -56,11 +56,13 @@ beforeAll(async () => {
       { email: "asesor@viavinilo.test", name: "Asesor", roles: ["ATTENTION"], passwordHash },
       { email: "impresor@viavinilo.test", name: "Impresor", roles: ["PRODUCTION"], passwordHash },
       { email: "baja@viavinilo.test", name: "Ex empleado", roles: ["OWNER"], passwordHash, active: false },
+      { email: "sucursal@viavinilo.test", name: "Sucursal", roles: ["BRANCH"], branch: "san-juan", passwordHash },
     ],
   });
   tokens.owner = await tokenFor("duenio@viavinilo.test");
   tokens.attention = await tokenFor("asesor@viavinilo.test");
   tokens.production = await tokenFor("impresor@viavinilo.test");
+  tokens.branch = await tokenFor("sucursal@viavinilo.test");
 });
 
 afterAll(async () => {
@@ -448,7 +450,79 @@ describe("unir un alta pendiente con el cliente que ya existía (D-195)", () => 
     ).toBe(2);
   });
 
-  it("D-195: solo se une un alta pendiente, con otra ficha, que no esté bloqueada; producción no puede", async () => {
+  it("D-203: dos fichas activas del mismo cliente se unen: pedidos y mails pasan a la que queda", async () => {
+    const { real } = await duplicate(4);
+    const twin = await prisma.customer.create({
+      data: {
+        status: "ACTIVE",
+        firstName: "Adolfo",
+        lastName: "Ruiz",
+        emails: { create: { email: "adolfo4@correo.test", isPrimary: true } },
+        jobs: { create: { sectorId, source: "EMAIL", status: "RECEIVED", description: "Vinilo" } },
+      },
+    });
+    const res = await api("branch").post(`/customers/${twin.id}/merge`, { into: real.id });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: real.id, jobs: 1, emails: ["adolfo4@correo.test"] });
+    const after = await prisma.customer.findUniqueOrThrow({ where: { id: real.id }, include: { emails: true, jobs: true } });
+    expect(after.emails.map((e) => e.email)).toEqual(["adolfo4@correo.test"]);
+    expect(after.jobs).toHaveLength(1);
+    expect(after.internalNotes).toBe(`Se unió la ficha N.º ${twin.customerNumber} (adolfo4@correo.test).`);
+    expect((await prisma.customer.findUniqueOrThrow({ where: { id: twin.id } })).deletedAt).not.toBeNull();
+  });
+
+  it("D-203: si la ficha que se da de baja usaba la app, la contraseña y sus celulares pasan a la que queda; si la otra ya tenía, la conserva", async () => {
+    const { real } = await duplicate(6);
+    const twin = (n: number) =>
+      prisma.customer.create({
+        data: {
+          status: "ACTIVE",
+          firstName: "Adolfo",
+          appPasswordHash: `scrypt$${n}`,
+          appPasswordSetAt: new Date(),
+          pushSubscriptions: { create: { endpoint: `https://push.test/${n}`, p256dh: "k", auth: "a" } },
+        },
+      });
+    const hashOf = async () => (await prisma.customer.findUniqueOrThrow({ where: { id: real.id }, omit: { appPasswordHash: false } })).appPasswordHash;
+    for (const n of [61, 62]) {
+      const from = await twin(n);
+      expect((await api("branch").post(`/customers/${from.id}/merge`, { into: real.id })).status).toBe(200);
+      expect(await hashOf()).toBe("scrypt$61");
+      expect(JSON.stringify(await prisma.auditLog.findMany({ where: { entityId: from.id } }))).not.toContain("scrypt$");
+    }
+    expect(await prisma.pushSubscription.count({ where: { customerId: real.id } })).toBe(2);
+  });
+
+  it("D-203: dos fichas activas con DNI distinto no se unen, ni una bloqueada", async () => {
+    const a = await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Ana", dni: "20111333" } });
+    const b = await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Ana", dni: "20111334" } });
+    const res = await api("branch").post(`/customers/${a.id}/merge`, { into: b.id });
+    expect(res.status).toBe(422);
+    expect(res.body.message).toContain("DNI distinto");
+    await prisma.customer.update({ where: { id: a.id }, data: { dni: null, status: "BLOCKED" } });
+    expect((await api("branch").post(`/customers/${a.id}/merge`, { into: b.id })).status).toBe(422);
+  });
+
+  it("D-203: la sucursal edita clientes, sus mails y teléfonos, y busca fichas parecidas; no borra ni bloquea", async () => {
+    const { real } = await duplicate(5);
+    expect((await api("branch").get("/customers?search=Ruiz")).status).toBe(200);
+    expect((await api("branch").get(`/customers/${real.id}`)).status).toBe(200);
+    // Por N.º exacto: no trae a los que tienen ese número en el teléfono o el DNI.
+    const byNumber = await api("branch").get(`/customers?number=${real.customerNumber}`);
+    expect(byNumber.body.items.map((c: { id: string }) => c.id)).toEqual([real.id]);
+    expect((await api("branch").patch(`/customers/${real.id}`, { businessName: "Ruiz Gráfica" })).body).toMatchObject({ businessName: "Ruiz Gráfica" });
+    expect((await api("branch").post(`/customers/${real.id}/emails`, { email: "carla5@correo.test" })).status).toBe(201);
+    const added = await api("branch").post(`/customers/${real.id}/emails`, { email: "carla5b@correo.test" });
+    expect(added.status).toBe(201);
+    const emailId = added.body.emails.find((e: { email: string }) => e.email === "carla5b@correo.test").id;
+    expect((await api("branch").delete(`/customers/${real.id}/emails/${emailId}`)).status).toBe(200);
+    expect((await api("branch").get(`/customers/${real.id}/matches`)).status).toBe(200);
+    expect((await api("branch").delete(`/customers/${real.id}`)).status).toBe(403);
+    expect((await api("branch").post(`/customers/${real.id}/block`, { reason: "No paga" })).status).toBe(403);
+    expect((await api("branch").post("/customers", newCustomer(9))).status).toBe(403);
+  });
+
+  it("D-195, D-203: solo se une con otra ficha activa; producción no puede", async () => {
     const { real, pending } = await duplicate(3);
     const blocked = await prisma.customer.create({
       data: { status: "BLOCKED", firstName: "Bloq", lastName: "Ueado" },
@@ -460,6 +534,7 @@ describe("unir un alta pendiente con el cliente que ya existía (D-195)", () => 
       400,
     );
     expect((await api("attention").post(`/customers/${pending.id}/merge`, {})).status).toBe(400);
+    // D-203: se une con una ficha activa, nunca con un alta pendiente.
     expect((await api("attention").post(`/customers/${real.id}/merge`, { into: pending.id })).status).toBe(
       422,
     );

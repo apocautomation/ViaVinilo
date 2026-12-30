@@ -1,4 +1,4 @@
-import type { DragEvent } from "react";
+import type { DragEvent, MouseEvent } from "react";
 import { Clock, Paperclip, ReceiptText } from "lucide-react";
 import { DownloadButton } from "./download-button";
 import { Select } from "../../select";
@@ -20,7 +20,6 @@ import {
   nextIntent,
   waitingDeposit,
   type BoardIntent,
-  type PanelMode,
 } from "./board-rules";
 import { LinkNote, NextButton, SideActions } from "./job-actions";
 
@@ -221,13 +220,26 @@ function CompactDescription({ card }: { card: BoardCard }) {
   );
 }
 
+/** Lo que en la tarjeta completa hace otra cosa: ahí el clic no abre el pedido. */
+const CARD_CONTROLS = "button, a, .vv-select";
+
+/** Tarjeta completa. D-205: abre el pedido al tocarla en cualquier parte; con el teclado, desde el número. */
 function FullCard({ card, ctx }: { card: BoardCard; ctx: CardContext }) {
-  const open = (mode: PanelMode) => ctx.onIntent({ kind: "panel", mode });
+  const open = () => ctx.onIntent({ kind: "panel", mode: "view" });
+  const openFromCard = (e: MouseEvent<HTMLElement>) => {
+    if (!(e.target as Element).closest(CARD_CONTROLS)) open();
+  };
   const active = isOpenJob(card);
   return (
-    <article className="card" data-destination={card.destination} data-highlight={highlight(card)} {...dragProps(card, ctx)}>
+    <article
+      className="card card-full"
+      data-destination={card.destination}
+      data-highlight={highlight(card)}
+      onClick={openFromCard}
+      {...dragProps(card, ctx)}
+    >
       <header>
-        <button type="button" className="num num-btn" onClick={() => open("view")} title="Abrir el pedido">
+        <button type="button" className="num num-btn" onClick={open} title="Abrir el pedido">
           <CardNumber card={card} />
         </button>
         <QuestionMark card={card} />

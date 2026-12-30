@@ -61,6 +61,10 @@ const labelsOf = (jobs: readonly NoticeJobRef[]) => jobs.map((j) => formatJobNum
 const fixFile = (sectorName: string) =>
   `Mandalo corregido por el chat de la app (con el clip) o por mail a la casilla de ${sectorName}, y lo seguimos.`;
 
+/** D-204: en una casilla equivocada no hay nada que corregir: el detalle ya dice a dónde mandarlo si es de UV. */
+export const nextStep = (sectorName: string, wrongMailbox: boolean) =>
+  wrongMailbox ? `Si es para ${sectorName}, avisanos por el chat de la app y lo seguimos.` : fixFile(sectorName);
+
 const withDetail = (detail: string | null | undefined) => (detail ? `: ${detail.replace(/[.\s]+$/, "")}` : "");
 
 /** Aviso de un cambio de estado (D-060). */
@@ -85,7 +89,7 @@ export function noticeText(
       }
       return {
         subject: `Hay que corregir el archivo · ${label}`,
-        text: `${hi} El archivo del pedido ${label}${what} tiene un problema${withDetail(opts.fileError?.detail)}. ${fixFile(job.sector.name)}`,
+        text: `${hi} El archivo del pedido ${label}${what} tiene un problema${withDetail(opts.fileError?.detail)}. ${nextStep(job.sector.name, opts.fileError?.wrongMailbox === true)}`,
       };
     case "QUOTED": {
       const price = job.quotedAmount ? ars.format(Number(job.quotedAmount)) : null;
@@ -123,7 +127,7 @@ export function receivedNoticeText(jobs: readonly NoticeJobRef[], opts: { firstN
 export function fileCheckNoticeText(
   kind: FileCheckVerdictKind,
   jobs: readonly NoticeJobRef[],
-  opts: { firstName: string | null; detail?: string | null; resent?: boolean },
+  opts: { firstName: string | null; detail?: string | null; resent?: boolean; wrongMailbox?: boolean },
 ): { subject: string; text: string } {
   const many = jobs.length > 1;
   const got = `${greeting(opts.firstName)} ${receivedLine(jobs, opts.resent ?? false)}`;
@@ -142,7 +146,7 @@ export function fileCheckNoticeText(
     case "error":
       return {
         subject: `Hay que corregir el archivo · ${labelsOf(jobs)}`,
-        text: `${got} Lo recibimos con un problema${withDetail(opts.detail)}. ${fixFile(jobs[0]?.sector.name ?? "tu servicio")}`,
+        text: `${got} Lo recibimos con un problema${withDetail(opts.detail)}. ${nextStep(jobs[0]?.sector.name ?? "tu servicio", opts.wrongMailbox === true)}`,
       };
   }
 }

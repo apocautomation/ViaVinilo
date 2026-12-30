@@ -213,6 +213,61 @@ describe("control automático del archivo en el pedido (D-065)", () => {
     expect(job.fileCheck).toMatchObject({ verdict: "error", reasonCode: "WRONG_FORMAT" });
   });
 
+  const uvSubject = (to = "dtf@viavinilo.test", subject = "dtf uv 58x100", file = png(6850, 11811)) =>
+    buildMail({ from: "ana@cliente.test", to, subject, messageId: `<fc-${++seq}@cliente.test>`, text: "Medida: 58 x 100 cm", attachments: [{ filename: "ana.png", content: file, contentType: "image/png" }] });
+  const uvBoard = () =>
+    prisma.sector.upsert({ where: { code: "DTF_UV" }, update: {}, create: { code: "DTF_UV", name: "DTF UV", inboxEmail: "uv@viavinilo.test" } });
+
+  it("D-204: si el cliente contesta con otro archivo no vuelve a error por la casilla, y el archivo se controla", async () => {
+    await autoOn();
+    const { jobId } = await ingestMail(deps(), sector as never, await uvSubject());
+    await processFileChecks(prisma, storage);
+    const { number } = await prisma.jobOrder.findUniqueOrThrow({ where: { id: jobId! } });
+    const again = await ingestMail(deps(), sector as never, await uvSubject("dtf@viavinilo.test", `Re: dtf uv 58x100 VV-${number}`));
+    expect(again).toMatchObject({ result: "RESENT", jobId });
+    await processFileChecks(prisma, storage);
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: jobId! } });
+    expect(job).toMatchObject({ status: "RECEIVED", fileCheck: { verdict: "ok" } });
+  });
+
+  it("D-204: el archivo reenviado a la casilla de UV es un pedido nuevo de ese tablero, aunque nombre el anterior", async () => {
+    await autoOn();
+    const uv = await uvBoard();
+    const { jobId } = await ingestMail(deps(), sector as never, await uvSubject());
+    await processFileChecks(prisma, storage);
+    const first = await prisma.jobOrder.findUniqueOrThrow({ where: { id: jobId! } });
+    expect((first.fileCheck as { detail: string }).detail).toContain("mandalo a uv@viavinilo.test.");
+    const moved = await ingestMail(deps(), uv as never, await uvSubject("uv@viavinilo.test", `Fwd: Hay que corregir el archivo · VV-${first.number}`));
+    expect(moved.jobId).not.toBe(jobId);
+    expect(await prisma.jobOrder.findUniqueOrThrow({ where: { id: moved.jobId! } })).toMatchObject({ sectorId: uv.id, status: "RECEIVED" });
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: jobId! } })).status).toBe("FILE_ERROR");
+  });
+
+  it("D-204: un pedido que entró por UV y alguien pasó a DTF Textil no va a error", async () => {
+    await autoOn();
+    const { jobId } = await ingestMail(deps(), (await uvBoard()) as never, await uvSubject("uv@viavinilo.test"));
+    await prisma.jobOrder.update({ where: { id: jobId! }, data: { sectorId: sector.id, fileCheck: Prisma.DbNull } });
+    await processFileChecks(prisma, storage);
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: jobId! } })).status).toBe("RECEIVED");
+  });
+
+  it("D-204: un mail a DTF Textil que dice UV pasa solo a 'Archivo con error', aunque el archivo esté bien; si el equipo lo saca, no vuelve", async () => {
+    await autoOn();
+    const r = await ingestMail(deps(), sector as never, await uvSubject());
+    expect(await processFileChecks(prisma, storage)).toMatchObject({ errors: 1 });
+    const job = await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! }, include: { events: { include: { reason: true } } } });
+    expect(job.status).toBe("FILE_ERROR");
+    expect(job.fileCheck).toMatchObject({ verdict: "error", reasonCode: "WRONG_MAILBOX" });
+    expect(job.events.at(-1)?.reason?.code).toBe("WRONG_MAILBOX");
+    expect(job.events.at(-1)?.note).toContain("pero el asunto dice UV");
+
+    const user = await prisma.user.create({ data: { email: `taller-uv-${seq}@viavinilo.test`, name: "Taller", roles: ["PRODUCTION"] } });
+    await prisma.jobOrder.update({ where: { id: r.jobId! }, data: { status: "RECEIVED", fileCheck: Prisma.DbNull } });
+    await prisma.jobEvent.create({ data: { jobId: r.jobId!, fromStatus: "FILE_ERROR", toStatus: "RECEIVED", userId: user.id } });
+    await processFileChecks(prisma, storage);
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: r.jobId! } })).status).toBe("RECEIVED");
+  });
+
   it("D-199: el código de una opción en el nombre del archivo no cuenta («foto 1.png» no es Fotoluminiscente)", async () => {
     await prisma.sectorVariant.upsert({ where: { sectorId_code: { sectorId: sector.id, code: "FOTO" } }, update: {}, create: { sectorId: sector.id, code: "FOTO", name: "Fotoluminiscente" } });
     const r = await ingestMail(deps(), sector as never, await mail("", png(100, 100), "foto 1.png"));

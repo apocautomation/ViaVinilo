@@ -21,6 +21,9 @@ export const BranchCanRead = () => SetMetadata(BRANCH_ROUTE, "read");
 /** D-164: rutas con las que la sucursal mueve pedidos (el paso lo decide `jobActions`) o los junta (D-197). */
 export const BranchCanDeliver = () => SetMetadata(BRANCH_ROUTE, "deliver");
 
+/** D-203: rutas con las que la sucursal edita clientes, sus mails y teléfonos, y une fichas repetidas. */
+export const BranchCanEditCustomers = () => SetMetadata(BRANCH_ROUTE, "customers");
+
 export interface AuthUser {
   id: string;
   email: string;

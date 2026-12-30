@@ -2394,6 +2394,30 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Por qué**: una sola forma de leer medidas en todo el sistema. Antes había dos, y una medida en palabras contaba los dos lados como largo.
 - **Impacto**: en los 3263 pedidos de los 60 días anteriores al 20/12 (530 con la medida corregida en el ERP), los metros del cupo dan iguales en todos: hoy nadie escribe la medida corregida con palabras. Sin migración.
 
+### D-203 · 30/12/2026 · Ricardo y Verónica (reunión del 29/12) + Ezequiel · las sucursales editan clientes y unen fichas repetidas
+- **Pedido**: Ricardo quiere que los usuarios de Chile y San Juan puedan modificar clientes y sacar los repetidos, para no hacerlo todo él. Ezequiel eligió unir las fichas en vez de borrarlas.
+- **Qué**:
+  - El rol Sucursal entra a Clientes: ve la lista completa (un cliente no es de una sucursal), edita la ficha y sus mails y teléfonos, y une fichas. No crea, invita, aprueba, rechaza, bloquea, carga contraseñas ni elimina. Atención ya podía editar y ahora también une fichas activas.
+  - «Unir» (D-195) ya no es solo para altas pendientes: también une dos fichas activas. Al final de la ficha está «¿Tiene otra ficha?», con las parecidas y un buscador por N.º de cliente, para la importada con otro nombre, que el sistema no reconoce como parecida. La ficha abierta se da de baja y sus pedidos, mails, teléfonos y chat pasan a la otra.
+  - No se une con una ficha bloqueada, ni una ficha activa hacia un alta pendiente, ni dos fichas activas con DNI o CUIT distintos (pueden ser dos personas y no se puede deshacer): primero se corrige el equivocado.
+  - Si la ficha que se da de baja usaba la app, sus celulares siguen recibiendo los avisos y, si la otra no tenía contraseña, se queda con la suya. El cliente tiene que volver a entrar.
+  - La búsqueda de parecidas corre al abrir ese panel, no en cada ficha: compara contra todos los clientes.
+- **Por qué unir y no borrar**: al borrar una ficha, sus pedidos y mails quedan sin el cliente correcto. Eliminar un cliente sigue siendo solo del dueño.
+- **Cambia D-133**: la sucursal ya no es solo de consulta en Clientes. En pedidos no cambia nada.
+- **Impacto**: `GET /customers` acepta `number` (N.º exacto). Sin migración.
+
+### D-204 · 30/12/2026 · Ricardo y Verónica (reunión del 29/12) + Ezequiel · un mail a DTF Textil que dice UV pasa a «Archivo con error»
+- **Pedido**: hay clientes que mandan a DTF Textil un trabajo que es de DTF UV.
+- **Regla**: si un mail que entró a DTF Textil dice «UV» como palabra suelta (o «DTF UV») en el nombre del archivo, el asunto o el texto, el control automático lo pasa a «Archivo con error» con el motivo nuevo **Casilla equivocada**, y le dice al cliente que, si es de UV, lo mande a la casilla de DTF UV y, si es Textil, avise. No cuentan las direcciones de mail, lo citado de otro mail, los renglones que también dicen «Textil» (una firma con los servicios) ni palabras como «uvas». El pedido no se cambia solo de tablero.
+- Se marca una sola vez por pedido: si el equipo lo saca o el cliente contesta con otro archivo, sigue el control normal. Los pedidos de la app no entran: ahí el cliente elige el servicio. Tampoco los que entraron por otra casilla y alguien pasó a DTF Textil (el pedido guarda la casilla en `requestedSpecs.inboxSector`).
+- El archivo que el cliente reenvía a la otra casilla entra como pedido nuevo de ese tablero, aunque el asunto nombre el anterior, que queda en «Archivo con error» para cancelarlo.
+- **Prueba con los datos de producción** (solo lectura, 60 días): de 1580 pedidos por mail a DTF Textil, marca 15 (7 por el archivo, 5 por el asunto, 3 por el texto). 10 terminaron cancelados y 5 entregados.
+- **Impacto**: migración `20261230120000_wrong_mailbox_reason` (agrega el motivo). Vale para los mails que entren después de subirlo. Avanza I-24.
+
+### D-205 · 30/12/2026 · Ricardo (reunión del 29/12) · la tarjeta completa del tablero abre el pedido al tocarla
+- **Caso**: Ricardo contó que con su usuario no se le abre el pedido para cotizar y con otro sí. Los permisos son iguales para todos los roles que cotizan. La diferencia encontrada es la vista: con «Vista compacta» abría toda la tarjeta, y sin ella solo el número del pedido. Cada navegador recuerda su elección, así que parece un problema del usuario. **Falta confirmar con Ricardo que era esto.**
+- **Qué**: en las dos vistas, tocar cualquier parte de la tarjeta abre el pedido (como dice D-079). Los botones y el selector de máquina siguen haciendo lo suyo.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.

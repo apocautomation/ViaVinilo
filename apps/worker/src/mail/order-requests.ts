@@ -11,6 +11,7 @@ import {
   measuresOf,
   ownText,
   replaceDamagedFiles,
+  WRONG_MAILBOX,
 } from "@viavinilo/contracts";
 import { branchContacts, noticesOn } from "../bot/reply";
 import type { ParsedMail } from "./parse";
@@ -26,7 +27,7 @@ export function mailJobNumber(mail: Pick<ParsedMail, "subject" | "text">): numbe
   return m ? Number(m[1]) : null;
 }
 
-const jobSelect = { id: true, number: true, status: true, onHold: true, sector: { select: { code: true } } } as const;
+const jobSelect = { id: true, number: true, status: true, onHold: true, sectorId: true, sector: { select: { code: true } }, events: LAST_ERROR_SELECT } as const;
 
 /** El pedido del cliente que nombra el mail o, si no nombra ninguno, el único en curso. */
 export async function customerJobFor(prisma: PrismaClient, customerId: string, mail: Pick<ParsedMail, "subject" | "text">) {
@@ -111,10 +112,13 @@ export function urgencyOfferText(label: string, firstName: string | null): strin
  * - el que nombra ("VV-000123", como en la respuesta a un aviso), si todavía se le pueden sumar archivos.
  *   Si ya está en producción, ninguno: entra como pedido nuevo y `lateFile` es el motivo para una persona;
  * - si no nombra ninguno, el único pedido del cliente en "Archivo con error" en esta casilla (el corregido).
+ * D-204: uno con «Casilla equivocada» no recibe el archivo que el cliente reenvía a la casilla correcta.
  * Si el mail pide cancelar ("cancelen el VV-000012, va este"), el archivo es otro pedido (D-111).
  */
 export async function existingJobFor(prisma: PrismaClient, input: { customerId: string; familyIds: string[]; mail: ParsedMail; cancel: boolean }) {
   const named = !input.cancel && mailJobNumber(input.mail) !== null ? await customerJobFor(prisma, input.customerId, input.mail) : null;
+  // D-204: le pedimos que lo mande a la casilla correcta y lo mandó: es un pedido nuevo de ese tablero.
+  if (named?.status === "FILE_ERROR" && named.events[0]?.reason?.code === WRONG_MAILBOX && !input.familyIds.includes(named.sectorId)) return { target: null, lateFile: null };
   if (named) {
     if (canAddFile(named.status)) return { target: named, lateFile: null };
     return { target: null, lateFile: `Mandó por mail un archivo para el ${formatJobNumber(named.number)}, que está en «${JOB_STATUS_LABELS[named.status]}»` };

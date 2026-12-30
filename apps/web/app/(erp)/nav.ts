@@ -96,10 +96,13 @@ export function findNavItem(pathname: string): NavItem | undefined {
   return best;
 }
 
-/** D-133: la sucursal solo consulta pedidos: los tableros (desplegable de Producción) y trabajos por cliente. */
-const BRANCH_ITEMS = ["/produccion/por-cliente"];
-/** "/produccion" (elige el primer tablero), trabajos por cliente y cada tablero ("/produccion/DTF"). */
-const BRANCH_PATHS = /^\/produccion(\/por-cliente|\/[A-Z0-9_]+)?$/;
+/** D-133: la sucursal consulta pedidos: los tableros (desplegable de Producción) y trabajos por cliente. D-203: y clientes. */
+const BRANCH_ITEMS = ["/produccion/por-cliente", "/ventas/clientes"];
+/**
+ * "/produccion" (elige el primer tablero), trabajos por cliente, cada tablero ("/produccion/DTF") y, desde D-203,
+ * la lista de clientes y cada ficha; no el alta nueva ni «Altas para unir».
+ */
+const BRANCH_PATHS = [/^\/produccion(\/por-cliente|\/[A-Z0-9_]+)?$/, /^\/ventas\/clientes(\/(?!nuevo$|unir$)[^/]+)?$/];
 
 export function navFor(roles: readonly UserRole[]): NavSection[] {
   if (!isBranchUser({ roles })) return NAV;
@@ -111,5 +114,5 @@ export function navFor(roles: readonly UserRole[]): NavSection[] {
 
 /** Pantallas a las que entra cada usuario. La API igual frena lo que no le corresponde. */
 export function canOpen(roles: readonly UserRole[], pathname: string): boolean {
-  return !isBranchUser({ roles }) || BRANCH_PATHS.test(pathname);
+  return !isBranchUser({ roles }) || BRANCH_PATHS.some((p) => p.test(pathname));
 }

@@ -6,7 +6,10 @@ import { measuresOf } from "./measures";
  * pide al cliente que lo mande corregido; con un motivo "en espera" (esperar la tela del cliente) no
  * hay nada que corregir. Lo usan el aviso, el bot, la app del cliente y la tarjeta del tablero.
  */
-export type FileErrorState = { kind: "file"; detail: string | null } | { kind: "hold"; reason: string };
+export type FileErrorState = { kind: "file"; detail: string | null; wrongMailbox?: true } | { kind: "hold"; reason: string };
+
+/** D-204: el código del motivo «Casilla equivocada»: el archivo puede estar bien, hay que saber de qué servicio es. */
+export const WRONG_MAILBOX = "WRONG_MAILBOX";
 
 const AUTO_CHECK_PREFIX = /^Control automático: /;
 
@@ -14,7 +17,7 @@ export function fileErrorState(job: {
   status: string;
   onHold: boolean;
   /** El último evento de paso a "Archivo con error", o undefined si no hay. */
-  lastError: { note: string | null; reason: { label: string } | null } | undefined;
+  lastError: { note: string | null; reason: { code?: string; label: string } | null } | undefined;
 }): FileErrorState | null {
   if (job.status !== "FILE_ERROR") return null;
   const label = job.lastError?.reason?.label ?? null;
@@ -23,7 +26,7 @@ export function fileErrorState(job: {
     .filter(Boolean)
     .join(". ")
     .replace(/[.\s]+$/, "");
-  return { kind: "file", detail: detail || null };
+  return { kind: "file", detail: detail || null, ...(job.lastError?.reason?.code === WRONG_MAILBOX ? { wrongMailbox: true } : {}) };
 }
 
 /**
