@@ -53,7 +53,7 @@ El Anexo I es orientativo: el detalle se define con el cliente en las reuniones,
 - Seguimiento automático en la app a partir de los estados de producción.
 - PWA con acceso sin contraseña, órdenes con estado, medida, precio y hora estimada, reenvío de archivos y push. Email como respaldo.
 - Panel de tiempos.
-- Borrado automático de archivos de impresión a los 30 días de entregada la orden (D-015). Hoy son 15 (D-206, I-41).
+- Borrado automático de archivos de impresión a los 30 días de entregada la orden (D-015). Hoy son 15, con la conformidad de Ricardo (D-206).
 
 **Etapa 2**
 
@@ -148,7 +148,7 @@ Mientras un punto esté **Abierto**, no se implementa por suposición: se deja `
 | I-38 | Aviso de "listo" en pedidos con envío (D-162) | Un pedido marcado para envío igual recibe el aviso "listo para retirar en {sucursal}" y la app le muestra dónde retirarlo. El cliente no elige envío en la app. Falta definir qué aviso corresponde y si el envío tiene costo o datos (dirección, transporte). | E1 | Abierto. Consultar con Ezequiel. |
 | I-39 | Archivo o medida nueva sobre un pedido descargado o preparado (D-168) | Si el cliente manda otro archivo (clip del chat o mail) o una medida nueva cuando el taller ya descargó o preparó el pedido, se suma al pedido sin moverlo de paso. El taller podría cotizar con la hoja vieja. Falta decidir si vuelve solo a «Archivo recibido» para descargarlo de nuevo o si alcanza con marcarlo en la tarjeta. | E1 | **Resuelto el 09/12** (D-171): otro archivo es otro pedido. |
 | I-40 | Alto y largo sin ancho (D-200) | En «80 cm de alto x 200 cm de largo» el cliente no dice cuál es el ancho. Hoy manda el orden escrito: 80 × 200, y en «4 cm de largo y 1 cm de alto» (stickers) es 4 × 1. Falta definir si el largo es siempre el largo del rollo. | E1 | Abierto. Consultar con Ezequiel. |
-| I-41 | Días que se guardan los archivos (D-206) | El contrato dice 30 días desde la entrega. Ezequiel definió 15 el 30/12 porque el disco se llenó. Falta la conformidad de Ricardo. | E1 | Abierto |
+| I-41 | Días que se guardan los archivos (D-206) | El contrato dice 30 días desde la entrega. Ezequiel definió 15 el 30/12 porque el disco se llenó. | E1 | Resuelto → D-206 (Ricardo aceptó los 15 días; lo informó Ezequiel el 30/12) |
 
 ## 4. Bitácora de decisiones
 
@@ -2430,7 +2430,7 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - La limpieza borraba hasta 500 archivos por noche. En los días más cargados entran casi 500, así que se podía atrasar: el tope pasa a 5000 pedidos. Si un pedido se vuelve a abrir durante la limpieza, sus archivos quedan.
 - **Por qué 15**: medido el 30/12, con 7 días quedaban 58 GB guardados, con 10 días 104 GB y con 15 días 138 GB. Ningún pedido volvió de Entregado después de 5 días. **Riesgo**: en la semana más cargada entraron 98 GB; dos semanas así seguidas no entran en el disco con 15 días. Si pasa, hay que bajar los días o agrandar el disco.
 - **No alcanza** a los pedidos eliminados del ERP cuando estaban en curso (D-088) ni a los archivados en el arranque (D-115): conservan su estado y sus archivos siguen en el disco. Falta medir cuánto ocupan.
-- **Pendiente**: el contrato dice 30 días. Falta la conformidad de Ricardo (I-41).
+- **Conformidad**: el contrato dice 30 días. Ricardo aceptó los 15; lo informó Ezequiel el 30/12, después de la publicación (cierra I-41).
 - **Impacto**: setting `file-retention-days`. Sin migración.
 
 ## 5. Pendientes del cliente para arrancar la E1
