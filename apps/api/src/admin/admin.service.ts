@@ -17,7 +17,7 @@ import {
 } from "@viavinilo/contracts";
 import type { z } from "zod";
 import { AuditService } from "../audit/audit.service";
-import { readSetting } from "../common/settings";
+import { readSetting, writeSetting } from "../common/settings";
 import { hashPassword } from "../auth/password";
 import { StaffActivationService } from "../auth/staff-activation.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -59,8 +59,8 @@ type UpdateUser = z.output<typeof updateUserSchema>;
 @Injectable()
 export class AdminService {
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly audit: AuditService,
+    readonly prisma: PrismaService,
+    readonly audit: AuditService,
     private readonly activation: StaffActivationService,
   ) {}
 
@@ -282,7 +282,7 @@ export class AdminService {
   }
 
   async setAlertSettings(value: AlertSettings, actorId: string) {
-    return this.writeSetting(ALERTS_SETTING_KEY, await this.alertSettings(), value, actorId);
+    return writeSetting(this, ALERTS_SETTING_KEY, await this.alertSettings(), value, actorId);
   }
 
   // ───────────── Contacto de las sucursales (D-119) ─────────────
@@ -292,15 +292,6 @@ export class AdminService {
   }
 
   async setBranchContacts(value: BranchContacts, actorId: string) {
-    return this.writeSetting(BRANCH_CONTACTS_SETTING_KEY, await this.branchContacts(), value, actorId);
-  }
-
-  /** Guarda una configuración del dueño y deja en auditoría cómo estaba antes. */
-  private async writeSetting<T extends Prisma.InputJsonObject>(key: string, before: T, value: T, actorId: string): Promise<T> {
-    await this.prisma.$transaction(async (tx) => {
-      await tx.appSetting.upsert({ where: { key }, create: { key, value, updatedById: actorId }, update: { value, updatedById: actorId } });
-      await this.audit.log({ entity: "AppSetting", entityId: key, action: "update", userId: actorId, before, after: value }, tx);
-    });
-    return value;
+    return writeSetting(this, BRANCH_CONTACTS_SETTING_KEY, await this.branchContacts(), value, actorId);
   }
 }

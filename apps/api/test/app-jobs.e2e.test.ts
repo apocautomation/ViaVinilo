@@ -287,6 +287,29 @@ describe("pedidos del cliente en la app (D-069)", () => {
     expect((await post("beto", job.number)).status).toBe(409);
   });
 
+  it("D-206: un cancelado sin su archivo guardado no se vuelve a pedir; uno que vino por link, sí", async () => {
+    const cancelled = (purgedAt: Date | null, key: string | null) =>
+      prisma.jobOrder.create({
+        data: {
+          customerId: betoId,
+          sectorId,
+          status: "CANCELLED",
+          source: "EMAIL",
+          ...(key && { files: { create: { filename: "a.png", storageKey: key, sizeBytes: 10n, mime: "image/png", checksum: key, purgedAt } } }),
+        },
+      });
+    const reorder = (n: number) => request(app.getHttpServer()).post(`/app/jobs/${n}/reorder`).set("Authorization", `Bearer ${tokens.beto}`).send({});
+    const purged = await cancelled(new Date(), "k-purged");
+    const linkOnly = await cancelled(null, null);
+
+    expect((await get("beto", `/app/jobs/${purged.number}`)).body).toMatchObject({ status: "CANCELLED", canReorder: false, files: [{ available: false }] });
+    const res = await reorder(purged.number);
+    expect(res.status).toBe(409);
+    expect(res.body.message).toContain("Ya no guardamos el archivo");
+    expect((await prisma.jobOrder.findUniqueOrThrow({ where: { id: purged.id } })).status).toBe("CANCELLED");
+    expect((await reorder(linkOnly.number)).status).toBe(200);
+  });
+
   it("D-075: puede modificarlo al volver a pedirlo: la medida nueva y la aclaración le llegan al equipo", async () => {
     const job = await prisma.jobOrder.create({
       data: { customerId: betoId, sectorId, status: "CANCELLED", source: "EMAIL", measure: "58 x 100 cm", requestedSpecs: { subject: "Pedido", measures: [{ raw: "58 x 100 cm", widthCm: 58, heightCm: 100 }] } },

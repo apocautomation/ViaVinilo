@@ -155,7 +155,8 @@ export default function PedidoPage() {
           <div className="alert alert-bad">
             <X size={18} />
             <span>
-              <strong>Este pedido fue cancelado.</strong> Lo podés volver a pedir tal cual o con cambios.
+              <strong>Este pedido fue cancelado.</strong>{" "}
+              {o.canReorder ? "Lo podés volver a pedir tal cual o con cambios." : "Ya no guardamos el archivo: para repetirlo, mandalo como un pedido nuevo."}
             </span>
           </div>
         )}
@@ -315,7 +316,7 @@ export default function PedidoPage() {
               </span>
               <span>
                 {f.name}
-                <small>{f.available ? f.size : "Ya no está guardado (se borra a los 30 días de la entrega)"}</small>
+                <small>{f.available ? f.size : "Ya no está guardado"}</small>
               </span>
             </div>
           ))}

@@ -29,7 +29,7 @@ export class OrphanGuardError extends Error {}
 
 /**
  * D-163: borra del disco los archivos que no usa ningún pedido, mensaje ni mail. Quedan, por ejemplo,
- * de pedidos borrados de la base. Los archivos de pedidos eliminados (D-088) o vencidos (D-015) siguen
+ * de pedidos borrados de la base. Los archivos de pedidos eliminados (D-088) o vencidos (D-206) siguen
  * en la base, así que esto no los toca. `dryRun` solo devuelve la lista; `force` pasa el freno del 20 %.
  */
 export async function purgeOrphanFiles(

@@ -3,8 +3,12 @@ import { Prisma } from "@prisma/client";
 import {
   DELIVERED_DAYS_KEY,
   deliveredDaysSchema,
-  parseDeliveredDays,
+  DEFAULT_DELIVERED_DAYS,
   type DeliveredDaysSetting,
+  FILE_RETENTION_KEY,
+  fileRetentionSchema,
+  DEFAULT_FILE_RETENTION_DAYS,
+  type FileRetentionSetting,
   FILE_CHECK_NOTICES_KEY,
   fileCheckNoticesEnabled,
   fileCheckNoticesSchema,
@@ -19,6 +23,7 @@ import {
 import { botToggleSchema, createSectorSchema, createVariantSchema, updateVariantSchema, sectorCodeFromName, sequenceForNewSector, JOB_STATUS_LABELS, updateSectorSchema } from "@viavinilo/contracts";
 import { AuditService } from "../audit/audit.service";
 import { BranchCanRead, CurrentUser, CustomerAuth, Roles, type AuthUser } from "../auth/decorators";
+import { readSetting, writeSetting } from "../common/settings";
 import { UrgencyQuotaService } from "../common/urgency-quota.service";
 import { ZodBody } from "../common/zod";
 import { PrismaService } from "../prisma/prisma.service";
@@ -37,9 +42,9 @@ function duplicateVariant(err: unknown): unknown {
 @Controller()
 export class CatalogController {
   constructor(
-    private readonly prisma: PrismaService,
+    readonly prisma: PrismaService,
     private readonly access: SectorAccess,
-    private readonly audit: AuditService,
+    readonly audit: AuditService,
     private readonly urgency: UrgencyQuotaService,
   ) {}
 
@@ -98,25 +103,28 @@ export class CatalogController {
 
   /** D-184: cuántos días se siguen viendo los entregados en el tablero y en Trabajos por cliente. */
   @Get("settings/delivered-days")
-  async deliveredDays(): Promise<DeliveredDaysSetting> {
-    const row = await this.prisma.appSetting.findUnique({ where: { key: DELIVERED_DAYS_KEY } });
-    return { days: parseDeliveredDays(row?.value) };
+  deliveredDays(): Promise<DeliveredDaysSetting> {
+    return readSetting(this.prisma, DELIVERED_DAYS_KEY, deliveredDaysSchema, { days: DEFAULT_DELIVERED_DAYS });
   }
 
   /** Solo el dueño. Queda auditado. */
   @Put("settings/delivered-days")
   @Roles("OWNER")
   async setDeliveredDays(@ZodBody(deliveredDaysSchema) body: DeliveredDaysSetting, @CurrentUser() user: AuthUser) {
-    const before = await this.deliveredDays();
-    await this.prisma.$transaction(async (tx) => {
-      await tx.appSetting.upsert({
-        where: { key: DELIVERED_DAYS_KEY },
-        create: { key: DELIVERED_DAYS_KEY, value: body, updatedById: user.id },
-        update: { value: body, updatedById: user.id },
-      });
-      await this.audit.log({ entity: "AppSetting", entityId: DELIVERED_DAYS_KEY, action: "update", userId: user.id, before, after: body }, tx);
-    });
-    return this.deliveredDays();
+    return writeSetting(this, DELIVERED_DAYS_KEY, await this.deliveredDays(), body, user.id);
+  }
+
+  /** D-206: a cuántos días de entregado o cancelado se borran los archivos del pedido. */
+  @Get("settings/file-retention")
+  fileRetention(): Promise<FileRetentionSetting> {
+    return readSetting(this.prisma, FILE_RETENTION_KEY, fileRetentionSchema, { days: DEFAULT_FILE_RETENTION_DAYS });
+  }
+
+  /** Solo el dueño. Vale desde la próxima limpieza (03:30). Queda auditado. */
+  @Put("settings/file-retention")
+  @Roles("OWNER")
+  async setFileRetention(@ZodBody(fileRetentionSchema) body: FileRetentionSetting, @CurrentUser() user: AuthUser) {
+    return writeSetting(this, FILE_RETENTION_KEY, await this.fileRetention(), body, user.id);
   }
 
   /** Cupo de urgencia (D-151): el general, el de cada tablero con lo que tiene en curso (D-153) y el horario. */
@@ -134,15 +142,7 @@ export class CatalogController {
   @Put("settings/urgency-quota")
   @Roles("OWNER")
   async setUrgencyQuota(@ZodBody(urgencyQuotaSchema) body: UrgencyQuotaSetting, @CurrentUser() user: AuthUser) {
-    const before = await this.urgency.readSetting();
-    await this.prisma.$transaction(async (tx) => {
-      await tx.appSetting.upsert({
-        where: { key: URGENCY_QUOTA_KEY },
-        create: { key: URGENCY_QUOTA_KEY, value: body, updatedById: user.id },
-        update: { value: body, updatedById: user.id },
-      });
-      await this.audit.log({ entity: "AppSetting", entityId: URGENCY_QUOTA_KEY, action: "update", userId: user.id, before, after: body }, tx);
-    });
+    await writeSetting(this, URGENCY_QUOTA_KEY, await this.urgency.readSetting(), body, user.id);
     return this.urgencyQuota();
   }
 

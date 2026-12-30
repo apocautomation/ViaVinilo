@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Plus } from "lucide-react";
-import { DEFAULT_ALERT_SETTINGS, PICKUP_LABELS, ROLE_PERMISSIONS, type JobStatus, type PickupBranch, USER_ROLE_LABELS, USER_ROLES, type AlertSettings, type UserRole } from "@viavinilo/contracts";
+import { DEFAULT_ALERT_SETTINGS, MAX_DELIVERED_DAYS, MAX_FILE_RETENTION_DAYS, MIN_FILE_RETENTION_DAYS, PICKUP_LABELS, ROLE_PERMISSIONS, type JobStatus, type PickupBranch, USER_ROLE_LABELS, USER_ROLES, type AlertSettings, type UserRole } from "@viavinilo/contracts";
 import { api } from "../../lib/api";
 import { errorText, useIsOwner } from "../hooks";
 import { Badge, OwnerGate, PageHead, TableMessage } from "../ui";
 import { AccessFields, SectorChecks, useAccess, type SectorRef } from "./access-fields";
 import { BranchContactsPanel } from "./branch-contacts";
-import { DeliveredDaysPanel } from "./delivered-days";
+import { DaysSettingPanel } from "./days-setting";
 import { FileCheckNoticesPanel } from "./file-check-notices";
 import { MachineName } from "./machine-name";
 import { UrgencyQuotaPanel } from "./urgency-quota";
@@ -339,7 +339,24 @@ export default function ConfiguracionPage() {
             </div>
           </Panel>
           <UrgencyQuotaPanel />
-          <DeliveredDaysPanel />
+          <DaysSettingPanel
+            title="Historial de entregados"
+            label="Días que se siguen viendo los entregados"
+            path="/settings/delivered-days"
+            min={1}
+            max={MAX_DELIVERED_DAYS}
+          >
+            Es lo que muestra la columna Entregados de cada tablero y, cuando buscás un cliente, Trabajos por cliente. Con 1 día se ve solo lo entregado hoy. Como mucho, {MAX_DELIVERED_DAYS} días.
+          </DaysSettingPanel>
+          <DaysSettingPanel
+            title="Borrado de archivos"
+            label="Días que se guardan los archivos"
+            path="/settings/file-retention"
+            min={MIN_FILE_RETENTION_DAYS}
+            max={MAX_FILE_RETENTION_DAYS}
+          >
+            Se cuentan desde que el pedido se entrega o se cancela. Cada madrugada se borran los archivos vencidos y no se pueden recuperar; el pedido, el precio y el historial quedan. Los pedidos en curso o listos para retirar no se tocan. Entre {MIN_FILE_RETENTION_DAYS} y {MAX_FILE_RETENTION_DAYS} días.
+          </DaysSettingPanel>
           <Panel title="Máquinas">
             <form
               className="panel-body form-grid"

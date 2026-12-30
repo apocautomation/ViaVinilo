@@ -567,6 +567,14 @@ describe("historial de entregados (D-184)", () => {
     await setDays(10);
   });
 
+  it("D-206: los archivos se guardan 15 días; solo el dueño lo cambia, entre 5 y 60, y queda auditado", async () => {
+    expect((await http("owner").get("/settings/file-retention")).body).toEqual({ days: 15 });
+    expect((await http("production").put("/settings/file-retention", { days: 7 })).status).toBe(403);
+    for (const days of [4, 61]) expect((await http("owner").put("/settings/file-retention", { days })).status, String(days)).toBe(400);
+    expect((await http("owner").put("/settings/file-retention", { days: 7 })).body).toEqual({ days: 7 });
+    expect(await prisma.auditLog.findFirst({ where: { entityId: "file-retention-days" } })).toMatchObject({ before: { days: 15 }, after: { days: 7 } });
+  });
+
   it("D-184: solo el dueño cambia los días, entre 1 y 30, y queda auditado", async () => {
     expect((await http("production").put("/settings/delivered-days", { days: 15 })).status).toBe(403);
     expect((await setDays(0)).status).toBe(400);
@@ -912,7 +920,7 @@ describe("cambios de estado", () => {
     expect(back.body.status).toBe("RECEIVED");
   });
 
-  it("D-152: recorrido completo de Sublimación sin calandra; al entregar corre la retención (D-015)", async () => {
+  it("D-152: recorrido completo de Sublimación sin calandra; al entregar corre la retención (D-206)", async () => {
     const job = await newJob("SUBLIMACION");
     expect((await http("owner").post(`/jobs/${job.id}/transition`, { to: "QUOTED", quotedAmount: "5000" })).status).toBe(200);
     expect((await http("owner").post(`/jobs/${job.id}/transition`, { to: "PRINTED" })).status).toBe(422);

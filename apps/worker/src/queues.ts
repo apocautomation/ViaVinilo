@@ -2,7 +2,7 @@
  * Colas del worker. Los procesadores se agregan en los pasos siguientes del plan de la E1:
  * - mail-ingest: lectura IMAP de las casillas de Hostinger por sector (paso 3, D-007).
  * - notifications: push y email de respaldo (paso 6 y 7).
- * - file-retention: borrado de archivos a los 30 días de entregada la orden (D-015).
+ * - file-retention: borrado de archivos de pedidos entregados o cancelados hace varios días (D-206).
  */
 export const QUEUES = {
   mailIngest: "mail-ingest",

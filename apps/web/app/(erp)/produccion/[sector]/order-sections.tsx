@@ -224,7 +224,7 @@ export function FilesBlock({ job, p }: { job: JobDetail; p: OrderPanelState }) {
               {f.filename} <small className="muted">{size(f.sizeBytes)}</small>
             </span>
             {f.purgedAt ? (
-              <span className="muted">Ya no está disponible</span>
+              <span className="muted">Se borró por antigüedad</span>
             ) : job.readOnly ? null : (
               <DownloadButton downloaded={f.downloadedAt !== null} onClick={() => void p.download(f)} small />
             )}
