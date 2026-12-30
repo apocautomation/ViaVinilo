@@ -563,6 +563,39 @@ describe("tableros creados desde el ERP (D-064)", () => {
     expect((await api("owner").post("/sectors", { name: "tpu embroidery" })).status).toBe(409);
   });
 
+  it("D-207: el dueño le cambia la casilla a un tablero que ya existe; las respuestas no se cuelgan de otro mail y queda auditado", async () => {
+    const s = await prisma.sector.create({ data: { code: "CORTES_207", name: "Cortes 207", inboxEmail: "vieja207@viavinilo.test" } });
+    await prisma.mailboxState.create({ data: { sectorId: s.id, inboxEmail: s.inboxEmail, uidValidity: 1n, lastUid: 900, lastError: "sin permiso" } });
+    const customer = await prisma.customer.create({ data: { status: "ACTIVE", firstName: "Casilla" } });
+    const conv = await prisma.conversation.create({ data: { customerId: customer.id } });
+    const msg = await prisma.message.create({ data: { conversationId: conv.id, sectorId: s.id, mailUid: 77, direction: "IN", channel: "MAIL", body: "hola" } });
+    const mailUid = async () => (await prisma.message.findUniqueOrThrow({ where: { id: msg.id } })).mailUid;
+    const row = async () => (await api("owner").get("/sectors/all")).body.find((x: { id: string }) => x.id === s.id);
+    expect(await row()).toMatchObject({ inboxEmail: "vieja207@viavinilo.test", inboxError: "sin permiso" });
+
+    expect((await api("attention").patch(`/sectors/${s.id}`, { inboxEmail: "cortes207@viavinilo.test" })).status).toBe(403);
+    // Cambiar otra cosa no toca los hilos.
+    await api("owner").patch(`/sectors/${s.id}`, { name: "Cortes" });
+    expect(await mailUid()).toBe(77);
+
+    expect((await api("owner").patch(`/sectors/${s.id}`, { inboxEmail: " Cortes207@viavinilo.test " })).body.inboxEmail).toBe("cortes207@viavinilo.test");
+    // El UID era de la casilla vieja: en la nueva es otro mail y la respuesta se colgaría de otro hilo.
+    expect(await mailUid()).toBeNull();
+    expect(await row()).toMatchObject({ inboxEmail: "cortes207@viavinilo.test", inboxError: null });
+    expect(await prisma.auditLog.findFirst({ where: { entityId: s.id }, orderBy: { createdAt: "desc" } })).toMatchObject({ before: { inboxEmail: "vieja207@viavinilo.test" }, after: { inboxEmail: "cortes207@viavinilo.test" } });
+
+    const taken = await api("owner").patch(`/sectors/${s.id}`, { inboxEmail: "tpu@viavinilo.test" });
+    expect(taken.status).toBe(409);
+    expect(taken.body.message).toBe("Esa casilla ya la usa otro tablero");
+    // De otro dominio no: los clientes de ese dominio pasarían a contar como del equipo.
+    const gmail = await api("owner").patch(`/sectors/${s.id}`, { inboxEmail: "cortes207@gmail.com" });
+    expect(gmail.status).toBe(400);
+    expect(gmail.body.message).toContain("@viavinilo.test");
+    expect((await api("owner").post("/sectors", { name: "De Gmail", inboxEmail: "taller@gmail.com" })).status).toBe(400);
+    // Vacía: se la saca.
+    expect((await api("owner").patch(`/sectors/${s.id}`, { inboxEmail: "" })).body.inboxEmail).toBeNull();
+  });
+
   it("D-064: desactivar un tablero lo saca del menú sin borrarlo; queda en auditoría", async () => {
     const s = await prisma.sector.findUniqueOrThrow({ where: { code: "TPU_EMBROIDERY" } });
     const res = await api("owner").patch(`/sectors/${s.id}`, { active: false });

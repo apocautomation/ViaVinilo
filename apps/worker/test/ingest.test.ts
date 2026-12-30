@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Prisma, PrismaClient, type Sector } from "@prisma/client";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ingestMail, MISSING_FILE_REASON, type IngestNotifier } from "../src/mail/ingest";
 import { pollImapSector, type ImapMailbox } from "../src/mail/sources/imap";
 import { pollMailHog } from "../src/mail/sources/mailhog";
@@ -547,6 +547,50 @@ describe("lectura de casillas", () => {
     expect(await prisma.jobOrder.count({ where: { sourceMessageId: { startsWith: "<api-" } } })).toBe(120);
     // Solo lee: nunca cambia marcas (leído, respondido) ni mueve mails.
     expect(calls.some((c) => c.startsWith("PATCH") || c.includes("/flags") || c.includes("/move"))).toBe(false);
+  });
+
+  it("D-207: al cambiar la casilla de un tablero, la nueva se lee desde ese momento, sin usar lo leído de la anterior", async () => {
+    const sector = await prisma.sector.create({ data: { code: "CASILLA_207", name: "Casilla 207", inboxEmail: "vieja207@viavinilo.test" } });
+    const box = (uids: number[]) => async (): Promise<ImapMailbox> => ({
+      uidValidity: 1n,
+      uidNext: uids.at(-1)! + 1,
+      async *fetchAfter(after) {
+        for (const uid of uids) if (uid > after) yield { uid, source: Buffer.from("") };
+      },
+      close: async () => {},
+    });
+    const poll = async (inboxEmail: string, uids: number[]) => (await pollImapSector(prisma, { ...sector, inboxEmail }, box(uids), async () => {})).processed;
+    expect(await poll("vieja207@viavinilo.test", [900])).toBe(0);
+    // La nueva tiene los UID más altos (traería los viejos) o más bajos (se los saltearía).
+    expect(await poll("alta207@viavinilo.test", [1000, 1001])).toBe(0);
+    expect(await poll("baja207@viavinilo.test", [5])).toBe(0);
+    expect(await poll("baja207@viavinilo.test", [5, 6])).toBe(1);
+    await prisma.sector.delete({ where: { id: sector.id } });
+  });
+
+  it("D-207: una casilla que Hostinger no muestra deja el motivo a la vista, en vez de no leer sin avisar", async () => {
+    const { pollAllMailboxes } = await import("../src/mail/poll");
+    const { loadConfig } = await import("../src/config");
+    const sector = await prisma.sector.create({ data: { code: "CASILLA_208", name: "Casilla 208", inboxEmail: "noexiste@viavinilo.test" } });
+    const others = await prisma.sector.updateManyAndReturn({ where: { id: { not: sector.id }, active: true }, data: { active: false }, select: { id: true } });
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ data: { mailboxes: [] } }), { status: 200 }));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const config = loadConfig({ MAIL_SOURCE: "hostinger-api", HOSTINGER_MAIL_API_TOKEN: "x" });
+      const shown = async () => {
+        await pollAllMailboxes(config, deps());
+        return (await prisma.mailboxState.findUniqueOrThrow({ where: { sectorId: sector.id } })).lastError;
+      };
+      expect(await shown()).toContain("no tiene permiso para leerla");
+      // Con el token revocado no se lee ninguna: también se ve.
+      vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ error: "token inválido" }), { status: 401 }));
+      expect(await shown()).toContain("token inválido");
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+      await prisma.sector.updateMany({ where: { id: { in: others.map((o) => o.id) } }, data: { active: true } });
+      await prisma.sector.delete({ where: { id: sector.id } });
+    }
   });
 
   it("D-043: con MAIL_SOURCE=hostinger-api el token es obligatorio", async () => {

@@ -6,17 +6,15 @@ import { Plus } from "lucide-react";
 import { api } from "../../../lib/api";
 import { errorText, useIsOwner } from "../../hooks";
 import { Badge, OwnerGate, PageHead, TableMessage } from "../../ui";
+import { InboxCell, type SectorInbox } from "./inbox-cell";
 
 /**
  * Administrar tableros (D-064): el dueño crea tableros nuevos (por ejemplo TPU o Corte), les pone
  * su casilla de mail y los desactiva. Un tablero nuevo aparece en el menú, lo conoce el bot y la app
  * lo ofrece al mandar un archivo. Si tiene casilla, los mails que lleguen ahí crean pedidos solos.
  */
-interface Sector {
-  id: string;
+interface Sector extends SectorInbox {
   code: string;
-  name: string;
-  inboxEmail: string | null;
   active: boolean;
   jobs: number;
   stages: string[];
@@ -165,7 +163,9 @@ export default function TablerosPage() {
                       {s.name}
                     </Link>
                   </td>
-                  <td>{s.inboxEmail ?? <span className="muted">Sin casilla</span>}</td>
+                  <td>
+                    <InboxCell sector={s} onSaved={load} />
+                  </td>
                   <td className="muted" style={{ fontSize: 12 }}>{s.stages.join(" → ")}</td>
                   <td className="num">{s.jobs}</td>
                   <td>

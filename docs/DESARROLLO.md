@@ -2433,6 +2433,20 @@ Fuente: prueba de Ezequiel (1/12). El comprobante se veía en Conversaciones, pe
 - **Conformidad**: el contrato dice 30 días. Ricardo aceptó los 15; lo informó Ezequiel el 30/12, después de la publicación (cierra I-41).
 - **Impacto**: setting `file-retention-days`. Sin migración.
 
+### D-207 · 30/12/2026 · Ricardo (WhatsApp) + Ezequiel · la casilla de TPU conectada y las casillas se cambian desde el ERP
+- **Caso**: "los mail de tpu no entran a la aplicación de tpu". El tablero TPU nació sin casilla (D-082) y el token de la API de mail no incluía `tpu@`: los mails que llegaban ahí no los leía nadie en el sistema.
+- **Hecho en producción el 30/12**:
+  - Ezequiel creó un token nuevo de Hostinger con acceso a **todas** las casillas de `viavinilo.com`, para que Via Vinilo conecte tableros nuevos sin pedir otro. Reemplaza al de 7 casillas (D-043), que falta revocar. El token también puede leer y mandar desde `admin@`, `rick@` y `ventas@`; el sistema solo lee las casillas asignadas a un tablero.
+  - Se le puso `tpu@viavinilo.com` al tablero TPU.
+  - Se trajeron los 12 mails de clientes que había en la casilla, del 07/12 al 23/12 (pedidos VV-008442 a VV-008453), aprobado por Ezequiel. El equipo revisa cuáles ya se hicieron.
+- **Cambiar la casilla (D-064)**: en Producción → Administrar tableros, el dueño pone, cambia o saca la casilla de un tablero que ya existe. Antes solo se podía al crearlo.
+  - Al cambiarla se empieza a leer en la vuelta siguiente (un minuto): los mails anteriores no se traen. La marca de lectura guarda de qué casilla es.
+  - Las respuestas a mails de la casilla anterior salen por la nueva como mail suelto, no dentro del hilo: el número de mail es de la otra casilla.
+  - Solo se aceptan casillas del dominio de las demás. Los mails de esos dominios se toman como del equipo (D-057): con un `@gmail.com` cargado, los clientes de Gmail dejarían de crear pedidos.
+  - Si Hostinger no muestra la casilla o falla la lectura, el motivo se ve al lado. Antes la salteaba sin avisar.
+- **Abierto**: `cortes@` existe y sigue sin conectar. La conecta Via Vinilo cuando quiera.
+- **Impacto**: migración `20261230200000_mailbox_state_address` (`MailboxState.inboxEmail`, cargado con la casilla actual). `GET /sectors/all` suma `inboxError`.
+
 ## 5. Pendientes del cliente para arrancar la E1
 
 Actualizar cuando llegue cada cosa.
